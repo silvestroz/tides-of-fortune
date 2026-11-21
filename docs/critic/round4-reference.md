@@ -1,10 +1,10 @@
-# Critic round 4 - blind side-by-side vs REAL the reference (2004) screenshots
+# Critic round 4 - blind side-by-side vs real reference screenshots
 
 Ours (SwiftShader, shots/critic4/): sail_chase.png, sail_tactical.png, combat.png, combat_ai.png, islands_aerial.png.
 Reference (docs/reference/): 01-03, 24 (combat), 04 (prompt), 05-12 (open sea), 18 (coast).
 Note: the reference is a high 3/4 top-down camera; our default is a low chase camera. Pairs 1-2 are like-for-like only for tactical.
 
-## Pair verdicts (axis scores ours / the reference)
+## Pair verdicts (axis scores ours / ref.)
 | Axis | P1 chase vs 08 | P2 tactical vs 05/08 | P3 combat vs 24 | P4 combat_ai vs 01-03 | P5 aerial vs 18 |
 |---|---|---|---|---|---|
 | Materials | 7/6 | 5/7 | 7/8 | 5/7 | 6/8 |
@@ -17,7 +17,7 @@ Note: the reference is a high 3/4 top-down camera; our default is a low chase ca
 | Artefacts (higher=cleaner) | 7/8 | 4/8 | 6/8 | 5/8 | 5/8 |
 | Art-direction appeal | 8/7 | 5/8 | 7/8 | 5/8 | 6/9 |
 
-Overall: P1 OURS (marginal: sky, water depth, rigging; loses on hull solidity). P2 the reference clearly. P3 split: ours wins atmosphere and flash, the reference wins the hero ship (huge painted stern, big emblem sail, giant skull flag). P4 the reference. P5 the reference clearly.
+Overall: P1 OURS (marginal: sky, water depth, rigging; loses on hull solidity). P2 REFERENCE clearly. P3 split: ours wins atmosphere and flash, the reference wins the hero ship (huge painted stern, big emblem sail, giant skull flag). P4 REFERENCE. P5 REFERENCE clearly.
 Blind-pick estimate: P1 65% ours, P2 20%, P3 50%, P4 25%, P5 20%. Verdict: FAIL on every pair by the strict rule; we only convincingly win the low chase shot.
 
 ## Per pair, why
@@ -34,7 +34,7 @@ Blind-pick estimate: P1 65% ours, P2 20%, P3 50%, P4 25%, P5 20%. Verdict: FAIL 
 4. Wake and waterline: long white V-wakes with foam texture trailing 3-5 hull lengths, hull-side contact foam, reflection ghosting of sails on water in tactical view (the reference does this cheaply). Owners: src/world/ocean*, src/ships/shipModel.js, src/fx/.
 5. Island/coast pass to match 18: remove the global grey haze at aerial altitude (fog height falloff, keep saturation), luminous turquoise shallow ring with wide sand shelf and foam lines, fix the repeating "u" reef tile pattern, per-tree canopy impostors with colour variation, readable towns (red roofs, fort, palms, pier) and place labels. Owners: src/world/terrain*, src/world/towns*, src/world/sky*, src/core/post.js.
 6. Combat framing and info: both ships framed, nameplate with name/guns/crew/speed above each ship, damage state (fire, smoke columns, torn sails, hull holes) visible on the target, ship status icon strips; replace evenly spaced tracer beads with real cannonball sprites plus splash. Owners: src/combat/, src/fx/, src/ui/.
-7. Saturation and exposure of the tactical/aerial palette: boost sea saturation toward the reference' clean azure, calmer low-frequency wave field at altitude with sparse bright glitter instead of white comb; reduce bloom washout; restore deep-teal vs turquoise value contrast. Owners: src/world/ocean*, src/core/post.js, src/post/.
+7. Saturation and exposure of the tactical/aerial palette: boost sea saturation toward the reference's clean azure, calmer low-frequency wave field at altitude with sparse bright glitter instead of white comb; reduce bloom washout; restore deep-teal vs turquoise value contrast. Owners: src/world/ocean*, src/core/post.js, src/post/.
 8. Chase-view hero polish (keep our lead): hull heel/heave, larger and bolder ensign + sail emblems visible from behind, contact foam at stern, less muddy maroon hull (more honey oak and painted strakes). Owners: src/ships/shipModel.js, src/ships/art/, src/camera/.
 
 ## Screenshots judged

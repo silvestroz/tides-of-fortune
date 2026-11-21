@@ -8,8 +8,8 @@ Note: islands shots are now nohud, so round-1 bug 2 (blank HUD in showcase) is f
 - ISLANDS / TOWNS / VEGETATION: **FAIL** (big jump; ahead of the reference on coast, aerial, night mood; still behind on tree shape, town density/readability, beach ground).
 - HUD / MENUS: **FAIL, but close** (sailing HUD now restrained and populated; new defects are the fort/pier geometry that the HUD shot frames, and tiny text at 1366).
 
-## Scores (ours / the reference, delta vs round 1)
-| Axis | Islands ours | the reference | delta | HUD/Menus ours | the reference | delta |
+## Scores (ours / ref., delta vs round 1)
+| Axis | Islands ours | Ref. | delta | HUD/Menus ours | Ref. | delta |
 |---|---|---|---|---|---|---|
 | Materials/texturing | 7 | 6 | +1 | 8 | 6 | 0 |
 | Lighting/atmosphere | 8 day / 7 night | 6 | +1 / +2 | 7 | 5 | 0 |
@@ -47,7 +47,7 @@ HUD/Menus:
 
 ## Blind comparison
 isl_17: Ours now wins on sky, water, mountain relief, fort and church silhouette; the reference still wins on town density and chunky readability. Close. Trees at about 20 identical lollipops still read low-poly.
-Aerial: ours wins decisively (cloud haze is heavier than round 1 and slightly washes the frame, but the reef, sand and town fields beat 2004).
+Aerial: ours wins decisively (cloud haze is heavier than round 1 and slightly washes the frame, but the reef, sand and town fields beat the reference).
 Beach: ours is prettier than the reference in water and sky; vegetation edge is jagged and the ground is empty. the reference lacks this water, so it is a narrow ours win.
 Night: ours wins clearly.
 HUD: ours now at parity with the reference on density, ahead on craft. The giant brick fort and plank piers in the frame are the worst artefacts left in the whole HUD shot.

@@ -3,9 +3,9 @@
 Shots judged (fresh, SwiftShader, shots/critic2/), each compared to the matching shots/critic1/ image:
 ocean_15, ocean_183, sky_192, sky_storm, ships, ships_close, sailing_p4 (--play 4), combat, combat_sink. No console errors surfaced by the shot tool.
 HUD is now hidden in showcase shots and slimmer in gameplay (round-1 cross-issue #7 fixed, #5 mostly fixed).
-the reference (2004) reference = the round-1 from-memory description (unchanged).
+the reference reference = the round-1 from-memory description (unchanged).
 
-## Verdicts and scores (ours / the reference, delta vs round-1 ours)
+## Verdicts and scores (ours / ref., delta vs round-1 ours)
 | Axis | Ocean | Sky/post | Ships | Sailing/cam | Combat |
 |---|---|---|---|---|---|
 | Materials/texture | 8/5 (=) | 8/5 (=) | 8/6 (+1) | 7/6 (=) | 7/6 (+1) |

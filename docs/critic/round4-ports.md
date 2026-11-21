@@ -1,4 +1,4 @@
-# Round 4 critic: port screens vs the reference (2004)
+# Round 4 critic: port screens vs the reference
 
 Capture note: fresh `shot.mjs` captures all timed out (5 attempts, one ran 8 min; SwiftShader machine saturated, 9 shot.mjs processes alive).
 Judged the existing shots instead: shots/port/v3-market.png, v2-tavern.png, v2-shipyard.png, v2-governor.png, v3-bank.png.

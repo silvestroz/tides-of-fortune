@@ -4,7 +4,7 @@ Shots judged (fresh, all 1600x900 unless noted): shots/critic1/isl_17.png, isl_a
 hud_default.png, hud_menu.png, hud_captain.png, hud_1366.png (1366x768). All fresh captures succeeded; no builder-shot fallback.
 I did not capture the browser console; the shot tool printed no errors.
 
-## the reference (2004) from memory, written before viewing
+## the reference from memory, written before viewing
 - Port approach: ship seen from behind-above, small town on a green hillside: ~10-20 chunky hand-textured colonial
   houses with terracotta roofs, a white-walled fort with cannons, church spire, a wooden pier. Whole town is visibly
   dense and readable at once, saturated, warm sun. Hills are rounded with painted grass/dirt texture, palms are
@@ -18,8 +18,8 @@ I did not capture the browser console; the shot tool printed no errors.
 - HUD / MENUS: **FAIL** (crafted and arguably better in menu and captain sheet, but the sailing HUD is too heavy,
   and there are state/bug problems visible).
 
-## Scores (1-10; ours / the reference)
-| Axis | Islands ours | the reference | HUD/Menus ours | the reference |
+## Scores (1-10; ours / ref.)
+| Axis | Islands ours | Ref. | HUD/Menus ours | Ref. |
 |---|---|---|---|---|
 | Materials/texturing | 6 | 6 | 8 | 6 |
 | Lighting/atmosphere | 7 (day) / 5 (night) | 6 | 7 | 5 |
@@ -32,7 +32,7 @@ I did not capture the browser console; the shot tool printed no errors.
 | Technical artefacts | 5 | 7 | 5 | 7 |
 
 ## Blind comparison
-Aerial (isl_aerial): ours wins. Turquoise shelf, sand rim, surf dots and painted cloud shadow beat the 2004 look. Weakness:
+Aerial (isl_aerial): ours wins. Turquoise shelf, sand rim, surf dots and painted cloud shadow beat the reference look. Weakness:
 the whole island is one uniform green carpet, no cleared fields, no visible town (a few red pixels at the south coast), no roads.
 Port approach (isl_17): the reference wins. Our town is a row of white/blue/orange boxes with no windows, doors, chimneys, or
 trim, scattered with big gaps. The church is a plain white slab. The fort is a flat grey untextured wall. The trees are
