@@ -1,6 +1,6 @@
 // Hand-drawn SVG art for the port screens: location vignettes, goods glyphs, ship draughts, ornaments.
 // API: VIGNETTE[loc] (svg), GOOD_ICON(good) (svg), SHIP_SIL(type) (svg), SEAL(text) (svg)
-import { SHIP_PLANS } from './shipPlans.js';
+import { SHIP_PLAN_SIZE, shipPlan } from './shipPlans.js';
 import { GOOD_ART, VIGNETTE_ART } from '../paintedIcons.js';
 
 const INK = '#2a1c10';
@@ -14,9 +14,10 @@ const CRATE = ART('gico', `<g stroke="${INK}" stroke-width="1.1" stroke-linejoin
 export function GOOD_ICON(g) { return GOODS_SVG[g] || CRATE; }
 
 // --- ship draughts (shipyard card): the type's side elevation, drawn from its 3D model (shipPlans.js) ----------
+// the paths are fetched at port entry (shipPlans.js): until then, an empty frame of the same size
 export function SHIP_SIL(type) {
-  const [w, h, d] = SHIP_PLANS[type] || SHIP_PLANS.brig;
-  return `<svg viewBox="0 0 ${w} ${h}" class="shipsil" aria-hidden="true"><path fill="${INK}" fill-rule="evenodd" d="${d}"/></svg>`;
+  const [w, h] = SHIP_PLAN_SIZE[type] || SHIP_PLAN_SIZE.brig, d = shipPlan(type);
+  return `<svg viewBox="0 0 ${w} ${h}" class="shipsil" aria-hidden="true">${d ? `<path fill="${INK}" fill-rule="evenodd" d="${d}"/>` : ''}</svg>`;
 }
 
 // --- ornaments --------------------------------------------------------------------------------

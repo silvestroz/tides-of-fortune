@@ -186,7 +186,7 @@ On Windows, if PowerShell refuses to run `npm` (“running scripts is disabled o
 npm run build
 ```
 
-This writes `dist/tides-of-fortune.html` (about 2 MB), a self-contained file that runs without a server.
+This writes `dist/tides-of-fortune.html` (about 2.4 MB), a self-contained file that runs without a server, and `dist/data/`, small files the game fetches when it needs them (the shipyard's ship plans, at the first port). Opened from disk, the game runs without them: the shipyard just shows no plan.
 
 ## Controls
 

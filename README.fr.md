@@ -198,7 +198,7 @@ fois `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou utiliser l'Invite
 npm run build
 ```
 
-Produit `dist/tides-of-fortune.html` (environ 2 Mo), un fichier autonome qui tourne sans serveur.
+Produit `dist/tides-of-fortune.html` (environ 2,4 Mo), un fichier autonome qui tourne sans serveur, et `dist/data/`, de petits fichiers que le jeu télécharge quand il en a besoin (les plans du chantier naval, au premier port). Ouvert depuis le disque, le jeu tourne sans eux : le chantier n'affiche simplement pas de plan.
 
 ## Commandes
 

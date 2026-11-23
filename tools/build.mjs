@@ -13,7 +13,8 @@ fs.renameSync(src, out);
   // plain slicing, never String.replace: the bundle is full of `$'` / `$&` sequences that replace() would expand
   if (i >= 0 && j > i && k > j) { const tag = h.slice(i, j + 9); h = h.slice(0, i) + h.slice(j + 9, k) + tag + '\n' + h.slice(k); fs.writeFileSync(out, h); }
 }
-for (const f of fs.readdirSync('dist')) if (f !== 'tides-of-fortune.html') fs.rmSync('dist/' + f, { recursive: true, force: true });
+// data/: files fetched on demand (public/data, copied by vite), e.g. the shipwright's draughts at port entry
+for (const f of fs.readdirSync('dist')) if (f !== 'tides-of-fortune.html' && f !== 'data') fs.rmSync('dist/' + f, { recursive: true, force: true });
 // link-preview picture (og:image in index.html): the one file published beside the game, never loaded by it
 fs.copyFileSync('docs/share/og-image.jpg', 'dist/og-image.jpg');
 const html = fs.readFileSync(out, 'utf8');
