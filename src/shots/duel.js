@@ -37,6 +37,7 @@ export async function setup(game) {
     tavern: { name: 'Jack Barbe-Grise', faction: 'pirate', difficulty: 0.5 },
     rampart: { name: 'Sergeant of the San Telmo guard', faction: 'spanish', difficulty: 0.5 },
   };
+  if (OFF[scene]) await duel.loadSets();
   if (OFF[scene]) duel.start({ opponent: OFF[scene], setting: { scene, faction: OFF[scene].faction === 'pirate' ? 'english' : OFF[scene].faction }, crewPlayer: 1, crewEnemy: 1, intro: false, seed: 5, noInput: true });
   else duel.start({ opponent: { name: 'Don Rodrigo de Alcalá', faction: 'spanish', difficulty: 0.6 }, setting: e, crewPlayer: 150, crewEnemy: 120, intro: false, seed: 5, noInput: true });
   const sim = duel.sim;

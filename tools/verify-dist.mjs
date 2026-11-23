@@ -1,10 +1,11 @@
-// Loads dist/tides-of-fortune.html from file:// and screenshots the title menu and sailing.
+// Loads the single-file build (npm run build:single → dist-single/tides-of-fortune.html) from file:// and screenshots the
+// title menu and sailing.
 // Fails on console errors or any network request other than Google Fonts.
 import { chromium } from 'playwright';
 import { BASE, PORT, launchOpts } from './_env.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
-const file = 'file://' + path.resolve('dist/tides-of-fortune.html');
+const file = 'file://' + path.resolve('dist-single/tides-of-fortune.html');
 fs.mkdirSync('shots/dist', { recursive: true });
 const browser = await chromium.launch(launchOpts());
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });

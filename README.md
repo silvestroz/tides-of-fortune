@@ -180,13 +180,19 @@ Then open **http://127.0.0.1:5173** in Chrome or Edge. Hot reload is off: reload
 On Windows, if PowerShell refuses to run `npm` (“running scripts is disabled on this system”), run
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use the Command Prompt (`cmd`).
 
-### Build a single file
+### Build
 
 ```sh
 npm run build
 ```
 
-This writes `dist/tides-of-fortune.html` (about 2.4 MB), a self-contained file that runs without a server, and `dist/data/`, small files the game fetches when it needs them (the shipyard's ship plans, at the first port). Opened from disk, the game runs without them: the shipyard just shows no plan.
+This writes the published version to `dist/`, to serve from a web server (Vercel here): `tides-of-fortune.html`, `assets/` and `data/`. The code is split: the port screen, the town assaults, the sneaking and the ship plans are only downloaded when the game needs them.
+
+```sh
+npm run build:single
+```
+
+This writes `dist-single/tides-of-fortune.html` (about 2.4 MB), a single self-contained file that runs without a server, opened straight from disk. Only the shipyard's ship plans are missing from it.
 
 ## Controls
 

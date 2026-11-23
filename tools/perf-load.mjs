@@ -1,6 +1,6 @@
 // Loading time, step by step, and the cost of each system per frame.
 // usage: node tools/perf-load.mjs [--dist] [--nobuild] [--frames N] [--query "quality=high&…"] [--w 1600 --h 900] [--cpu2d]
-//   --dist   : builds dist/tides-of-fortune.html (npm run build) and serves it locally (single file, like Vercel);
+//   --dist   : builds dist/ (npm run build) and serves it locally (page, assets/, data/, like Vercel);
 //              otherwise the dev server (TOF_URL, separate modules: slower loading, only compare it with itself)
 //   --frames : frames measured at sea after loading (default 90)
 // Prints: navigation → script → `new Game` → `start()` → ready; `game.bootTimes` (system constructors, island
@@ -10,10 +10,9 @@
 // times (world generation, geometry, updates) compare from one machine to another, proportionally.
 import { chromium } from 'playwright';
 import { execSync } from 'node:child_process';
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASE, launchOpts } from './_env.mjs';
+import { BASE, launchOpts, serveDist } from './_env.mjs';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const useDist = args.includes('--dist'), frames = +opt('--frames', 90), query = opt('--query', '');
@@ -22,15 +21,9 @@ const W = +opt('--w', 1600), H = +opt('--h', 900);
 let url = BASE, server = null;
 if (useDist) {
   if (!args.includes('--nobuild')) execSync('npm run build', { stdio: 'ignore' });
-  const file = path.resolve('dist/tides-of-fortune.html');
-  server = http.createServer((req, res) => {
-    if (req.url.startsWith('/tides-of-fortune.html') || req.url === '/' || req.url.startsWith('/?')) {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(fs.readFileSync(file));
-    } else { res.writeHead(404); res.end(); }
-  });
-  await new Promise(r => server.listen(5199, '127.0.0.1', r));
-  url = 'http://127.0.0.1:5199/';
-  console.log('dist', (fs.statSync(file).size / 1048576).toFixed(2), 'Mo');
+  ({ url, server } = await serveDist(5199));
+  const kb = fs.readdirSync('dist/assets').reduce((s, f) => s + fs.statSync('dist/assets/' + f).size, fs.statSync('dist/tides-of-fortune.html').size) / 1048576;
+  console.log('dist', kb.toFixed(2), 'Mo (page + assets, fetched on demand included)');
 }
 
 // --cpu2d: 2D canvas rasterised by the CPU (in software rendering, the "accelerated" canvas goes through SwiftShader

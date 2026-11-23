@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node tools/build.mjs",
+    "build:single": "node tools/build.mjs --single",
     "shot": "node tools/shot.mjs",
     "playtest": "node tools/playtest.mjs"
   },

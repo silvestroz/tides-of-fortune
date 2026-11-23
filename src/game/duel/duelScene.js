@@ -4,7 +4,8 @@
 //   duel.start({ opponent, setting, onEnd, player, difficulty, crewPlayer, crewEnemy, intro = true }) -> Promise<result>
 //     opponent  { name, faction, difficulty 0..1, look:{coat,trim,hat,...} } (all optional)
 //     setting   a Ship (fight on her deck) | 'port' / { x, z, heading, type } (a docked hull is built with buildShipModel)
-//               | { scene: 'tavern' | 'rampart', faction } : an off-deck stage (duelStages.js), its own scene
+//               | { scene: 'tavern' | 'rampart', faction } : an off-deck stage (duelSets.js, fetched by loadSets()
+//                 before start; still missing: the duel falls back on a deck), its own scene
 //               rendered through game.renderOverride (tavern common room, town rampart at night)
 //     onEnd(result)   result = { winner:'player'|'enemy', reason:'wounds'|'pressed'|'yield', time, stats }
 //   duel.active   bool;   duel.sim  DuelSim;   duel.abort()
@@ -22,7 +23,7 @@ import { CaptainFigure, FIGURE_RIM, DETAIL_EXTRA, setFigureFill } from './figure
 import { deckTex } from './textures.js';
 import { FencerAnimator } from './animator.js';
 import { GlbCaptain, wantGLBCaptain, loadCaptainAsset, captainAsset } from './glbCaptain.js';   // A/B: ?captain=glb
-import { buildDuelStage, buildDeckDressing, DUEL_STAGES } from './duelStages.js';
+import { duelSets, loadDuelSets, buildDeckDressing, DUEL_STAGES } from './duelStages.js';
 import { buildShipModel } from '../../ships/shipModel.js';
 import { FACTIONS } from '../../core/constants.js';
 import { nationName, ofName } from '../../core/i18n.js';
@@ -116,6 +117,9 @@ export class DuelSystem {
     model.group.visible = vis;
   }
 
+  // the off-deck sets (tavern, rampart) are fetched on demand: await this before start({ setting: { scene } })
+  loadSets() { return loadDuelSets(); }
+
   preloadModel() {
     if (!wantGLBCaptain(this.game)) return Promise.resolve(null);
     return loadCaptainAsset().catch(err => { console.error('[duel] GLB captain failed to load, using procedural', err); return null; });
@@ -136,8 +140,8 @@ export class DuelSystem {
     let ship = null, model;
     const sk = o.setting && !o.setting.model && typeof o.setting === 'object' ? o.setting.scene : null;
     this.stage = null;
-    if (sk && DUEL_STAGES.includes(sk)) {
-      const st = this.stage = buildDuelStage(sk, { game: g, faction: o.setting.faction || opp.faction, seed: o.seed ?? 7 });
+    if (sk && DUEL_STAGES.includes(sk) && duelSets) {
+      const st = this.stage = duelSets.buildDuelStage(sk, { game: g, faction: o.setting.faction || opp.faction, seed: o.seed ?? 7 });
       model = { group: st.root, length: 24, beam: st.halfW * 2, isStage: true };
       this._ownModel = null;
     } else if (o.setting && o.setting.model) { ship = o.setting; model = ship.model; this._ownModel = null; }
@@ -288,7 +292,7 @@ export class DuelSystem {
   // sim x -> deck z (player at zB end, the enemy toward zA)
   zOf(x) { return this.zC - x; }
 
-  // ------------------------------------------------------------------ off-deck stages (duelStages.js)
+  // ------------------------------------------------------------------ off-deck stages (duelSets.js)
   // the line runs along z at x = 0 on a flat floor; same frame as a deck so crowd, camera and blobs are shared
   _layoutStage() {
     const st = this.stage, L = st.lineLen;
