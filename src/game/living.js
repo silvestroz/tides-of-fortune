@@ -7,7 +7,8 @@
 //   state.convoys   [{ id, faction, from, to, treasure, depart, arrive, status:'planned'|'taken'|'arrived', known }]
 //   state.news      [{ day, text, kind }]   (last 12)
 //   state.hunters   { nation: next sea-time instant (s) }   state.living { month, convoyNext, seaT }
-// API: relationsChanged · rumours(port) (one line of Top 10 news, game.lords.news(), when there is fresh news) · tips(port) · governorOffers(port) · acceptOffer(port, key) (envoy
+// API: relationsChanged · rumours(port) (one line of Top 10 news, game.lords.news(), when there is fresh news; one line
+//   about the player by his nickname now and then, NICK_TALK) · tips(port) · governorOffers(port) · acceptOffer(port, key) (envoy
 //   mission, kind 'envoy') · deliverEnvoy(m, port) · envoyFor(a, b)
 //   protectionist(port) · contrabandHere(port) · smuggle(port, good) · town(port) · wealth(port) · drawMap(ctx, map)
 //   startEpoch(id) (new game: date, diplomacy, the epoch's ships — src/data/creation.js)
@@ -24,6 +25,7 @@ import { getPace } from '../ships/ship.js';
 import { a as article, nationPeople, nationAdj, shipDesc, fmtInt, NBSP, MONTHS } from '../core/i18n.js';
 import { mulberry32, hashString } from '../core/rng.js';
 import { epochOf, applyEpochShips } from '../data/creation.js';   // character creation: starting epoch
+import { NICK_TALK, BADGE_BY_ID } from '../data/badges.js';   // tavern talk about the player's nickname
 
 const LORDS_NEWS_DAYS = 20;   // tavern: Top 10 news older than this is stale
 const DEFAULT_REL = JSON.parse(JSON.stringify(RELATIONS));   // starting relations (new game)
@@ -497,11 +499,14 @@ export class LivingWorld {
       const ship = l.ship ? `“${l.ship}”` : null;
       out.push({ who: 'the barman', text: pk([
         `${l.name}, known as ${l.nick}, has been sighted near ${l.lairName}${ship ? `, aboard the ship ${ship}` : ''}. That captain never goes out without a loaded broadside.`,
-        `${l.nick} — ${l.name} in the King’s registers — prowls around ${l.lairName}. Those who have crossed him speak of it only in whispers.`,
+        `${l.nick[0].toUpperCase() + l.nick.slice(1)} — ${l.name} in the King’s registers — prowls around ${l.lairName}. Those who have crossed him speak of it only in whispers.`,
         `A fisherman swears he saw ${ship ? `the ${ship}` : 'the ship'} of ${l.name}, known as ${l.nick}, anchoring near ${l.lairName}. He has cast his nets elsewhere ever since.`,
         `${l.name}, known as ${l.nick}, has again left a whole crew on a waterless islet. His lair is near ${l.lairName}, or so they say.`,
       ]) });
     }
+    // the player, by the nickname he wears (a separate generator: the draws above do not move)
+    const nk = this._nickTalk(port, seed);
+    if (nk) out.push(nk);
     // wars and news
     const recent = s.news.filter(x => now - x.day < 120);
     if (recent.length) out.push({ who: 'the barman', text: recent[Math.floor(r() * Math.min(3, recent.length))].text });
@@ -519,6 +524,18 @@ export class LivingWorld {
     }
     return out;
   }
+  // one line about the player by his nickname, for NICK_TALK.chance of the visits (src/data/badges.js)
+  _nickTalk(port, seed) {
+    const g = this.game, s = g.state, nick = s.nickname;
+    if (!nick) return null;
+    const w = mulberry32(seed + 90001), pk = a => a[Math.floor(w() * a.length)];
+    if (w() >= NICK_TALK.chance) return null;
+    const others = (g.islands?.ports || []).filter(p => p.id !== port.id), far = others.length ? pk(others).name : 'the Main';
+    const c = { nick, Nick: nick[0].toUpperCase() + nick.slice(1), name: `Captain ${s.name || 'Thorne'}`, prizes: s.captures || 0, place: g.lords?.playerRank?.() || 11, far };
+    const mock = !!BADGE_BY_ID[s.nicknameOf]?.mock;
+    return { who: pk(NICK_TALK.who), nick: true, text: pk(mock ? NICK_TALK.mock : NICK_TALK.proud)(c) };
+  }
+
   // the barmaid: rich ships nearby (real ships at sea or convoys under way)
   tips(port, n = 1) {
     const g = this.game, hp = port.harborPoint || port, out = [];

@@ -1,14 +1,18 @@
 // Registry (L key, at sea): ranking of the Top 10 pirate captains with the player, lairs, officers aboard, items,
-// treasure map, age, health and projected retirement score. A simple sheet over the frozen scene. The Top 10 shows
-// each place's movement since the Ledger was last closed (game.lords.board(), markSeen() on closing).
+// treasure map, age, health and projected retirement score, badges and the nickname chooser. A simple sheet over the
+// frozen scene. The Top 10 shows each place's movement since the Ledger was last closed (game.lords.board(),
+// markSeen() on closing). The header names the captain with his nickname; “Badges and titles” (game.badges) lists the
+// medallions with their progress and lets the player wear one of the titles earned, or none (re-rendered in place).
 // API: new Registry(game) · open() · close() · toggle() · isOpen
 import './fortune.css';
+import './badges.css';
 import { isKey } from '../core/keys.js';
 import { SPECIALISTS, SPECIALIST_IDS, ITEM_IDS, TREASURE, retireTrade, AGEING } from '../data/fortune.js';
 import { itemName, itemEffect } from '../game/fortune.js';
 import { lordTitle, ord } from '../game/pirateLords.js';
 import { scoreBreakdown, health } from '../game/retirement.js';
-import { fmtInt, shipType, nationPeople } from '../core/i18n.js';
+import { fmtInt, shipType, nationPeople, withNick } from '../core/i18n.js';
+import { badgeCellHtml } from './badgeArt.js';   // badge medallions
 import { ensureFleet, FLEET, crewMaxOf, holdCapOf, holdUsedOf } from '../game/fleet.js';   // squadron (read only)
 import { holdUsed, holdCapacity } from '../game/economy.js';
 import { SKILLS } from '../data/creation.js';   // character creation: special talent
@@ -25,7 +29,12 @@ export class Registry {
     this.el = document.createElement('div'); this.el.className = 'board-screen registry-screen';
     (game.uiRoot || document.body).appendChild(this.el);
     addEventListener('keydown', e => this._key(e), true);
-    this.el.addEventListener('click', e => { if (e.target.closest?.('[data-c="close"]')) this.close(); });
+    this.el.addEventListener('click', e => {
+      if (e.target.closest?.('[data-c="close"]')) return this.close();
+      const nk = e.target.closest?.('[data-nick]');
+      if (nk && !nk.disabled) { this.game.badges?.wear?.(nk.dataset.nick || null); this.game.audio?.play?.('ui:select'); this._refresh(); return; }
+      if (e.target.closest?.('[data-c="badges"]')) { e.preventDefault(); this.el.querySelector('.bdg-sec')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    });
   }
   _key(e) {
     const g = this.game;
@@ -41,6 +50,12 @@ export class Registry {
     this.el.innerHTML = this._html();
     this.el.classList.add('on');
     g.audio?.play?.('ui:page');
+  }
+  // the sheet drawn again in place (a nickname chosen), keeping its scroll
+  _refresh() {
+    const sh = this.el.querySelector('.board-sheet'), y = sh?.scrollTop || 0;
+    this.el.innerHTML = this._html();
+    const n = this.el.querySelector('.board-sheet'); if (n) n.scrollTop = y;
   }
   close() {
     const g = this.game;
@@ -82,12 +97,27 @@ export class Registry {
       : r.move < 0 ? `<span class="mv fall" title="Down ${-r.move} since your last look">${-r.move}</span>` : '';
     const deed = r => (r.deed && b.day - r.deed.day <= 40 ? `${esc(r.deed.text)} <span class="ago">· ${ago(r.deed.day)}</span>` : '');
     const rows = b.rows.map(r => r.isPlayer
-      ? `<tr class="me"><td class="n">${ord(r.rank)}</td><td class="mvc">${mv(r)}</td><td><b>${esc(r.name)}</b>${r.nick ? `, ${esc(r.nick)}` : ''}</td><td>${esc(r.ship)}</td><td class="d">your ship</td><td class="dd"></td><td class="n">${fmtInt(r.fame)}</td></tr>`
+      ? `<tr class="me"><td class="n">${ord(r.rank)}</td><td class="mvc">${mv(r)}</td><td><b>${esc(r.name)}</b>${r.nick ? `, <span class="nk">${esc(r.nick)}</span>` : ''}</td><td>${esc(r.ship)}</td><td class="d">your ship</td><td class="dd"></td><td class="n">${fmtInt(r.fame)}</td></tr>`
       : `<tr><td class="n">${ord(r.rank)}</td><td class="mvc">${mv(r)}</td><td title="${esc(lordTitle(r))}">${esc(r.name)}, <span class="nk">${esc(r.nick)}</span></td><td><i>${esc(r.ship)}</i>, ${shipType(r.type).toLowerCase()}</td><td class="d">${esc(r.lairName)}</td><td class="dd">${deed(r)}</td><td class="n">${fmtInt(r.fame)}</td></tr>`).join('');
     const fallen = b.fallen.map(f => `<tr class="beaten"><td class="n">—</td><td class="mvc"></td><td><s>${esc(f.name)}, ${esc(f.nick)}</s></td><td><s><i>${esc(f.ship)}</i></s></td><td class="d"></td><td class="dd">${esc(f.how)} <span class="ago">· ${ago(f.day)}</span></td><td class="n"></td></tr>`).join('');
     const seen = b.seenDay != null ? `Marks show what moved since you last opened the Ledger (${b.day - b.seenDay <= 0 ? 'today' : ago(b.seenDay)}).` : 'Next time, marks will show what moved since today.';
     return `<div class="sub">The ten most feared of the Brethren of the Coast, and you. Their renown grows by the day; defeating one of them raises you in this ledger. ${seen}</div>
       <table class="ranks top10"><tr class="hd"><td></td><td></td><td>Captain</td><td>Ship</td><td>Lair</td><td>Lately</td><td class="n">Renown</td></tr>${rows}${fallen}</table>`;
+  }
+
+  // badges (they outlive careers) and the title worn as a nickname
+  _badges() {
+    const bd = this.game.badges; if (!bd) return '';
+    const st = this.game.state, list = bd.list(), c = bd.counts(), got = st.badgeRun?.got || {};
+    const titles = bd.titles(), cur = st.nicknameOf || '';
+    const chips = titles.length
+      ? `<div class="nick-row"><span class="nk-lbl">Nickname:</span><button class="btn${cur ? ' ghost' : ' sel'}" data-nick="">No nickname</button>${titles.map(t => `<button class="btn${t.id === cur ? ' sel' : ' ghost'}${t.mock ? ' mock' : ''}" data-nick="${t.id}">${esc(t.title[0].toUpperCase() + t.title.slice(1))}</button>`).join('')}</div>`
+      : '<p class="small">A silver badge unlocks a title, a gold one a grander title: the one you wear becomes your nickname.</p>';
+    return `<div class="rule"></div>
+      <div class="bdg-sec"><h3>Badges and titles (${c.earned}/${c.total})</h3>
+      <div class="bdg-sum">Earned over all your careers · ${c.gold} gold, ${c.silver} silver, ${c.bronze} bronze. Titles are honours only.</div>
+      ${chips}
+      <div class="bdg-grid">${list.map(b => badgeCellHtml(b, { isNew: !!got[b.id] })).join('')}</div></div>`;
   }
 
   _html() {
@@ -103,6 +133,7 @@ export class Registry {
     const h = health(st, fo?.fx), sb = scoreBreakdown(st), tr = retireTrade(sb.total);
     return `<div class="board-sheet registry tof-parch">
       <h2>Ledger of captains</h2>
+      <div class="cap-line">${esc(withNick(`Captain ${st.name || ''}`, st.nickname))}${g.badges ? `<a href="#" data-c="badges">Badges and titles (${g.badges.counts().earned}) ↓</a>` : ''}</div>
       ${this._top10()}
       <div class="rule"></div>
       <div class="cols3">
@@ -122,6 +153,7 @@ export class Registry {
           <p class="small">Voluntary retirement with a governor. Forced at ${AGEING.retireAge} or when health falls to zero.</p></div>
       </div>
       ${this._fleet()}
+      ${this._badges()}
       <div class="choices"><button data-c="close">Close the ledger · L</button></div>
     </div>`;
   }

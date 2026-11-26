@@ -9,6 +9,7 @@
 //   shipDesc(faction, type, cap)  'Spanish galleon' (cap=true: first letter upper case)
 //   theShip(ship, cap) / ofShip(ship) / theName(name, cap) / ofName(name): ship names with their article
 //   ('the Merry Wren', 'of the Merry Wren'); names that carry a foreign article stay bare (“Le Faucon”, “De Hoop”)
+//   withNick(name, nick)          'Captain Elias Thorne, the Terror of the Seas' (the nickname, if any, after the name)
 import { SHIP_TYPES } from '../data/shipTypes.js';
 export const NBSP = ' ';
 
@@ -56,6 +57,7 @@ export function theName(name, cap = false) {
   return `${cap ? 'The' : 'the'} ${n}`;
 }
 export const ofName = name => `of ${theName(name)}`;
+export const withNick = (name, nick) => (nick ? `${name}, ${nick}` : String(name ?? ''));
 // 'the Merry Wren' / 'the English frigate'; ofShip -> 'of the Merry Wren' / 'of the English frigate'
 export function theShip(s, cap = false) {
   if (named(s)) return theName(s.name, cap);
