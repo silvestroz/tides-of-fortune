@@ -1,0 +1,28 @@
+{
+  "entries": [
+    {
+      "id": "2026-11-26-the-shipwright",
+      "date": "2026-11-26",
+      "captain": "The Shipwright",
+      "caption": "From the makers: a brig running before the trade wind",
+      "w": 1600,
+      "h": 900
+    },
+    {
+      "id": "2026-11-25-the-shipwright",
+      "date": "2026-11-25",
+      "captain": "The Shipwright",
+      "caption": "From the makers: a broadside exchanged at close range",
+      "w": 1600,
+      "h": 900
+    },
+    {
+      "id": "2026-11-24-the-shipwright",
+      "date": "2026-11-24",
+      "captain": "The Shipwright",
+      "caption": "From the makers: a fishing village at dusk",
+      "w": 1600,
+      "h": 900
+    }
+  ]
+}

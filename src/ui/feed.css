@@ -1,0 +1,106 @@
+/*
+   Captain's feed (src/ui/feed.js): the panel of the title screen, the gallery sheet and its lightbox, the share sheet;
+   and the in-game picture (src/ui/photo.js): the shutter flash and the confirmation slip.
+   Title panel: bottom right, clear of the logo (top centre), the menu (left) and the footer line; compact on short or
+   narrow windows, hidden on the narrowest. Text over the 3D view sits on a dark lacquer.
+*/
+
+/* ---------- title panel ---------- */
+.feed-panel { position: absolute; right: 2.2em; bottom: 3.4em; width: 25em; padding: 0.75em 0.9em 0.8em; border-radius: 0.3em;
+  background: linear-gradient(180deg, rgba(20,12,6,0.62), rgba(20,12,6,0.74));
+  box-shadow: 0 0.4em 1.4em rgba(0,0,0,0.45), inset 0 0 0 1px rgba(201,162,74,0.45); animation: tofFade 0.6s ease both; }
+.feed-panel .fd-h { font-family: var(--sc); font-size: 1.3em; letter-spacing: 0.08em; color: #f1d488; text-align: center; line-height: 1.1;
+  text-shadow: 0 0.06em 0.1em rgba(0,0,0,0.9); margin-bottom: 0.5em; }
+.feed-panel .fd-h::before, .feed-panel .fd-h::after { content: ''; display: inline-block; width: 0.34em; height: 0.34em; margin: 0 0.6em 0.18em;
+  transform: rotate(45deg); background: var(--brass-grad); }
+.fd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 0.7em; }
+.feed-panel.n1 .fd-cell, .feed-panel.n3 .fd-cell:first-child { grid-column: span 2; }
+.fd-cell { margin: 0; min-width: 0; }
+.fd-th { display: block; width: 100%; padding: 0; border: 0; cursor: pointer; background: #1a120a; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 0.15em;
+  box-shadow: 0 0 0 1px rgba(201,162,74,0.7), 0 0.15em 0.4em rgba(0,0,0,0.5); transition: box-shadow 0.2s, transform 0.2s; }
+.fd-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fd-th:hover, .fd-th:focus-visible { outline: none; transform: translateY(-0.06em); box-shadow: 0 0 0 2px #f1d488, 0 0 0.8em rgba(255,200,90,0.45); }
+.fd-th.broken img { visibility: hidden; }
+.fd-th.broken { background: repeating-linear-gradient(135deg, #2a1c10 0 0.5em, #33220f 0.5em 1em); }
+.fd-cell figcaption { display: flex; flex-direction: column; margin-top: 0.3em; min-width: 0; }
+.fd-cap, .fd-by { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-panel .fd-cap { font-family: var(--txt); font-size: max(0.95em, 13px); line-height: 1.25; color: #f3e6c4; }
+.feed-panel .fd-by { font-family: var(--txt); font-style: italic; font-size: max(0.85em, 12px); line-height: 1.25; color: #e1c98d; }
+.feed-panel .fd-acts { display: flex; justify-content: flex-end; align-items: center; gap: 0.8em; margin-top: 0.7em; }
+.feed-panel .btn { font-size: max(1em, 13px); padding: 0.32em 1em; }
+.feed-panel .btn.ghost { color: #e8d39a; padding: 0.32em 0.2em; }
+.feed-panel .btn.ghost:hover:not(:disabled) { color: #fff0bf; }
+.feed-panel .fd-invite { margin: 0; font-family: var(--txt); font-size: max(1em, 13px); line-height: 1.4; color: #f3e6c4; text-align: center; }
+.feed-panel .kc, .sh-steps .kc { height: 1.5em; min-width: 1.5em; vertical-align: 0.05em; }
+.feed-panel.empty { width: 21em; }
+.feed-panel.empty .fd-acts { justify-content: center; }
+/* short or narrow windows: heading and buttons only (the gallery still holds every picture) */
+@media (max-height: 660px), (max-width: 1180px) {
+  .feed-panel .fd-grid, .feed-panel .fd-invite { display: none; }
+  .feed-panel, .feed-panel.empty { width: auto; padding: 0.55em 0.8em 0.6em; }
+  .feed-panel .fd-h { margin-bottom: 0.2em; font-size: 1.1em; }
+  .feed-panel .fd-acts { margin-top: 0.2em; justify-content: center; }
+}
+@media (max-width: 860px) { .feed-panel { display: none; } }
+
+/* ---------- gallery sheet ---------- */
+.feed-sheet { width: min(62em, 94vw); }
+.fd-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(13em, 1fr)); gap: 1em 1.1em; max-height: min(58vh, 34em); overflow-y: auto;
+  padding: 0.3em 0.5em 0.5em 0.2em; }
+.feed-sheet .fd-th { box-shadow: 0 0 0 1px rgba(70,42,14,0.6), 0 0.15em 0.4em rgba(42,28,16,0.35); }
+.feed-sheet .fd-th:hover, .feed-sheet .fd-th:focus-visible { box-shadow: 0 0 0 2px var(--blood), 0 0.2em 0.6em rgba(42,28,16,0.4); }
+.feed-sheet .fd-cap { font-family: var(--txt); font-size: max(1em, 13px); line-height: 1.3; color: var(--ink); }
+.feed-sheet .fd-by { font-family: var(--txt); font-style: italic; font-size: max(0.9em, 12px); line-height: 1.3; color: var(--ink-soft); }
+.feed-sheet .fd-none { text-align: center; font-style: italic; color: var(--ink-soft); margin: 1.5em 0; }
+
+/* lightbox: one picture enlarged over everything (←/→, Escape, a click outside) */
+.fd-light { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(6,5,4,0.9); animation: tofFade 0.3s ease both; }
+.fd-light[hidden] { display: none; }
+.fd-big { position: relative; margin: 0; display: flex; flex-direction: column; align-items: center; max-width: 90vw; }
+.fd-big img { display: block; max-width: 86vw; max-height: 76vh; width: auto; height: auto; border-radius: 0.15em;
+  box-shadow: 0 0 0 1px rgba(201,162,74,0.8), 0 0 0 0.3em rgba(20,12,6,0.9), 0 0 0 calc(0.3em + 1px) rgba(201,162,74,0.5), 0 1em 2.5em rgba(0,0,0,0.6); }
+.fd-big img.broken { min-width: 40vw; min-height: 30vh; visibility: hidden; }
+.fd-big figcaption { display: flex; flex-direction: column; align-items: center; margin-top: 0.9em; max-width: 86vw; text-align: center; }
+.fd-big .fd-cap { white-space: normal; font-family: var(--txt); font-size: max(1.2em, 15px); color: #f3e6c4; line-height: 1.35; }
+.fd-big .fd-by { font-family: var(--txt); font-style: italic; font-size: max(1em, 13px); color: #e1c98d; margin-top: 0.15em; }
+.fd-big .fd-n { font-family: var(--sc); font-size: max(0.9em, 12px); letter-spacing: 0.1em; color: #c9b07a; margin-top: 0.35em; }
+.fd-nav, .fd-x { position: absolute; appearance: none; cursor: pointer; border: 1px solid rgba(201,162,74,0.7); color: #f1d488; background: rgba(20,12,6,0.75);
+  font-family: var(--sc); line-height: 1; border-radius: 50%; display: grid; place-items: center; transition: background 0.2s, color 0.2s; }
+.fd-nav { top: 38%; width: 2.4em; height: 2.4em; font-size: 1.6em; padding-bottom: 0.12em; }
+.fd-nav.prev { left: -1.4em; } .fd-nav.next { right: -1.4em; }
+.fd-nav[hidden] { display: none; }
+.fd-x { top: -1em; right: -1em; width: 1.9em; height: 1.9em; font-size: 1.4em; }
+.fd-nav:hover, .fd-x:hover, .fd-nav:focus-visible, .fd-x:focus-visible { background: rgba(70,44,14,0.95); color: #fff0bf; outline: none; }
+
+/* ---------- share sheet ---------- */
+.share-sheet { width: min(42em, 94vw); }
+.sh-steps { list-style: none; margin: 0.2em 0 0.8em; padding: 0; display: flex; flex-direction: column; gap: 0.75em; }
+.sh-steps li { display: flex; gap: 0.8em; align-items: flex-start; }
+.sh-n { flex: none; width: 1.7em; height: 1.7em; border-radius: 50%; display: grid; place-items: center; font-family: var(--sc); font-size: 1.1em;
+  color: var(--cta-seal-ink); background: var(--cta-seal-bg); box-shadow: var(--cta-seal-drop); }
+.sh-steps b { display: block; font-family: var(--txt); font-weight: 600; color: var(--ink); font-size: 1.05em; }
+.sh-steps span:not(.sh-n):not(.kc) { display: block; font-family: var(--txt); color: var(--ink-soft); line-height: 1.4; margin-top: 0.1em; }
+.sh-file { font-style: normal; font-family: var(--txt); color: var(--ink); word-break: break-all; }
+.sh-addr { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0.2em 0.8em; margin: 0.4em 0 0.3em;
+  font-family: var(--txt); color: var(--ink-soft); }
+.sh-mail { font-family: var(--txt); font-weight: 600; font-size: 1.15em; color: var(--ink); user-select: text; -webkit-user-select: text; cursor: text; }
+.sh-consent { margin: 0.6em 0 0; font-family: var(--txt); font-style: italic; font-size: max(0.95em, 13px); color: var(--ink-soft); text-align: center; line-height: 1.4; }
+.share-sheet a.btn { text-decoration: none; display: inline-block; }
+
+/* ---------- in-game picture (P) ---------- */
+.photo-flash { position: fixed; inset: 0; z-index: 70; pointer-events: none; background: #fffaf0; opacity: 0; }
+.photo-flash.on { animation: photoFlash 0.26s ease-out both; }
+@keyframes photoFlash { from { opacity: 0.85; } to { opacity: 0; } }
+.photo-slip { position: absolute; right: 1em; bottom: 12.5em; width: 17.5em; padding: 0.7em 0.8em 0.8em; z-index: 40; color: var(--ink);
+  border-radius: 0.2em; box-shadow: inset 0 0 1em rgba(110,66,18,0.45), 0 0 0 1px rgba(110,74,20,0.6), 0 0.5em 1.4em rgba(0,0,0,0.5);
+  animation: photoSlipIn 0.5s cubic-bezier(.2,.9,.3,1.15) both; }
+.photo-slip.out { animation: photoSlipOut 0.4s ease-in both; }
+@keyframes photoSlipIn { from { opacity: 0; transform: translateX(2em) rotate(2deg); } }
+@keyframes photoSlipOut { to { opacity: 0; transform: translateX(1.5em); } }
+.photo-slip .ps-img { display: block; width: 100%; height: auto; border: 0.3em solid #f7eed6; box-shadow: 0 0 0 1px rgba(70,42,14,0.5), 0 0.15em 0.4em rgba(42,28,16,0.4);
+  transform: rotate(-1.2deg); margin-bottom: 0.55em; }
+.photo-slip .ps-title { font-family: var(--sc); font-size: 1.1em; letter-spacing: 0.04em; line-height: 1.15; color: #4a2c06; }
+.photo-slip .ps-file { font-family: var(--txt); font-size: max(0.85em, 11px); color: var(--ink-soft); word-break: break-all; margin: 0.15em 0 0.6em; }
+.photo-slip .btn { width: 100%; font-size: max(0.95em, 13px); padding: 0.35em 0.6em; }
+/* behind the menus and the full-screen sheets: never over them */
+.menu-layer.show ~ .photo-slip { display: none; }

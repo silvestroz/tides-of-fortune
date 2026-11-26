@@ -126,7 +126,7 @@ export class HUD {
         <div class="meta"><span class="t-d"></span><span class="t-b"></span></div>`)}
       <div class="prompt board off tof-parch"><span class="key">B</span><span><b>Board her!</b> <span class="bname"></span></span><span class="bdist"></span></div>
       <div class="prompt off tof-parch"><span class="key">F</span><span><span class="pto">Enter</span> <b class="pname">port</b></span><span class="dist"></span><span class="pmis"></span></div>
-      <div class="hint"><span class="kc">M</span> map <span class="kc">J</span> journal <span class="kc">L</span> ledger <span class="kc">I</span> hold <span class="kc">Esc</span> options</div>`;
+      <div class="hint"><span class="kc">M</span> map <span class="kc">J</span> journal <span class="kc">L</span> ledger <span class="kc">I</span> hold <span class="kc">P</span> picture <span class="kc">Esc</span> options</div>`;
     root.appendChild(el);
     this.res = new ResourceBar(game, el);
     this.toasts = new Toasts(game, el);   // unified event messages + banner + journal (J)

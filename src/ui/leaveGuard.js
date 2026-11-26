@@ -11,12 +11,13 @@
 // - Reload, closing the tab, another address: the browser's confirmation (beforeunload, text imposed by the
 //   browser), in a game only.
 // - Navigations the game wants: `game.leaveGuard.reload(url?)` (Retour au titre, end of career) — otherwise the
-//   browser would ask for confirmation. Every new navigation of the game must go through it.
+//   browser would ask for confirmation. Every new navigation of the game must go through it. A link that opens another
+//   program and leaves the page in place (mailto:, the captain's feed) goes through `external(url)`: no question.
 // - Stale entries: reloading on the "guard" entry leaves the old base entry below it, whose document no longer
 //   exists (going back there would reload the game). `history.state.tofDepth` counts those entries; “Leave” skips them.
 // Active in production; off in dev (frequent reloads), under automation and in ?shot= showcases;
 // ?guard=1 forces it, ?guard=0 turns it off (`guardEnabled`, tested by tools/test-leave.mjs).
-// API: game.leaveGuard = { enabled, isOpen, leaving, open(), close(), reload(url?), allow() }
+// API: game.leaveGuard = { enabled, isOpen, leaving, open(), close(), reload(url?), external(url), allow() }
 import { RULE } from './icons.js';
 
 const TEXT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
@@ -46,6 +47,7 @@ export function installLeaveGuard(game) {
     enabled: on, isOpen: false, leaving: false,
     allow() { api.leaving = true; },
     reload(url) { api.leaving = true; if (url) location.href = url; else location.reload(); },
+    external(url) { location.href = url; },
     open() {}, close() {},
   };
   if (!on) return api;
@@ -79,6 +81,14 @@ export function installLeaveGuard(game) {
     api.leaving = true;
     if (url) { try { history.replaceState(history.state, '', url); } catch { location.href = url; return; } }
     location.reload();
+  };
+
+  // a link handled by another program (mail): the page stays, so no confirmation for the moment it takes
+  let extT = 0;
+  api.external = url => {
+    api.leaving = true;
+    clearTimeout(extT); extT = setTimeout(() => { api.leaving = false; }, 1500);
+    location.href = url;
   };
 
   // ---------------- “Leave the game?” sheet
