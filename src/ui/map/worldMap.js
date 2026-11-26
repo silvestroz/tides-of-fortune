@@ -8,7 +8,7 @@
 //   update(dt)               (system) records the track and spotted ships
 // Chart content: coastlines traced from islands.getTerrainHeight into a cached canvas at load (marching squares),
 // engraved coastal water-lines (distance field), hill hachures, ports with faction flags + names, island names,
-// known coves (rumours), the player's ship + heading + track, recently sighted ships, compass roses with rhumb
+// known coves (rumours), the lookout's discoveries and the regions' exploration (game.discoveries.drawMap), the player's ship + heading + track, recently sighted ships, compass roses with rhumb
 // lines, a sea serpent and a whale, a title cartouche, a scale of leagues, the wind rose, and a graduated border.
 // Mouse: wheel zoom about the cursor, drag to pan; keys: M / Esc close, +/- zoom, 0 reset.
 import { HALF_WORLD, WORLD_SIZE, FACTIONS } from '../../core/constants.js';
@@ -26,7 +26,7 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const NNBSP = '\u202f';
 // layer filters (legend toggles), remembered per viewer
 const LAYERS = [
-  ['ports', 'Ports and nations'], ['villages', 'Fishing villages'], ['zones', 'Waters and dangers'], ['missions', 'Missions under way'], ['towns', 'State of the towns'], ['lords', 'Top 10 lairs'], ['treasure', 'Treasure and coves'],
+  ['ports', 'Ports and nations'], ['villages', 'Fishing villages'], ['zones', 'Waters and dangers'], ['missions', 'Missions under way'], ['towns', 'State of the towns'], ['finds', 'Discoveries'], ['lords', 'Top 10 lairs'], ['treasure', 'Treasure and coves'],
   ['convoys', 'Announced convoys'], ['weather', 'Squalls and storms'], ['ships', 'Ships sighted'], ['track', 'Our course'], ['labels', 'Island names'],
 ];
 const COMPASS16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
@@ -37,6 +37,7 @@ const LEG_ICON = {
   missions: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#8c1c22" stroke-width="1.6" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="4.2" fill="#a3262a" stroke="#2a1c10" stroke-width="1"/><path d="M12 9.6v4.8M9.6 12h4.8" stroke="#f1dcb0" stroke-width="1.2"/></svg>',
   towns: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6" fill="#c9a24a" stroke="#2a1c10"/><circle cx="12" cy="12" r="2.6" fill="#c9a24a" stroke="#2a1c10"/><circle cx="18" cy="12" r="2.6" fill="none" stroke="#2a1c10"/></svg>',
   lords: '<svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 3-1.5 4.5-3 5v3H8v-3c-1.5-.5-3-2-3-5z" fill="#1e140c"/><circle cx="9.5" cy="10" r="1.8" fill="#e9d8ae"/><circle cx="14.5" cy="10" r="1.8" fill="#e9d8ae"/></svg>',
+  finds: '<svg viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="#c9a24a" stroke="#2a1c10" stroke-width="1.3" stroke-linejoin="round"/></svg>',
   treasure: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="#b01e14" stroke-width="3" stroke-linecap="round"/></svg>',
   convoys: '<svg viewBox="0 0 24 24"><path d="M2 16L22 8" stroke="#7a5014" stroke-width="2" stroke-dasharray="2 3"/><circle cx="12" cy="12" r="3" fill="#b8862a" stroke="#2a1c10"/></svg>',
   weather: '<svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 1-8 5 5 0 0 1 10 2 3 3 0 0 1 0 6z" fill="#e8e2d2" stroke="#3c3228"/><path d="M9 17l-1 4M13 17l-1 4M17 17l-1 4" stroke="#3c465a" stroke-width="1.3"/></svg>',
@@ -725,6 +726,7 @@ export class WorldMap {
       }
     }
     if (L.treasure || L.lords) g.fortune?.drawMap?.(ctx, this);   // treasure cross, pirate lairs (read map.layers)
+    if (L.finds) g.discoveries?.drawMap?.(ctx, this);   // places charted / reported, exploration of each region
     if (L.convoys || L.towns) g.living?.drawMap?.(ctx, this);     // rumoured convoy routes, town state
     if (L.villages) this._drawVillages(ctx, z);   // fishing villages (src/game/village.js)
     if (!L.ports) return;

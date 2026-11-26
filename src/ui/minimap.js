@@ -1,5 +1,5 @@
 // Circular parchment-chart minimap (north-up), drawn on a canvas inside an engraved brass bezel.
-// Shows: island coastlines (sampled from islands.getTerrainHeight when available, else circles), port markers
+// Shows: the lookout's find (game.discoveries.marker: gold star, or a rim pointer when out of range), island coastlines (sampled from islands.getTerrainHeight when available, else circles), port markers
 // with faction-tinted pennants, ships as faction-coloured hull glyphs, player ship, wind arrow, range rings.
 // API: new Minimap(parentEl, game) ; minimap.draw() ; minimap.range (metres radius shown) ;
 //      minimap.toggleExpanded() (M key: large chart with 3x range) ; minimap.expanded
@@ -221,6 +221,22 @@ export class Minimap {
         ctx.beginPath(); ctx.moveTo(0, -L2); ctx.lineTo(-w, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fillStyle = '#e9d8ae'; ctx.fill(); ctx.stroke();
         ctx.restore();
       }
+      ctx.restore();
+    }
+    // the lookout's find (game.discoveries.marker): a gold star where it lies, or a pointer on the rim when beyond range
+    const fm = g.discoveries?.marker;
+    if (fm && p) {
+      let [fx, fz] = W(fm.x, fm.z), out = false;
+      const dx = fx - R, dz = fz - R, dl = Math.hypot(dx, dz), rim = R * 0.86;
+      if (dl > rim) { fx = R + dx / dl * rim; fz = R + dz / dl * rim; out = true; }
+      const u = s / (this.expanded ? 60 : 26);
+      ctx.save(); ctx.translate(fx, fz); ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1.4, s / 150); ctx.strokeStyle = '#2a1406'; ctx.fillStyle = '#f2c64a';
+      ctx.beginPath();
+      if (out) { ctx.rotate(Math.atan2(dx, -dz)); ctx.moveTo(0, -u * 1.5); ctx.lineTo(u, u * 0.6); ctx.lineTo(0, 0); ctx.lineTo(-u, u * 0.6); ctx.closePath(); }
+      else for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? u * 0.45 : u * 1.25; ctx.lineTo(Math.sin(a) * rr, -Math.cos(a) * rr); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (!out) { ctx.setLineDash([u * 0.5, u * 0.4]); ctx.beginPath(); ctx.arc(0, 0, u * 2, 0, TAU); ctx.stroke(); }
       ctx.restore();
     }
     // edge burn

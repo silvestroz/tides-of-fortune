@@ -26,7 +26,8 @@
 // Emits 'celebration:show' { level, title, sound } when one appears.
 // Wired events (one table, EVENT_LEVELS in the code): 'boarding:end' captured / sunk → medium, released → small;
 //   'career:mission' done → medium; 'treasure:dug' → medium; 'treasure:piece' → small; 'career:promote' → large;
-//   'lord:defeated' → large; 'career:mutiny' lost or given in → dark; 'player:downfall' (boarding.js, captivity and
+//   'lord:defeated' → large; 'discovery:found' / 'encounter:resolved' (the lookout's finds) → small;
+//   'career:mutiny' lost or given in → dark; 'player:downfall' (boarding.js, captivity and
 //   shipwreck sheets) → dark; 'trade' → small when a sale is profitable (SALE).
 // Echo protocol (no news twice): a 'notify' that reports one of these events carries `echo: '<event name>'`. While
 // celebrations are on, covers(tag) is true and the toasts (journal only), the port and village slips skip it; the
@@ -57,7 +58,7 @@ export const SALE = { minProfit: 1000, minMargin: 0.25, settle: 1.5 };
 // order of the events of one moment: the misfortune first, then the deed, its honours, the small finds
 const STORY = { dark: 0, medium: 1, large: 2, small: 3 };
 const LEVELS = new Set(['small', 'medium', 'large', 'dark']);
-const ECHOED = new Set(['boarding:end', 'career:mission', 'career:promote', 'lord:defeated', 'treasure:dug', 'treasure:piece', 'career:mutiny']);
+const ECHOED = new Set(['boarding:end', 'career:mission', 'career:promote', 'lord:defeated', 'treasure:dug', 'treasure:piece', 'career:mutiny', 'discovery:found', 'encounter:resolved']);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -117,6 +118,11 @@ export class Celebrations {
     ev.on('treasure:piece', ({ pieces } = {}) => this._from('treasure:piece', 'small', pieces >= 4
       ? { title: 'The treasure map is whole', icon: 'treasure' }
       : { title: 'A piece of a treasure map', sub: `${pieces} of 4`, icon: 'treasure' }));
+    // the lookout's finds (src/game/discoveries.js): a place charted, a thing adrift hauled aboard
+    ev.on('discovery:found', ({ title, sub, icon } = {}) => this._from('discovery:found', 'small', { title: title || 'A discovery', sub: sub || '', icon: icon || 'spyglass', sound: 'small', useEcho: false }));
+    ev.on('encounter:resolved', ({ title, sub, icon, gold, celebrate } = {}) => {
+      if (celebrate !== false) this._from('encounter:resolved', 'small', { title: title || 'Hauled up from the sea', sub: sub || '', icon: icon || 'net', gold: gold || 0, sound: 'small', useEcho: false });
+    });
     ev.on('career:promote', ({ title, acres } = {}) => this._from('career:promote', 'large', { eyebrow: 'Promoted to the rank of', title: title || 'a new rank', icon: 'crown', sub: acres ? `With a grant of ${fmtInt(acres)} acres` : '', useEcho: false }));
     ev.on('lord:defeated', ({ id } = {}) => {
       const l = game.lords?.def?.(id);

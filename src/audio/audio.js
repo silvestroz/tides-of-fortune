@@ -6,7 +6,7 @@
 //   audio.start()          create/resume the AudioContext (called automatically on first pointer/key gesture)
 //   audio.ctx              the AudioContext (null until started)
 //   audio.combat           0..1 smoothed combat intensity (drives the drums)
-//   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap',
+//   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap', 'lookout' (the masthead's call),
 //                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start',
 //                 'cel:small', 'cel:coins', 'cel:seal', 'cel:door', 'cel:knell', 'cel:mutiny'
 //   audio.celebrate(cue, { gold })  the sound of a celebration (src/ui/celebrations.js), played when it shows:
@@ -511,6 +511,25 @@ export class Audio {
       const f = this._filter('bandpass', 2200, 3), g = ctx.createGain(); this._env(g.gain, t, 0.02, 1, d);
       o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
       t += d + rnd(0.04, 0.12);
+    }
+  }
+
+  // the lookout's call from the masthead: a voice-like two-syllable cry (sawtooth through two vowel formants, rising
+  // then falling, a touch of vibrato), heard from aloft with plenty of air around it
+  _s_lookout({ volume = 1 }) {
+    const ctx = this.ctx, out = this._out(0.13 * volume, rnd(-0.25, 0.25), 0.6), f0 = rnd(205, 245);
+    const sylls = [[0, 0.32, 1.0, 1.12, [700, 1150]], [0.36, 0.7, 1.16, 0.84, [520, 900]]];
+    for (const [dt, d, p0, p1, [fa, fb]] of sylls) {
+      const t = ctx.currentTime + 0.03 + dt;
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0 * p0, t); o.frequency.linearRampToValueAtTime(f0 * (p0 + p1) / 2 * 1.04, t + d * 0.4); o.frequency.exponentialRampToValueAtTime(f0 * p1, t + d);
+      const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5.5; vg.gain.value = f0 * 0.015; vib.connect(vg); vg.connect(o.frequency);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.05); g.gain.setValueAtTime(1, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      for (const [f, q, a] of [[fa, 6, 1], [fb, 8, 0.55], [2600, 4, 0.12]]) {
+        const bp = this._filter('bandpass', f, q), bg = this._gain(a);
+        o.connect(bp); bp.connect(bg); bg.connect(g);
+      }
+      g.connect(out); o.start(t); vib.start(t); o.stop(t + d + 0.05); vib.stop(t + d + 0.05);
     }
   }
 
