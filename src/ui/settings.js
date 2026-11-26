@@ -4,10 +4,11 @@
 //   game.settings = { master, music, sfx (0..1), quality: 'low'|'medium'|'high'|'ultra', mouseSensitivity (0.2..2),
 //                     hints (bool, contextual hints and guided goals, src/ui/hints.js),
 //                     stats (bool, anonymous statistics, src/core/telemetry.js),
+//                     photoSign (bool, the signature in the corner of the pictures taken with P, src/ui/photo.js),
 //                     fps: 'auto'|'max'|'60' (presented cadence on fast screens, src/core/framePacer.js) }
 // API: ensureSettings(game) -> settings ; saveSettings(game, patch) (merges, persists, emits 'settings:change')
 const KEY = 'tof.settings.v1';
-export const DEFAULT_SETTINGS = { master: 0.8, music: 0.6, sfx: 0.8, quality: 'high', mouseSensitivity: 1, hints: true, invertY: false, stats: true, fps: 'auto' };
+export const DEFAULT_SETTINGS = { master: 0.8, music: 0.6, sfx: 0.8, quality: 'high', mouseSensitivity: 1, hints: true, invertY: false, stats: true, fps: 'auto', photoSign: true };
 
 export function ensureSettings(game) {
   if (game.settings) return game.settings;

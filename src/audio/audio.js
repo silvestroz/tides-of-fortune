@@ -7,7 +7,7 @@
 //   audio.ctx              the AudioContext (null until started)
 //   audio.combat           0..1 smoothed combat intensity (drives the drums)
 //   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap', 'lookout' (the masthead's call),
-//                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start',
+//                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start', 'ui:shutter' (a picture, P),
 //                 'cel:small', 'cel:coins', 'cel:seal', 'cel:door', 'cel:knell', 'cel:mutiny'
 //   audio.celebrate(cue, { gold })  the sound of a celebration (src/ui/celebrations.js), played when it shows:
 //     'small' glint · 'medium' victory stinger (+ coins) · 'large' fanfare stinger + seal · 'prison' defeat + door ·
@@ -644,6 +644,19 @@ export class Audio {
     f.frequency.setValueAtTime(5000, t); f.frequency.exponentialRampToValueAtTime(1800, t + 0.25);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
     n.connect(f); f.connect(g); g.connect(out); n.start(t, rnd(0, 3)); n.stop(t + 0.35);
+  }
+  // a camera shutter: two dry clicks (blades opening and closing) on a short whirr of the spring
+  _s_ui_shutter() {
+    const ctx = this.ctx, t = ctx.currentTime, out = this._out(0.5, 0, 0.06);
+    for (const [dt, f, v] of [[0, 4200, 0.9], [0.075, 2600, 0.6]]) {
+      const n = this._src(this.noise.white, false), bp = this._filter('bandpass', f, 1.4), g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(v, t + dt + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.04);
+      n.connect(bp); bp.connect(g); g.connect(out); n.start(t + dt, rnd(0, 3)); n.stop(t + dt + 0.06);
+    }
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'square';
+    o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.08);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.05, t + 0.005); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.1);
   }
   _s_ui_start() { this._s_bell({ volume: 1.6 }); this.music?.flourish(); }
   _tick(freq, vol, dur, delay = 0) {

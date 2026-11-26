@@ -3,6 +3,9 @@
 // API: new Menu(game, hud) ; open(screen) ; close() ; back() ; isOpen ; screen
 //   screens: 'title' | 'captain' | 'settings' | 'controls' | 'pause' | 'firststeps' (“First steps”) | 'honours'
 //   (“Honours”, title only: the roll of honour of past careers and the badges, which outlive careers; read only)
+//   | 'feed' (“Captain's feed”: the gallery of the players' pictures) | 'share' (how to send a picture: from the title,
+//   or over the pause menu from the picture's slip in game). Their markup and listeners come from game.feed
+//   (src/ui/feed.js), which also fills the feed panel of the title.
 // New Game → captain sheet → "Set Sail": writes game.state.{name, nationality, difficulty, skill, shipName, epoch},
 //   starting reputation, epoch (game.living.startEpoch: date, diplomacy, ships — src/data/creation.js), respawns the
 //   player ship under the chosen flag in front of the nation's start port (startPortFor / startPose), emits
@@ -156,7 +159,11 @@ export class Menu {
     else if (s === 'pause') html = this._pause();
     else if (s === 'firststeps') html = this._firstSteps();
     else if (s === 'honours') html = this._honours();
+    else if (s === 'feed') html = this.game.feed?.galleryHtml() || '';
+    else if (s === 'share') html = this.game.feed?.shareHtml() || '';
     this.scr.innerHTML = html;
+    this.game.feed?.bind(s, this.scr);
+    if (s === 'title') this.game.feed?.request();   // the captain's feed: asked for once, in idle time
     if (s === 'captain') this._syncChoices();
     if (s === 'settings') this._syncSettings();
     // focus first item for keyboard users
@@ -185,7 +192,8 @@ export class Menu {
         <button class="mi" data-act="firststeps">First steps</button>
         <button class="mi" data-act="honours">Honours</button>
       </div>
-      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage</span></div>`;
+      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage</span></div>
+      ${this.game.feed?.panelHtml() || ''}`;
   }
 
   _captain() {
@@ -222,6 +230,7 @@ export class Menu {
       ${this._paused ? `<div class="srow"><span class="sl">Game mode</span><span class="seg assist-seg">${GAME_MODES.map(([v, l]) => `<button data-assist="${v}" class="${(!!this.game.state?.assist) === (v === 'assist') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
       <div class="lede opt-note">Assisted: your gunners fire on their own at the enemy that attacks you or that you have hit (<span class="kc">G</span> makes them cease fire), and your boardings are carried without a duel. Other ships attack you as usual.</div>` : ''}
       <div class="srow"><span class="sl">Invert vertical axis</span><span class="seg inv-seg">${[['0', 'Off'], ['1', 'On']].map(([v, l]) => `<button data-inv="${v}" class="${!!st.invertY === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
+      <div class="srow"><span class="sl">Picture signature</span><span class="seg sign-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-sign="${v}" class="${(st.photoSign !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
       <div class="srow"><span class="sl">Tips</span><span class="seg hints-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-hints="${v}" class="${(st.hints !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
       <div class="srow hints-reset-row"><span class="sl"></span><button class="btn ghost" data-act="hints-reset"${this.game.state?.tutorials ? '' : ' disabled'}>Show the tips again</button></div>
       <div class="srow"><span class="sl">Statistics</span><span class="seg stats-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-stats="${v}" class="${(st.stats !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
@@ -243,7 +252,7 @@ export class Menu {
         ${row(['C'], 'Change view')}${row(['T'], 'Speed up time')}
         ${row(['G'], 'Assisted mode: fire at will or cease fire')}
       </div><div class="keys">
-        ${row(['B'], 'Board a weakened enemy alongside')}${row(['F'], 'Enter port · dig at the treasure mark')}${row(['M'], 'Unroll the map')}${row(['L'], 'Ledger: Top 10, officers, items')}${row(['J'], 'Journal: latest messages')}${row(['V'], 'Attack the town · organise an attack')}${row(['KeyW', 'KeyA', 'KeyS', 'KeyD'], 'Infiltration: move (Shift run, Space pick a lock, R ×2 surrender)')}
+        ${row(['B'], 'Board a weakened enemy alongside')}${row(['F'], 'Enter port · dig at the treasure mark')}${row(['M'], 'Unroll the map')}${row(['L'], 'Ledger: Top 10, officers, items')}${row(['J'], 'Journal: latest messages')}${row(['P'], 'Take a picture (saved to your downloads)')}${row(['V'], 'Attack the town · organise an attack')}${row(['KeyW', 'KeyA', 'KeyS', 'KeyD'], 'Infiltration: move (Shift run, Space pick a lock, R ×2 surrender)')}
         ${row(['Esc'], 'Pause and options')}
       </div></div>
       <div class="lede" style="margin-top:.6em">In a duel</div>
@@ -363,13 +372,19 @@ export class Menu {
     }
     if (b.dataset.fps) { saveSettings(this.game, { fps: b.dataset.fps }); this.scr.querySelectorAll('.fps-seg button').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }   // src/core/framePacer.js
     if (b.dataset.inv) { saveSettings(this.game, { invertY: b.dataset.inv === '1' }); this.scr.querySelectorAll('.inv-seg button').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }
+    if (b.dataset.sign) { saveSettings(this.game, { photoSign: b.dataset.sign === '1' }); this.scr.querySelectorAll('.sign-seg button').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }   // pictures (P): the game's name, the captain and the date in a corner
     if (b.dataset.hints) { saveSettings(this.game, { hints: b.dataset.hints === '1' }); this.scr.querySelectorAll('.hints-seg button').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }
     if (b.dataset.stats) { saveSettings(this.game, { stats: b.dataset.stats === '1' }); this.scr.querySelectorAll('.stats-seg button').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }   // usage statistics (src/core/telemetry.js)
     if (b.dataset.q) { saveSettings(this.game, { quality: b.dataset.q }); this.scr.querySelectorAll('.seg button[data-q]').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }
     const act = b.dataset.act;
     a?.play?.('ui:select');
     if (act === 'new') this._go('captain');
-    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours') this._go(act);
+    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours' || act === 'feed' || act === 'share') this._go(act);
+    else if (act === 'feed-open') {   // a thumbnail, on the title or in the gallery: the picture enlarged
+      if (this.screen !== 'feed') this._go('feed');
+      this.game.feed?.open(+b.dataset.i || 0);
+    }
+    else if (act === 'copy-address') this.game.feed?.copyAddress(b);
     else if (act === 'hints-reset') {   // onboarding: hints shown again (and turned back on)
       this.game.hud?.hints?.reset?.(); saveSettings(this.game, { hints: true });
       this.scr.querySelectorAll('.hints-seg button').forEach(x => x.classList.toggle('sel', x.dataset.hints === '1'));

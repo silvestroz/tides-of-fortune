@@ -45,6 +45,8 @@ import { installGpuProbe } from './gpuProbe.js';                   // propose th
 import { SeaLife } from '../world/seaLife.js';                    // dolphins, whale, flying fish, turtle, ray
 import { Discoveries } from '../game/discoveries.js';             // the lookout's finds: places and things adrift
 import { Badges } from '../game/badges.js';   // achievement badges and titles, kept across careers
+import { Photo } from '../ui/photo.js';       // P: a picture of the 3D view, for the captain's feed
+import { Feed } from '../ui/feed.js';         // the captain's feed on the title screen
 import { startPortFor, startPose } from '../data/creation.js';    // character creation: starting port
 
 // URL params (used by the screenshot tool and for debugging):
@@ -53,6 +55,8 @@ import { startPortFor, startPose } from '../data/creation.js';    // character c
 //   ?seed=<int>    world seed
 //   ?frozen=1      freeze simulation time after setup (stable screenshots)
 //   ?nohud=1       hide HUD
+//   ?keepbuffer=0  preserveDrawingBuffer off even under automation (the players' setting; tools/test-feed.mjs)
+//   ?feed=1        captain's feed fetched even under automation or in ?shot= scenes (?feed=0: never)
 export class Game {
   constructor(container, uiRoot) {
     this.bootTimes = []; this._bt = performance.now();   // construction times (ms), read by tools/perf-load.mjs
@@ -74,7 +78,8 @@ export class Game {
     // the scene is rendered through PostFX into its own 4x MSAA target, so the default framebuffer needs no AA
     // preserveDrawingBuffer (a copy of the image every frame) only for the tools (Playwright: navigator.webdriver,
     // ?shot= showcases), which freeze the loop before a capture; players keep the direct swap
-    const keepBuffer = !!navigator.webdriver || this.params.has('shot') || this.params.get('keepbuffer') === '1';
+    const kb = this.params.get('keepbuffer');
+    const keepBuffer = kb === '0' ? false : !!navigator.webdriver || this.params.has('shot') || kb === '1';
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: QUALITY.antialias || this.params.get('post') === '0', powerPreference: 'high-performance', preserveDrawingBuffer: keepBuffer });
     this.pacer = new FramePacer({ mode: this.settings.fps || 'auto', calibrate: !navigator.webdriver });   // refresh rate, even dt, cadence (settings.fps)
     this.events.on('settings:change', ({ patch }) => { if (patch.fps) this.pacer.mode = patch.fps; });
@@ -141,6 +146,8 @@ export class Game {
     this.seaLife = QUALITY.tier === 'low' ? null : this.addSystem(new SeaLife(this));   // rare sea animals
     this.discoveries = this.addSystem(new Discoveries(this));   // places and things adrift called out by the lookout
     this.badges = new Badges(this); this.bootMark('Badges');   // badges and titles (game.badges), counted on events
+    this.photo = new Photo(this);   // P: picture of the 3D view, copied inside the frame (see frame())
+    this.feed = new Feed(this);     // captain's feed: fetched once the title is shown, idle time
     this.occlusion = this.addSystem(new ShipOcclusion(this));   // ships behind islands are not drawn (?occlusion=0)
 
     if (this.params.get('tod')) this.sky.setTimeOfDay(parseFloat(this.params.get('tod')));
@@ -219,7 +226,9 @@ export class Game {
     // presented (or captured) right then showed an all-black 3D view (the intermittent black combat screenshots)
     const now = ts ?? performance.now();
     this.dynres.frame(now);
+    this.photo.frame();   // P pressed: a picture is pending
     if (this.renderOverride) this.renderOverride(dt); else this.post.render(dt);   // renderOverride: full-screen modes (port stages, duel sets, land battle, sneaking)
+    if (this.photo.pending) this.photo.grab();   // same task as the render: the drawing buffer still holds this frame
     this.input.endFrame();
     this.perfOverlay.frame(now);
   }
