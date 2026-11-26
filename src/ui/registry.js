@@ -1,5 +1,6 @@
 // Registry (L key, at sea): ranking of the Top 10 pirate captains with the player, lairs, officers aboard, items,
-// treasure map, age, health and projected retirement score. A simple sheet over the frozen scene.
+// treasure map, age, health and projected retirement score. A simple sheet over the frozen scene. The Top 10 shows
+// each place's movement since the Ledger was last closed (game.lords.board(), markSeen() on closing).
 // API: new Registry(game) · open() · close() · toggle() · isOpen
 import './fortune.css';
 import { isKey } from '../core/keys.js';
@@ -44,7 +45,9 @@ export class Registry {
   close() {
     const g = this.game;
     if (!this.isOpen) return;
-    this.isOpen = false; g.frozen = this._prevFrozen && g.params.get('frozen') ? true : false; g.mode = 'sail';
+    this.isOpen = false;
+    g.lords?.markSeen?.();   // the movement marks start again from this look
+    g.frozen = this._prevFrozen && g.params.get('frozen') ? true : false; g.mode = 'sail';
     g.hud?.show?.(true);
     this.el.classList.remove('on');
     g.audio?.play?.('ui:back');
@@ -69,15 +72,26 @@ export class Registry {
     return `<h3>Missions (${list.length})</h3><ul class="lst mis">${list.map(b => `<li class="on${b.urgent ? ' urgent' : ''}${b.ready ? ' ready' : ''}"><b>${esc(b.title)}</b>${b.when ? `<span class="mw">${b.ready ? b.when : `${b.when}${b.date ? ` · ${b.date}` : ''}`}</span>` : ''}<em>${esc(b.full || b.short)}</em></li>`).join('')}</ul>`;
   }
 
+  // Top 10: places, movement since the last look (arrows, “new”), renown, last notable deed; captains struck off
+  // lately below, struck through
+  _top10() {
+    const g = this.game, b = g.lords?.board?.(); if (!b) return '';
+    const ago = d => { const n = b.day - d; return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n}\u00a0days ago`; };
+    const mv = r => r.isNew ? '<span class="mv new" title="New on the board since your last look">new</span>'
+      : r.move > 0 ? `<span class="mv rise" title="Up ${r.move} since your last look">${r.move}</span>`
+      : r.move < 0 ? `<span class="mv fall" title="Down ${-r.move} since your last look">${-r.move}</span>` : '';
+    const deed = r => (r.deed && b.day - r.deed.day <= 40 ? `${esc(r.deed.text)} <span class="ago">· ${ago(r.deed.day)}</span>` : '');
+    const rows = b.rows.map(r => r.isPlayer
+      ? `<tr class="me"><td class="n">${ord(r.rank)}</td><td class="mvc">${mv(r)}</td><td><b>${esc(r.name)}</b>${r.nick ? `, ${esc(r.nick)}` : ''}</td><td>${esc(r.ship)}</td><td class="d">your ship</td><td class="dd"></td><td class="n">${fmtInt(r.fame)}</td></tr>`
+      : `<tr><td class="n">${ord(r.rank)}</td><td class="mvc">${mv(r)}</td><td title="${esc(lordTitle(r))}">${esc(r.name)}, <span class="nk">${esc(r.nick)}</span></td><td><i>${esc(r.ship)}</i>, ${shipType(r.type).toLowerCase()}</td><td class="d">${esc(r.lairName)}</td><td class="dd">${deed(r)}</td><td class="n">${fmtInt(r.fame)}</td></tr>`).join('');
+    const fallen = b.fallen.map(f => `<tr class="beaten"><td class="n">—</td><td class="mvc"></td><td><s>${esc(f.name)}, ${esc(f.nick)}</s></td><td><s><i>${esc(f.ship)}</i></s></td><td class="d"></td><td class="dd">${esc(f.how)} <span class="ago">· ${ago(f.day)}</span></td><td class="n"></td></tr>`).join('');
+    const seen = b.seenDay != null ? `Marks show what moved since you last opened the Ledger (${b.day - b.seenDay <= 0 ? 'today' : ago(b.seenDay)}).` : 'Next time, marks will show what moved since today.';
+    return `<div class="sub">The ten most feared of the Brethren of the Coast, and you. Their renown grows by the day; defeating one of them raises you in this ledger. ${seen}</div>
+      <table class="ranks top10"><tr class="hd"><td></td><td></td><td>Captain</td><td>Ship</td><td>Lair</td><td>Lately</td><td class="n">Renown</td></tr>${rows}${fallen}</table>`;
+  }
+
   _html() {
-    const g = this.game, st = g.state, lords = g.lords, fo = g.fortune;
-    const rows = lords?.ranking() || [];
-    let n = 0;
-    const table = rows.map(r => {
-      const pos = r.defeated ? '—' : ord(++n);
-      if (r.isPlayer) return `<tr class="me"><td class="n">${pos}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.ship)}</td><td class="d">your ship</td><td class="n">${fmtInt(r.fame)}</td></tr>`;
-      return `<tr class="${r.defeated ? 'beaten' : ''}"><td class="n">${pos}</td><td>${esc(lordTitle(r))}</td><td><i>${esc(r.ship)}</i>, ${shipType(r.type).toLowerCase()}</td><td class="d">${r.defeated ? 'defeated' : esc(r.lairName)}</td><td class="n">${r.defeated ? '' : fmtInt(r.fame)}</td></tr>`;
-    }).join('');
+    const g = this.game, st = g.state, fo = g.fortune;
     // a missing officer fits on one line (a single shared note), so everything fits in 768 px
     const missing = SPECIALIST_IDS.filter(id => !st.specialists?.[id]);
     const specs = SPECIALIST_IDS.filter(id => st.specialists?.[id]).map(id => `<li class="on"><b>${SPECIALISTS[id].name}</b><em>${SPECIALISTS[id].effect}</em></li>`).join('')
@@ -89,8 +103,7 @@ export class Registry {
     const h = health(st, fo?.fx), sb = scoreBreakdown(st), tr = retireTrade(sb.total);
     return `<div class="board-sheet registry tof-parch">
       <h2>Ledger of captains</h2>
-      <div class="sub">The ten most feared of the Brethren of the Coast, and you. Defeating one of them raises you in this ledger.</div>
-      <table class="ranks"><tr class="hd"><td></td><td>Captain</td><td>Ship</td><td>Lair</td><td class="n">Renown</td></tr>${table}</table>
+      ${this._top10()}
       <div class="rule"></div>
       <div class="cols3">
         <div><h3>Officers (${SPECIALIST_IDS.filter(id => st.specialists?.[id]).length}/8)</h3><ul class="lst">${specs}</ul>

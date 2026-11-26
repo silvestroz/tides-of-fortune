@@ -5,8 +5,8 @@
 .board-sheet table.ranks td { padding: .16em .4em; font-size: .95em; }
 .board-sheet table.ranks tr.hd td { font-family: var(--sc, Georgia); color: #6b1a12; border-bottom: 1px solid rgba(42,28,16,.5); }
 .board-sheet table.ranks tr.me td { background: rgba(176,30,20,.12); color: #4a1010; }
-.board-sheet table.ranks tr.beaten td { opacity: .5; text-decoration: line-through; text-decoration-thickness: 1px; }
-.board-sheet table.ranks tr.beaten td.n, .board-sheet table.ranks tr.beaten td.d { text-decoration: none; }
+.board-sheet table.ranks tr.beaten td { color: #6a5238; }
+.board-sheet table.ranks tr.beaten s { text-decoration-thickness: 1px; }
 .board-sheet td.d { font-style: italic; color: #5a4128; }
 .board-sheet .cols3 { display: grid; grid-template-columns: 1.15fr 1fr .85fr; gap: 1.4em; }
 .board-sheet ul.lst { list-style: none; margin: 0 0 .6em; padding: 0; font-size: .9em; }
@@ -83,3 +83,19 @@
   .board-sheet.registry .kv { padding: .05em 0; }
   .board-sheet.registry .sub { margin: 0 0 .25em; }
 }
+/* Registry (L): the living Top 10 — movement marks since the last look, last deed, captains struck off lately */
+.board-sheet.registry { width: min(78em, 96vw); }
+.board-sheet table.ranks.top10 .nk { font-style: italic; color: #6b1a12; }
+.board-sheet table.ranks.top10 { width: 100%; border-collapse: collapse; }
+.board-sheet table.ranks.top10 td.mvc { width: 2.4em; padding-left: 0; padding-right: 0; white-space: nowrap; }
+.board-sheet table.ranks.top10 td.dd { font-family: var(--txt, Georgia); font-style: italic; color: #4e3820; }
+.board-sheet table.ranks.top10 .ago { font-style: normal; color: #5a4128; white-space: nowrap; }
+.board-sheet table.ranks.top10 tr:not(.hd) td { border-bottom: 1px dotted rgba(42,28,16,.22); }
+.board-sheet .mv { display: inline-flex; align-items: center; gap: .18em; font-family: var(--txt, Georgia); font-variant-numeric: lining-nums; font-weight: 600; font-size: max(.9em, 12px); line-height: 1; white-space: nowrap; }
+.board-sheet .mv::before { content: ''; border-left: .32em solid transparent; border-right: .32em solid transparent; }
+.board-sheet .mv.rise { color: #2c5a1e; }
+.board-sheet .mv.rise::before { border-bottom: .5em solid currentColor; }
+.board-sheet .mv.fall { color: #9a1c12; }
+.board-sheet .mv.fall::before { border-top: .5em solid currentColor; }
+.board-sheet .mv.new { color: #6b1a12; font-size: max(.82em, 11px); letter-spacing: .04em; padding: .08em .3em .12em; border: 1px solid rgba(107,26,18,.55); border-radius: .2em; }
+.board-sheet .mv.new::before { display: none; }

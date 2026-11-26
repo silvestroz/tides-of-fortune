@@ -24,8 +24,9 @@ export function scoreBreakdown(st) {
   const acres = (st.lands || []).reduce((a, l) => a + (l.acres || 0), 0);
   const missions = (st.missions || []).filter(m => m.status === 'done').length;
   const treasures = st.treasure?.found || 0;
-  const lords = PIRATE_LORDS.filter(l => st.lords?.[l.id]?.defeated);
-  const top = st.lords?.[PIRATE_LORDS[0].id]?.defeated;
+  const lords = Object.values(st.lords || {}).filter(e => e?.defeated);
+  // the n° 1 beaten: recorded with his rank on that day (old saves: the first captain of the table)
+  const top = Object.entries(st.lords || {}).some(([id, e]) => e?.defeated && (e.rankAt === 1 || (e.rankAt == null && id === PIRATE_LORDS[0].id)));
   const agePen = Math.max(0, (st.age || 24) - S.agePenaltyFrom) * S.agePenalty;
   const rows = [
     ['Fortune', `${fmtInt(wealth)} gold (savings and purse)`, Math.floor(wealth / S.wealthDiv)],
