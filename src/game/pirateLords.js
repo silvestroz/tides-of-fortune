@@ -1,9 +1,10 @@
 // PirateLords — the Top 10 pirate captains, a living board. Each captain has a lair (a cove, or a Brethren of the
 // Coast haven) and a ship, which puts to sea near the lair when the player approaches and cruises there. Every
 // calendar day the board moves (pure rules in src/game/lordsBoard.js, tuning LORD_WORLD in src/data/fortune.js):
-// renown grows (the most feared faster), captains fight each other, navies sink some, a newcomer takes every vacant
-// place (in the lair of the captain he replaces), lairs follow the ranks and ships follow the renown within the cap
-// of the lair's sea tier. Defeating a captain (sinking, making him strike, boarding) strikes him off, brings gold +
+// renown grows (the most feared faster), captains fight each other, navies sink some, the heir of a fallen n° 1–3
+// takes part of his renown, a newcomer takes every vacant place (in the lair of the captain he replaces), lairs
+// follow the ranks and ships follow the renown within the cap of the lair's sea tier. The world's churn (the daily
+// draw, or a captain sunk at sea by another ship) never puts the player first: the new leader stays ahead. Defeating a captain (sinking, making him strike, boarding) strikes him off, brings gold +
 // an item and raises the player in the Ledger (src/ui/registry.js, L key); a shipwreck or a captivity costs renown.
 // Protection: a captain whose ship is at sea, or whom the player met at sea in the last LORD_WORLD.protectDays days,
 // never falls, loses a fight, changes lair or ship in the daily draw (he can still gain renown).
@@ -26,7 +27,7 @@ import { GUARDED, LAIRS, ZONE_TIERS, capFor } from '../data/seaZones.js';   // s
 import { classOf } from '../data/shipTypes.js';
 import { fmtInt, nationAdj } from '../core/i18n.js';
 import { inPrologue } from './notifyRules.js';
-import { captain, standing, fallenLately, playerFame, playerRank, dayStep, ensureBoard, downfall, navy, cap } from './lordsBoard.js';
+import { captain, standing, fallenLately, playerFame, playerRank, dayStep, ensureBoard, downfall, navy, cap, succession } from './lordsBoard.js';
 
 const dayNum = d => d.year * 372 + d.month * 31 + d.day;
 export const ord = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
@@ -316,6 +317,7 @@ export class PirateLords {
       const by = ship.lastAttacker?.lordId || ship.lastAttacker?.faction || 'english', other = this.def(by);
       const before = this.playerRank();
       e.fell = { day: this.today, by, rank: rankAt };
+      succession(s, l.id, rankAt, this.today);
       g.events.emit('lords:fallen', { id: l.id, by, rank: rankAt });
       this._guardFirst(before);
       const near = g.player && Math.hypot(ship.position.x - g.player.position.x, ship.position.z - g.player.position.z) < 3000;
@@ -327,6 +329,7 @@ export class PirateLords {
     }
     const before = this.playerRank();
     Object.assign(e, { defeated: true, how, date: { ...s.date }, dayNum: this.today, rankAt, fameAt: e.fame });
+    succession(s, l.id, rankAt, this.today);
     const gold = Math.round(LORD_TUNING.goldBonus[0] + Math.random() * (LORD_TUNING.goldBonus[1] - LORD_TUNING.goldBonus[0]));
     s.gold += gold; s.plunder = (s.plunder || 0) + Math.round(gold * 0.5);
     const it = g.fortune?.giveRandomItem?.(2);

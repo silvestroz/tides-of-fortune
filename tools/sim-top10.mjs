@@ -2,7 +2,7 @@
 // whole career against the living board (src/game/lordsBoard.js), or against the former static board (--baseline:
 // fixed renowns, a beaten captain is struck off and never replaced, no renown lost on a misfortune), and reports
 // when each profile becomes n° 1, how often the player sees ranks move, and the turnover of captains.
-// Usage: node tools/sim-top10.mjs [--baseline] [--runs 60] [--seed 1] [--profile average] [--trace]
+// Usage: node tools/sim-top10.mjs [--baseline] [--flat] [--runs 60] [--seed 1] [--profile average] [--trace]
 //
 // Assumptions (derived from the code's tuning where it exists, otherwise stated here):
 // - Clock: one calendar day = 240 s at sea (REAL_SECONDS_PER_DAY); 80 % of play time has the sea clock running
@@ -13,7 +13,7 @@
 //   when health (100 − 5/year beyond 34 − 9/wound) falls to zero. A shipwreck and a lost duel are wounds.
 // - Renown sources at the rates of each profile (per hour of play, Poisson): prizes, missions done, treasures, Top 10
 //   captains beaten (that rate ramps from 0.3× to 1.7× its mean over the career: an early sloop cannot take on a
-//   full-crewed Top 10 ship); ranks follow RANK_MERIT with merit 0.9 per prize and 2.5 per mission for the main nation, 30 %
+//   full-crewed Top 10 ship; --flat: a constant rate, to see how much the result depends on it); ranks follow RANK_MERIT with merit 0.9 per prize and 2.5 per mission for the main nation, 30 %
 //   of that for a second one.
 // - Which captain the player beats: only those whose lair is on the trade routes (sea tier II) until the profile is
 //   ready for perilous seas (`perilFrom`, share of the career); then any. The average player picks at random among
@@ -21,11 +21,11 @@
 import { PIRATE_LORDS, AGEING, LORD_WORLD } from '../src/data/fortune.js';
 import { ZONE_TIERS } from '../src/data/seaZones.js';
 import { RANK_MERIT, AGE_YEAR } from '../src/game/career.js';
-import { ensureBoard, dayStep, standing, playerRank, playerFame, downfall, captain } from '../src/game/lordsBoard.js';
+import { ensureBoard, dayStep, standing, playerRank, playerFame, downfall, captain, succession } from '../src/game/lordsBoard.js';
 import { mulberry32 } from '../src/core/rng.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const BASELINE = process.argv.includes('--baseline'), TRACE = process.argv.includes('--trace');
+const BASELINE = process.argv.includes('--baseline'), FLAT = process.argv.includes('--flat'), TRACE = process.argv.includes('--trace');
 const RUNS = +arg('--runs', 60), SEED0 = +arg('--seed', 1), ONLY = arg('--profile', null);
 
 export const PROFILES = {
@@ -84,7 +84,7 @@ function run(profile, seed) {
     meritA += caps * 0.9 + mis * 2.5;
     st.rank = { a: rankOf(meritA), b: rankOf(meritA * 0.3) };
     st.treasure.found += pois(P.treasures * STEP_H);
-    for (let k = pois(P.lords * (0.3 + 1.4 * prog) * STEP_H); k > 0; k--) {   // a bigger ship later in the career
+    for (let k = pois(P.lords * (FLAT ? 1 : 0.3 + 1.4 * prog) * STEP_H); k > 0; k--) {   // a bigger ship later in the career
       const ids = (BASELINE ? baseline.standing(st) : standing(st)).filter(id => prog >= P.perilFrom || tierOfLair(st.lords[id].lair) !== 3);
       if (!ids.length) break;
       const fame = id => BASELINE ? PIRATE_LORDS.find(l => l.id === id).fame : st.lords[id].fame;
@@ -92,6 +92,7 @@ function run(profile, seed) {
       const id = P.pick === 'top' ? sorted[0] : P.pick === 'low' ? sorted[sorted.length - 1] : sorted[Math.floor(rnd() * sorted.length)];
       const e = st.lords[id], order = BASELINE ? baseline.standing(st) : standing(st);
       Object.assign(e, { defeated: true, fameAt: fame(id), rankAt: order.indexOf(id) + 1, dayNum: boardDay });
+      if (!BASELINE) succession(st, id, e.rankAt, boardDay);
       res.beaten++;
     }
     if (rnd() < P.duelLost * STEP_H) wounds++;
@@ -117,7 +118,7 @@ function run(profile, seed) {
 
 const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const f1 = x => (Number.isFinite(x) ? x.toFixed(1) : '—'), f0 = x => (Number.isFinite(x) ? Math.round(x) : '—');
-console.log(`sim-top10 · ${BASELINE ? 'BASELINE (former static board)' : 'living board'} · ${RUNS} careers per profile, seeds ${SEED0}…${SEED0 + RUNS - 1}`);
+console.log(`sim-top10 · ${BASELINE ? 'BASELINE (former static board)' : 'living board'}${FLAT ? ' · flat rate of captains beaten' : ''} · ${RUNS} careers per profile, seeds ${SEED0}…${SEED0 + RUNS - 1}`);
 console.log('profile   | career h | n°1 reached | n°1 hour p10/med/p90 | % of career med (all runs, never = ∞) | among those who reach | calendar day med | rank changes/h | moves per Ledger look | newcomers | world falls | beaten | renown player/leader at 40 %, 67 %, 100 % of career');
 for (const pr of Object.keys(PROFILES)) {
   if (ONLY && pr !== ONLY) continue;

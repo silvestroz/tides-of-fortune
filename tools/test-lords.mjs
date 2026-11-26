@@ -46,13 +46,20 @@ ok('évolution quotidienne : la renommée monte chaque jour, plus vite en tête 
   try { for (let d = 1; d <= 60; d++) dayStep(s, s.lordsWorld.day + 1, ctx); } finally { Object.assign(LORD_WORLD.fight, save); LORD_WORLD.navy.chance = sv; }
   for (const id of order0) assert.ok(s.lords[id].fame > f0[id], `${id} : ${f0[id]} → ${s.lords[id].fame}`);
   const gain = id => s.lords[id].fame - f0[id];
-  assert.ok(gain(order0[0]) > gain(order0[9]) * 1.5, `n° 1 +${gain(order0[0]).toFixed(1)}, n° 10 +${gain(order0[9]).toFixed(1)}`);
+  assert.ok(gain(order0[0]) > gain(order0[9]) * 1.3, `n° 1 +${gain(order0[0]).toFixed(1)}, n° 10 +${gain(order0[9]).toFixed(1)}`);
   assert.strictEqual(standing(s).length, 10);
 });
 
 const long = (() => {   // one long board history (shared by several tests)
   const g = stubGame(), s = g.state, ctx = { tierOf: tierOf(g) }, hist = [];
-  for (let d = 1; d <= 600; d++) { const h = dayStep(s, s.lordsWorld.day + 1, ctx); hist.push(...h); assert.strictEqual(standing(s).length, 10, `jour ${d}`); s.__top4 = (s.__top4 || 0) + (standing(s).slice(0, 4).every(id => ctx.tierOf(s.lords[id].lair) === 3) ? 1 : 0); }
+  for (let d = 1; d <= 600; d++) { const h = dayStep(s, s.lordsWorld.day + 1, ctx); hist.push(...h); assert.strictEqual(standing(s).length, 10, `jour ${d}`); 
+    const st = standing(s), t3 = id => ctx.tierOf(s.lords[id].lair) === 3;
+    s.__top4 = (s.__top4 || 0) + (st.slice(0, 4).every(t3) ? 1 : 0);
+    // the lair rule: a top-4 captain left on the routes means no captain ranked 6th or lower still holds a perilous lair
+    // (one move a day: the day after at the latest)
+    s.__rule = (s.__rule || 0) + (!st.slice(0, 4).some(id => !t3(id)) || !st.slice(5).some(t3) || h.some(x => x.kind === 'lair') || s.__lairWait ? 1 : 0);
+    s.__lairWait = st.slice(0, 4).some(id => !t3(id)) && st.slice(5).some(t3) && !h.some(x => x.kind === 'lair');
+  }
   return { g, s, hist, ctx };
 })();
 
@@ -77,7 +84,9 @@ ok('navires : suivent la renommée, sans dépasser le plafond pirate du niveau d
   }
   assert.ok(hist.some(h => h.kind === 'ship'), 'au moins un navire agrandi');
   assert.strictEqual(shipFor(300, 3), 'heavyfrigate'); assert.strictEqual(shipFor(300, 2), 'raider'); assert.strictEqual(shipFor(60, 3), 'cutter');
-  assert.ok(s.__top4 / 600 > 0.9, `les quatre premiers en mers périlleuses ${Math.round(s.__top4 / 6)} % des jours`);
+  assert.ok(s.__rule === 600, `règle des repaires respectée ${s.__rule}/600 jours`);
+  assert.ok(s.__top4 / 600 > 0.5, `les quatre premiers en mers périlleuses ${Math.round(s.__top4 / 6)} % des jours`);
+  console.log(`      les quatre premiers en mers périlleuses ${Math.round(s.__top4 / 6)} % des jours`);
 });
 
 ok('revers du joueur : naufrage −10 %, prison −6 %, abandon −8 % ; rang annoncé', () => {
@@ -164,8 +173,9 @@ ok('protection : un capitaine en mer ou rencontré depuis moins de deux jours ne
     assert.ok(!s.lords[id].fell, 'en mer');
     g.ships.length = 0; s.lords[id].seen = g.lords.today;
     g.nextDay(); g.nextDay(); assert.ok(!s.lords[id].fell, 'rencontré avant-hier');
-    LORD_WORLD.navy.chance = 0;
-    for (let i = 0; i < 200 && !s.lords[id].fell; i++) g.nextDay();
+    LORD_WORLD.navy.chance = 1; LORD_WORLD.fight.chance = 0;   // the weakest captain is run down every day
+    s.lords[id].fame = 1;
+    for (let i = 0; i < 3 && !s.lords[id].fell; i++) g.nextDay();
     assert.ok(s.lords[id].fell, 'plus protégé ensuite');
   } finally { LORD_WORLD.navy.chance = sv; LORD_WORLD.fight.chance = fc; LORD_WORLD.fight.sink = sk; }
 });

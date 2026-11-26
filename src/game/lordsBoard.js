@@ -9,8 +9,8 @@
 //   state.lordsWorld  { v, seed, day, serial, adj, news: [{ day, text, id }], seen: { day, ranks: {id: rank},
 //                     player } | null, rank, leader }
 // API: ensureBoard(st, today, { age }) · captain(st, id) · standing(st) · fallenLately(st, today) · playerFame(st)
-//   playerRank(st) · dayStep(st, day, ctx) -> happenings · downfall(st, kind) · shipFor(peak, tier) · difficultyOf(e)
-//   Happenings: { kind: 'gain'|'fight'|'fall'|'newcomer'|'ship'|'lair'|'guard', id, … , text? } (texts for the
+//   playerRank(st) · dayStep(st, day, ctx) -> happenings · succession(st, id, rank, day) · downfall(st, kind) · shipFor(peak, tier) · difficultyOf(e)
+//   Happenings: { kind: 'fight'|'fall'|'heir'|'newcomer'|'ship'|'lair'|'guard', id, … , text? } (texts for the
 //   tavern are also pushed to state.lordsWorld.news).
 import { PIRATE_LORDS, LORD_WORLD as W, LORD_LADDER, LORD_MAX_CLASS, LORD_NAMES, PLAYER_FAME } from '../data/fortune.js';
 import { ZONE_TIERS } from '../data/seaZones.js';
@@ -133,6 +133,18 @@ function fall(st, id, day, by, rank, out) {
   const e = st.lords[id];
   e.fell = { day, by, rank };
   out.push({ kind: 'fall', id, by, rank });
+  succession(st, id, rank, day, out);
+}
+// One of the most feared is gone (LORD_WORLD.succession.ranks): the captain who now holds his place takes over his
+// waters and part of his renown. Also called when the player beats a captain (pirateLords.js).
+export function succession(st, id, rank, day, out = []) {
+  const S = W.succession; if (!(rank >= 1 && rank <= S.ranks)) return out;
+  const heir = standing(st)[rank - 1]; if (!heir) return out;
+  const e = st.lords[heir], gone = captain(st, id);
+  e.fame = round1(e.fame + (st.lords[id].fameAt ?? st.lords[id].fame) * S.take); e.peak = Math.max(e.peak, e.fame);
+  deed(e, day, `took over the waters of ${gone.nick}`);
+  out.push({ kind: 'heir', id: heir, of: id });
+  return out;
 }
 
 // One day of the board. ctx: { protect: Set(id) (captains who cannot fall today), tierOf(lair) -> 1..3 }
