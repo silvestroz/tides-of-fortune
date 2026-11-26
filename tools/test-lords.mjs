@@ -257,7 +257,7 @@ if (process.argv.includes('--browser')) {
   // make sure at least one fall and one rise show in the capture
   await page.evaluate(() => {
     const g = window.__game, s = g.state, ids = Object.keys(s.lords).filter(id => !s.lords[id].defeated && !s.lords[id].fell).sort((a, b) => s.lords[b].fame - s.lords[a].fame);
-    if (!Object.values(s.lords).some(e => e.fell)) g.lords._onBeaten({ lordId: ids[4], lastAttacker: { faction: 'dutch' }, position: { x: 1e5, z: 0 } }, 'sunk');
+    if (!g.lords.board().fallen.length) g.lords._onBeaten({ lordId: ids[4], lastAttacker: { faction: 'dutch' }, position: { x: 1e5, z: 0 } }, 'sunk');
     g.career.advanceDays(1, true);
   });
   await key('l');
