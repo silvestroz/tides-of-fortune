@@ -2,9 +2,9 @@
 // rock) and things adrift (barrels, castaways' raft, bottle, smugglers' longboat, drifting hulk), plus gulls circling
 // over whatever floats so that it reads from afar.
 // Rendering: one InstancedMesh per kind (stylised merged primitives with vertex colours, flat-shaded, weathered by
-// height: weed, wet band, barnacles, guano), all sharing ONE material, plus the smoke puffs (a second, see-through
-// material); both compiled by warmup() through game.warmup(). A mesh is hidden while it has no
-// instance. Lit parts (beacon fire, lanterns, the raft's torch) carry a per-vertex glow that brightens at night.
+// height: weed, wet band, barnacles, guano), all sharing ONE material, compiled by warmup() through game.warmup().
+// A mesh is hidden while it has no instance. Lit parts (beacon fire, lanterns, the raft's torch) carry a per-vertex
+// glow that brightens at night. Their smoke is not drawn here: game.fx's smoke particles (src/game/discoveries.js).
 // API: new DiscoveryArt(game) · begin() · put(kind, x, y, z, yaw, { pitch, roll, scale }) · end() · warmup()
 //      · counts() (instances per kind, last frame) · KINDS (geometry builders and instance caps).
 import * as THREE from 'three';
@@ -12,7 +12,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { mulberry32 } from '../core/rng.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
-const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _col = new THREE.Color();
+const _p = new THREE.Vector3(), _s = new THREE.Vector3(), TAU0 = Math.PI * 2;
 
 // ---------- primitive helpers (built facing +Z, up +Y; colour per part; glow 0/1 per part) ----------
 function part(g, color, glow = 0, jitter = 0, seed = 1) {
@@ -41,17 +41,69 @@ function sail(w, h, x, y, z, ry = 0, sag = 0.3, tatter = 0) {   // a cloth panel
   }
   g.rotateY(ry); g.translate(x, y, z); return g;
 }
-function hull(L, B, D, { y = 0, sheer = 0.25, seg = 8 } = {}) {   // an open hull: semi-elliptic sections, tapered ends
-  const nu = seg * 2, nv = seg, pos = [];
-  const pt = (i, j) => {
-    const u = -1 + 2 * i / nu, phi = -Math.PI / 2 + Math.PI * j / nv, taper = Math.max(0.04, Math.cos(u * Math.PI / 2) ** 0.6);
-    return [Math.sin(phi) * B / 2 * taper, y + D * (1 - Math.cos(phi) * (0.35 + 0.65 * taper)) + u * u * sheer * D, u * L / 2];
+// a hull's surface (origin amidships at y, bow +Z): semi-elliptic sections (phi −π/2 port gunwale … 0 keel … π/2
+// starboard gunwale), tapered ends; stern keeps that share of the beam aft (a transom), aft raises the sides toward
+// the stern (a quarterdeck's bulwarks). hullAt(u, phi) with u −1 stern … 1 bow → [x, y, z]
+function hullAt(L, B, D, { y = 0, sheer = 0.25, stern = 0, aft = 0 } = {}) {
+  return (u, phi) => {
+    const c = Math.max(0.04, Math.cos(u * Math.PI / 2) ** 0.6), taper = u < 0 ? stern + (1 - stern) * c : c;
+    const s = Math.sin(phi), raise = aft * s * s * Math.min(1, Math.max(0, (-u - 0.3) / 0.45));
+    return [s * B / 2 * taper, y + D * (1 - Math.cos(phi) * (0.35 + 0.65 * taper)) + u * u * sheer * D + raise, u * L / 2];
   };
+}
+function hull(L, B, D, o = {}) {   // an open hull from hullAt(); with a transom (o.stern > 0) the stern is closed by a flat plate
+  const seg = o.seg || 8, nu = seg * 2, nv = seg, pos = [], pt = hullAt(L, B, D, o);
+  const at = (i, j) => pt(-1 + 2 * i / nu, -Math.PI / 2 + Math.PI * j / nv);
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-    const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1);
+    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
   }
+  if (o.stern) { const m = at(0, nv / 2), top = at(0, 0); const ctr = [0, (m[1] + top[1]) / 2, m[2]]; for (let j = 0; j < nv; j++) pos.push(...ctr, ...at(0, j + 1), ...at(0, j)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+// a round spar or rope from a to b (radius r, seg sides)
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _ry = new THREE.Vector3(0, 1, 0);
+function rod(a, b, r, seg = 4) {
+  _ra.set(...a); _rb.set(...b).sub(_ra); const len = _rb.length();
+  const g = new THREE.CylinderGeometry(r, r, len, seg, 1, true); g.translate(0, len / 2, 0);
+  g.applyQuaternion(_q.setFromUnitVectors(_ry, _rb.normalize())); g.translate(_ra.x, _ra.y, _ra.z);
+  return g;
+}
+// a smooth line along a hull (the gunwale, a wale): phi fixed, u from u0 to u1
+function strake(pt, phi, r, u0 = -1, u1 = 0.97, n = 12) {
+  const pts = []; for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(...pt(u0 + (u1 - u0) * i / 8, phi)));
+  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 3, false); return g;
+}
+// a flat deck inside a hull at height y, from u0 to u1, inset by k of the half-beam at the gunwale
+function deck(pt, y, u0, u1, k = 0.9, n = 8) {
+  const sh = new THREE.Shape(), side = [];
+  for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n, [x, , z] = pt(u, Math.PI / 2); side.push([x * k, z]); }
+  side.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z));
+  for (let i = n; i >= 0; i--) sh.lineTo(-side[i][0], -side[i][1]);
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); return g;
+}
+// a four-cornered sail (corners a, b, c, d in order) with a belly of sag metres along n
+function quadSail(a, b, c, d, sag, n = [1, 0, 0]) {
+  const g = new THREE.PlaneGeometry(1, 1, 3, 3), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, w = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * sag;
+    for (let k = 0; k < 3; k++) p.setComponent(i, k, (a[k] * (1 - u) + b[k] * u) * (1 - v) + (d[k] * (1 - u) + c[k] * u) * v + n[k] * w);
+  }
+  return g;
+}
+// repaint a part by height, vertex by vertex (a face across two bands blends softly): stops [[yFrom, colour], …] in
+// ascending order; one shade per face
+function bands(g, stops, jitter = 0.15, seed = 1) {
+  const pos = g.attributes.position, col = g.attributes.color, r = mulberry32(seed);
+  for (let i = 0; i < pos.count; i += 3) {
+    const k = 1 + (r() - 0.5) * jitter;
+    for (let v = 0; v < 3; v++) {
+      const y = pos.getY(i + v); let c = stops[0][1];
+      for (const [y0, cc] of stops) if (y >= y0) c = cc;
+      _c.set(c).multiplyScalar(k); col.setXYZ(i + v, Math.min(1, _c.r), Math.min(1, _c.g), Math.min(1, _c.b));
+    }
+  }
   return g;
 }
 function merge(parts) { const m = mergeGeometries(parts); m.computeBoundingSphere(); return m; }   // keeps each part's normals
@@ -230,39 +282,93 @@ function bottleGeo() {
   P.push(part(ell(0.15, 0.15, 0.35, 0, 0.12, 0.1, 6), C.rag2, 0, 0.1, 152));   // the rolled paper inside, seen through the glass
   return merge(P);
 }
+// a smugglers' longboat under a dipping lug: tarred bottom, green strakes, pale gunwale, four men at the oars and a
+// helmsman at the tiller, casks and a bale under a tarpaulin, a shuttered lantern (origin at the waterline, bow +Z)
 function longboatGeo() {
-  const P = [];
-  P.push(part(hull(9, 2.4, 1.1, { y: -0.3, sheer: 0.35, seg: 8 }), C.woodDk, 0, 0.2, 160));
-  for (let i = 0; i < 4; i++) P.push(part(box(2.2, 0.12, 0.3, 0, 0.55, -2.6 + i * 1.6), C.plank, 0, 0.2, 161 + i));   // thwarts
-  P.push(part(cyl(0.08, 0.06, 6, 0, 0.3, 1.2, 5), C.wood, 0, 0.1, 166));
-  P.push(part(sail(2.6, 3.6, 0, 3.8, 1.2, Math.PI / 2, 0.22), C.canvasDk, 0, 0.25, 167));   // brown lugsail
-  for (let i = 0; i < 4; i++) {   // rowers and oars
-    const z = -2.6 + i * 1.6, sd = i % 2 ? 1 : -1;
-    P.push(part(cyl(0.2, 0.24, 0.8, 0, 0.6, z, 6), i % 2 ? C.shirt : C.blue, 0, 0.2, 170 + i));
-    P.push(part(ell(0.16, 0.18, 0.16, 0, 1.55, z, 6), C.skin, 0, 0.1, 175 + i));
-    P.push(part(cyl(0.05, 0.05, 4.2, sd * 0.2, 0.9, z, 4, 0, sd * 1.35), C.woodPale, 0, 0.1, 180 + i));
+  const P = [], o = { y: -0.5, sheer: 0.4, stern: 0.42, seg: 8 }, pt = hullAt(9, 2.6, 1.3, o), H = Math.PI / 2;
+  P.push(bands(part(hull(9, 2.6, 1.3, o), C.tar, 0, 0, 160), [[-9, 0x2a2219], [0.08, 0x2f4a3c], [0.5, 0x3d5c48]], 0.18, 160));
+  for (const sd of [-1, 1]) {
+    P.push(part(strake(pt, sd * H, 0.07, -1, 0.96, 12), C.woodPale, 0, 0.1, 161));   // gunwale
+    P.push(part(strake(pt, sd * 1.15, 0.06, -0.98, 0.9, 10), C.rag, 0, 0.1, 162));     // a red sheer strake
   }
-  P.push(part(box(1.2, 0.8, 1, 0, 0.6, 3.2), C.wood, 0, 0.2, 186));     // the contraband: casks and a bale under a tarp
-  P.push(part(box(1.4, 0.3, 1.2, 0, 1.1, 3.2), C.tar, 0, 0.2, 187));
-  P.push(part(ell(0.4, 0.55, 0.4, 0, 1.3, -4.2, 6), C.fire, 1, 0.1, 188));   // shuttered lantern at the stern
-  return merge(P);
+  const ROW = [-2.6, -1.4, -0.2, 1.0];                                                                    // the rowers' thwarts
+  for (let i = 0; i < 4; i++) { const z = ROW[i] - 0.15, w = pt(z / 4.5, H)[0] * 1.8; P.push(part(box(w, 0.1, 0.32, 0, 0.42, z), C.plank, 0, 0.2, 163 + i)); }
+  // mast raked aft, yard, dipping lug in tanned red-brown canvas
+  P.push(part(rod([0, 0.1, 2.2], [0, 6.2, 1.8], 0.08, 5), C.wood, 0, 0.1, 168));
+  P.push(part(rod([0.12, 4.3, 3.5], [0.12, 6.9, -1.3], 0.06, 4), C.woodDk, 0, 0.1, 169));
+  P.push(part(quadSail([0.15, 0.95, 3.9], [0.15, 0.9, -0.7], [0.15, 6.75, -1.05], [0.15, 4.45, 3.25], 0.55), 0x8e4a2a, 0, 0.18, 170));
+  // men: shirt, head, hat or kerchief, arms out to the oar's loom; the oars through the gunwale into the sea
+  const man = (x, z, shirt, hat, seed) => {
+    P.push(part(cyl(0.21, 0.17, 0.7, x, 0.5, z, 6), shirt, 0, 0.2, seed));
+    P.push(part(ell(0.15, 0.17, 0.15, x, 1.36, z, 6), C.skin, 0, 0.1, seed + 1));
+    if (hat) { P.push(part(cyl(0.3, 0.3, 0.04, x, 1.45, z, 7), C.tar, 0, 0.1, seed + 2)); P.push(part(cyl(0.15, 0.12, 0.2, x, 1.47, z, 6), C.tar, 0, 0.1, seed + 3)); }
+    else P.push(part(ell(0.16, 0.08, 0.16, x, 1.47, z, 6), C.rag, 0, 0.1, seed + 2));
+  };
+  for (let i = 0; i < 4; i++) {
+    const z = ROW[i], sd = i % 2 ? 1 : -1, hw = pt(z / 4.5, H)[0];
+    man(-sd * 0.25, z, i % 2 ? C.shirt : C.blue, i !== 2, 171 + i * 4);
+    P.push(part(rod([-sd * 0.05, 0.95, z + 0.35], [sd * (hw + 0.05), 0.8, z + 0.1], 0.045, 4), C.woodPale, 0, 0.1, 190 + i));    // loom
+    P.push(part(rod([sd * (hw + 0.05), 0.8, z + 0.1], [sd * 3.9, -0.25, z - 0.5], 0.045, 4), C.woodPale, 0, 0.1, 194 + i));      // blade side
+    P.push(part(box(0.06, 0.45, 0.16, sd * 3.85, -0.2, z - 0.48, 0, 0, sd * 0.5), C.woodPale, 0, 0.1, 198 + i));
+    for (const k of [-1, 1]) P.push(part(rod([-sd * 0.25 + k * 0.17, 1.12, z], [-sd * 0.02 + k * 0.08, 0.95, z + 0.38], 0.05, 4), C.skin, 0, 0.1, 202 + i));   // arms
+  }
+  man(0, -3.6, C.shirt, true, 210);                                                                       // helmsman
+  P.push(part(rod([0, 0.8, -4.5], [0.3, 0.95, -3.4], 0.05, 4), C.woodDk, 0, 0.1, 215));                     // tiller
+  for (let i = 0; i < 3; i++) P.push(part(cyl(0.27, 0.27, 0.62, -0.36 + (i % 2) * 0.72, 0.12, 2.75 + (i >> 1) * 0.65, 8), i % 2 ? C.woodPale : C.wood, 0, 0.2, 216 + i));   // casks
+  P.push(part(ell(0.62, 0.38, 0.5, 0, 0.5, 1.95, 7), 0x4a4a3a, 0, 0.2, 220));                             // a bale under a tarpaulin
+  P.push(part(rod([0, 0.6, -4.3], [0, 1.9, -4.5], 0.03, 3), C.iron, 0, 0.1, 221));
+  P.push(part(box(0.28, 0.36, 0.28, 0, 2.05, -4.5), C.fire, 1, 0.1, 222));                                   // shuttered lantern
+  return weather(merge(P), { barnacle: 0.05, seed: 223 });
 }
+// a ship found adrift: a weathered merchantman listing, her foremast gone over the side with its canvas trailing in
+// the sea, the mainmast standing with a cockbilled yard and a torn course, gunports, shot holes, a lantern still lit
+// aft (origin at the waterline, bow +Z)
 function derelictGeo() {
-  const P = [];
-  P.push(part(hull(26, 6.6, 3.2, { y: -1.2, sheer: 0.35, seg: 10 }), C.tar, 0, 0.3, 200));
-  P.push(part(box(6.7, 0.35, 20, 0, 1.5, 0), C.woodPale, 0, 0.2, 209));                 // wale
-  for (const sd of [-1, 1]) P.push(part(box(0.2, 0.8, 18, sd * 3.0, 2.4, 0.5), C.wood, 0, 0.25, 211 + sd));   // bulwarks
-  P.push(part(box(5.6, 0.3, 21, 0, 1.9, 0), C.plank, 0, 0.25, 201));                    // deck
-  P.push(part(box(5.2, 1.6, 4.2, 0, 2.8, -7.4), C.woodDk, 0, 0.2, 202));                // stern cabin
-  P.push(part(cyl(0.34, 0.26, 4.2, 0, 2.1, 1.8, 6), C.wood, 0, 0.1, 203));              // mast snapped at 4 m
-  P.push(part(cyl(0.3, 0.24, 13, 2.8, 2.2, 2, 6, 0.12, -1.25), C.wood, 0, 0.1, 204));    // the rest of it, over the side
-  { const c = sail(7, 5, 0, 0, 0, 0, 0.05, 0.3); c.rotateX(-Math.PI / 2 + 0.15); c.translate(7.5, 0.25, 3.2); P.push(part(c, C.canvasDk, 0, 0.35, 205)); }   // canvas trailing in the water
-  P.push(part(cyl(0.26, 0.2, 6, 0, 2.1, 7.2, 6, 0.3, 0), C.wood, 0, 0.1, 206));          // bowsprit stump
-  P.push(part(ell(0.55, 0.75, 0.55, 0, 4.2, -9.6, 6), C.fire, 1, 0.1, 207));                 // stern lantern still burning
-  P.push(part(sail(1.6, 1.0, 0.9, 6.0, 1.8, 0, 0.1, 0.3), C.rag2, 0, 0.2, 208));        // a rag on the stump
-  return merge(P);
+  const P = [], o = { y: -1.6, sheer: 0.3, stern: 0.55, aft: 1.3, seg: 9 }, L = 26, pt = hullAt(L, 7, 4, o), H = Math.PI / 2, r = mulberry32(230);
+  P.push(bands(part(hull(L, 7, 4, o), C.tar, 0, 0, 200), [[-9, 0x3a3826], [0.2, 0x2e251b], [1.5, 0x4a5c5a]], 0.22, 200));
+  for (const sd of [-1, 1]) {
+    P.push(part(strake(pt, sd * H, 0.16, -1, 0.97, 14), C.woodPale, 0, 0.15, 201));          // rail
+    P.push(part(strake(pt, sd * 1.18, 0.22, -1, 0.95, 14), C.tar, 0, 0.1, 202));              // main wale
+    P.push(part(strake(pt, sd * 1.3, 0.1, -0.99, 0.93, 14), 0xa8854a, 0, 0.1, 236));          // ochre band
+    for (let i = 0; i < 5; i++) {                                                               // gunports, one lid hanging
+      const u = -0.42 + i * 0.21, [x, y, z] = pt(u, sd * 1.35);
+      P.push(part(box(0.14, 0.62, 0.75, x + sd * 0.04, y - 0.1, z), 0x1a140e, 0, 0.1, 203));
+      if (i === 2 && sd > 0) P.push(part(box(0.1, 0.62, 0.75, x + 0.34, y - 0.6, z, 0, 0, -0.9), C.wood, 0, 0.1, 204));
+    }
+  }
+  for (const [u, ph, w, h] of [[0.28, 1.25, 1.5, 1.0], [-0.12, 1.0, 1.0, 0.8], [0.55, -1.2, 1.1, 0.9]]) {   // shot holes, splintered
+    const [x, y, z] = pt(u, ph), sd = Math.sign(ph);
+    P.push(part(box(0.12, h, w, x + sd * 0.05, y, z, r() * 0.4, 0, 0), 0x140f0a, 0, 0.1, 205));
+    P.push(part(box(0.1, 0.12, w * 1.3, x + sd * 0.1, y + h * 0.55, z, 0.25, 0, 0), C.woodPale, 0, 0.2, 206));
+  }
+  P.push(part(deck(pt, 1.75, -0.56, 0.92), C.plank, 0, 0.25, 207));                                     // main deck
+  P.push(part(deck(pt, 3.5, -0.995, -0.54), C.plank, 0, 0.25, 208));                                     // quarterdeck
+  { const [x] = pt(-0.55, H); P.push(part(box(x * 1.8, 1.8, 0.25, 0, 2.6, -0.55 * L / 2), C.woodDk, 0, 0.2, 209)); P.push(part(box(0.8, 1.3, 0.1, -1, 2.4, -0.55 * L / 2 + 0.15), 0x1a140e, 0, 0.1, 210)); }   // break of the quarterdeck, a door
+  for (let i = 0; i < 3; i++) P.push(part(box(0.7, 0.8, 0.1, -1.3 + i * 1.3, 3.9, -L / 2 - 0.05), i === 1 ? 0x1a140e : 0x2a3438, 0, 0.1, 211));   // stern windows
+  P.push(part(box(0.4, 4.4, 1.1, 0, 0.3, -L / 2 - 0.6), C.woodDk, 0, 0.2, 212));                         // rudder
+  // mainmast: standing, its top platform, the lower yard cockbilled with a torn course; shrouds
+  P.push(part(cyl(0.38, 0.28, 13.5, 0, 1.7, 0.5, 7), C.wood, 0, 0.15, 213));
+  P.push(part(box(2.4, 0.22, 1.8, 0, 11.6, 0.5), C.woodDk, 0, 0.15, 214));
+  { const y = [part(box(12, 0.3, 0.3, 0, 0, 0), C.wood, 0, 0.15, 215), part(sail(4.4, 4.9, -2.0, -2.5, 0.25, 0, 0.12, 0.8), 0xbfac86, 0, 0.4, 216),
+      part(sail(3.6, 2.4, 2.4, -1.2, 0.25, 0, 0.1, 0.9), 0xb5a07a, 0, 0.4, 237)];   // the course split, half of it blown away
+    const yd = merge(y); yd.rotateZ(0.32); yd.translate(0, 9.8, 0.75); P.push(yd); }
+  P.push(part(sail(2.4, 0.8, 1.2, 14.6, 0.5, 0, 0.1, 0.4), 0x9a4a36, 0, 0.2, 217));                       // a faded pennant
+  for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const [x, y, z] = pt(0.04 * (i - 1) + 0.04, sd * H); P.push(part(rod([x, y + 0.1, z - 1 + i], [sd * 0.4, 11.4, 0.5], 0.035, 3), C.tar, 0, 0.1, 218)); }
+  // foremast snapped, splinters; the rest of it over the starboard side, canvas and rigging trailing in the sea
+  P.push(part(cyl(0.34, 0.3, 3.2, 0, 1.7, 8, 7), C.wood, 0, 0.15, 219));
+  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU0; P.push(part(cone(0.12, 0.6 + r() * 0.5, Math.sin(a) * 0.18, 4.85, 8 + Math.cos(a) * 0.18, 4), C.woodPale, 0, 0.2, 220 + i)); }
+  P.push(part(rod([3.2, 3.0, 8.4], [13.5, -0.2, 4.2], 0.3, 6), C.wood, 0, 0.15, 224));
+  P.push(part(rod([7.5, 1.4, 6.7], [7.4, 0.2, 3.6], 0.22, 5), C.wood, 0, 0.15, 225));                     // a yard still bound to it
+  { const c = sail(7, 5, 0, 0, 0, 0, 0.06, 0.35); c.rotateX(-Math.PI / 2 + 0.12); c.translate(9.2, 0.25, 4.1); P.push(part(c, C.canvasDk, 0, 0.35, 226)); }
+  for (const [a, b] of [[[0.3, 4.6, 8], [6, 1.0, 6.4]], [[2.8, 2.6, 2], [9, 0.6, 4.8]], [[-2.8, 2.6, 6], [3.2, 2.8, 8.2]]]) P.push(part(rod(a, b, 0.035, 3), C.tar, 0, 0.1, 227));
+  P.push(part(cyl(0.28, 0.24, 2.4, 0, 3.5, -10, 6), C.wood, 0, 0.15, 228));                               // mizzen stump
+  P.push(part(rod([0, 2.8, 12.2], [0, 6.2, 17.5], 0.22, 6), C.wood, 0, 0.15, 229));                         // bowsprit
+  { const j = sail(2.2, 3, 0, 0, 0, 0, 0.1, 0.4); j.rotateX(0.4); j.translate(0.1, 3.6, 15.4); P.push(part(j, C.rag2, 0, 0.3, 230)); }   // a rag of the jib
+  for (let i = 0; i < 2; i++) P.push(part(cyl(0.45, 0.45, 1.1, -1.4 + i * 1.1, 1.75, 4 - i * 0.6, 8), C.wood, 0, 0.2, 231 + i));   // casks loose on deck
+  P.push(part(rod([0, 3.5, -L / 2 + 0.2], [0, 5.6, -L / 2 - 0.4], 0.05, 3), C.iron, 0, 0.1, 233));
+  P.push(part(ell(0.38, 0.5, 0.38, 0, 5.9, -L / 2 - 0.45, 6), C.fire, 1, 0.1, 234));                        // stern lantern still burning
+  return weather(merge(P), { bleach: 0.3, barnacle: 0.14, seed: 235 });
 }
-function smokeGeo() { const g = new THREE.IcosahedronGeometry(1, 1); g.deleteAttribute('uv'); return g; }
 function gullGeo() {
   const g = new THREE.BufferGeometry();
   const v = [0, 0, 0.5, -1.1, 0.25, -0.1, 0, 0.05, -0.2, 0, 0, 0.5, 0, 0.05, -0.2, 1.1, 0.25, -0.1, 0, 0, 0.5, 0, -0.08, -0.45, 0, 0.05, -0.2];
@@ -277,7 +383,6 @@ export const KINDS = {
   rock: { geo: rockGeo, max: 4, scale: 1.4 }, barrels: { geo: barrelsGeo, max: 2, scale: 1.5 }, castaways: { geo: raftGeo, max: 2, scale: 1.4 },
   bottle: { geo: bottleGeo, max: 2, scale: 1.6 }, smugglers: { geo: longboatGeo, max: 2, scale: 1.3 }, derelict: { geo: derelictGeo, max: 2, scale: 1.3 },
   gulls: { geo: gullGeo, max: 8, scale: 1.4 },
-  smoke: { geo: smokeGeo, max: 32, scale: 1, mat: 'smoke' },   // puffs of a smoke column (castaways' signal, cove fire, beacon)
 };
 
 export class DiscoveryArt {
@@ -293,14 +398,11 @@ export class DiscoveryArt {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * (0.35 + 2.4 * uNight);');
     };
     mat.customProgramCacheKey = () => 'discovery-glow-1';
-    // smoke: soft grey puffs, see-through, no depth write (its own program, compiled with the rest by warmup())
-    this.smokeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false });
     this.mesh = {};
     for (const [k, d] of Object.entries(KINDS)) {
-      const m = new THREE.InstancedMesh(d.geo(), d.mat === 'smoke' ? this.smokeMat : mat, d.max);
+      const m = new THREE.InstancedMesh(d.geo(), mat, d.max);
       m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true;
       m.name = 'discovery-' + k;
-      if (d.mat === 'smoke') for (let i = 0; i < d.max; i++) m.setColorAt(i, _col.set(0xd8d2c6));
       this.mesh[k] = m; game.scene.add(m);
     }
     this._last = {};
@@ -311,16 +413,15 @@ export class DiscoveryArt {
     const tod = this.game.sky?.timeOfDay ?? 12, night = tod < 6.3 || tod > 18.6 ? 1 : tod < 7 ? (7 - tod) / 0.7 : tod > 17.8 ? (tod - 17.8) / 0.8 : 0;
     this.uniforms.uNight.value = Math.min(1, Math.max(0, night));
   }
-  put(kind, x, y, z, yaw = 0, { pitch = 0, roll = 0, scale = 1, color = null } = {}) {
+  put(kind, x, y, z, yaw = 0, { pitch = 0, roll = 0, scale = 1 } = {}) {
     const m = this.mesh[kind]; if (!m || m.count >= KINDS[kind].max) return;
     _e.set(pitch, yaw, roll); _q.setFromEuler(_e);
     const k = scale * (KINDS[kind].scale || 1);
     _m.compose(_p.set(x, y, z), _q, _s.set(k, k, k));
-    if (color != null && m.count < KINDS[kind].max) m.setColorAt(m.count, _col.set(color));
     m.setMatrixAt(m.count++, _m);
   }
   end() {
-    for (const k in this.mesh) { const m = this.mesh[k]; m.visible = m.count > 0; if (m.count) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } this._last[k] = m.count; }
+    for (const k in this.mesh) { const m = this.mesh[k]; m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; this._last[k] = m.count; }
   }
   counts() { return { ...this._last }; }
 }

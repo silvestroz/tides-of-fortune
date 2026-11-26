@@ -1,6 +1,8 @@
 // Discoveries during crossings (game.discoveries): the lookout calls out places and things adrift, the compass and
 // the sea chart point at them, the player chooses to make the detour or not. Tables and draw logic:
 // src/data/discoveries.js; 3D pieces: src/world/discoveryArt.js; chart layer: drawMap() below (worldMap 'finds').
+// Smoke (castaways' signal, cove fire, beacon) is drawn by the game's own smoke particles (game.fx.smokePS: soft,
+// lit, carried by the wind; no draw call or program of its own); a column coming into view is born already standing.
 // Rules:
 //   rhythm      one call every DISCOVERY.gap s of calm sailing (mode 'sail', not in a fight — audio.combat, engaged
 //               camera, hostile ship < 1,500 m —, not in a storm, prologue over, not frozen); a place that comes into
@@ -36,6 +38,14 @@ const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight
 const num = n => NUM[n] ?? fmtInt(n);
 // a point of a piece's model (local x, z, scale included) in the world, the piece turned by yaw about Y
 const local = (x, z, yaw, lx, lz) => [x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z - lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+// smoke columns: h height (m), rise (m/s), every (s between puffs), s0 / s1 puff size at birth / death (m), a peak
+// opacity, c0 / c1 colour at birth / death, emis fire glow of the fresh puffs, spread (m/s) sideways scatter
+const SMOKE = {
+  signal: { h: 46, rise: 3.4, every: 0.3, s0: 2.6, s1: 14, a: 0.72, c0: [0.2, 0.18, 0.16], c1: [0.52, 0.51, 0.5], emis: 2.2, spread: 0.9 },   // rags and tar
+  camp: { h: 28, rise: 2.4, every: 0.35, s0: 2, s1: 12, a: 0.7, c0: [0.36, 0.34, 0.32], c1: [0.66, 0.65, 0.63], emis: 1.2, spread: 0.6 },
+  beacon: { h: 50, rise: 3.6, every: 0.28, s0: 3.5, s1: 18, a: 0.78, c0: [0.2, 0.18, 0.16], c1: [0.5, 0.49, 0.48], emis: 2.5, spread: 0.9 },   // pitch
+};
+const SMOKE_DRAG = 0.35, SMOKE_WIND = 0.4, SMOKE_STEP = 0.2, SMOKE_ROOM = 0.8;   // no new puff once the pool is this full (room kept for gun smoke)
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // “2 casks of rum”, “a bale of tobacco”
@@ -52,6 +62,7 @@ export class Discoveries {
     this.allowed = !shot || shot === 'discoveries' || !!this.forced;
     this.art = new DiscoveryArt(game);
     this.enc = null; this.marker = null;
+    this._frame = 0; this._rnd = mulberry32(97);
     this.sailT = 0; this._next = DISCOVERY.first; this._last = 0; this._foamT = 0; this.misses = 0;
     this._places = []; this._placesKey = null;
     this.ensure();
@@ -363,6 +374,7 @@ export class Discoveries {
     this._foamT -= dt;
     const foam = this._foamT <= 0; if (foam) this._foamT = 1.3;
     let gulls = 0;
+    this._frame++;
     for (const pl of this.places) {
       const dx = pl.x - cam.x, dz = pl.z - cam.z, d2 = dx * dx + dz * dz; if (d2 > R2) continue;
       const h = g.islands.getTerrainHeight(pl.x, pl.z);
@@ -371,29 +383,54 @@ export class Discoveries {
       if (foam && (pl.kind === 'wreck' || pl.kind === 'rock') && d2 < 900 * 900) {   // the sea breaking on it
         for (let k = 0; k < 3; k++) { const a = pl.yaw + k * 2.1 + t * 0.3; oc?.addFoam?.(pl.x + Math.sin(a) * 14, pl.z - Math.cos(a) * 14, pl.kind === 'rock' ? 12 : 9, 0.55); }
       }
-      if (pl.kind === 'cove') { const [fx, fz] = local(pl.x, pl.z, pl.yaw, 0.8 * 1.6, 6.5 * 1.6); this._smoke(fx, h + 1, fz, 18, 6, pl.seed, 0xe6e0d4); }
-      else if (pl.kind === 'beacon') this._smoke(pl.x, h + 33, pl.z, 10, 3, pl.seed);
+      if (pl.kind === 'cove') { const [fx, fz] = local(pl.x, pl.z, pl.yaw, 0.8 * 1.6, 6.5 * 1.6); this._smoke(pl, fx, h + 1, fz, dt, 'camp'); }
+      else if (pl.kind === 'beacon') this._smoke(pl, pl.x, h + 35, pl.z, dt, 'beacon');
       if (d.sighted[pl.id] && !d.found[pl.id] && gulls < 4) gulls += this._gulls(pl.x, pl.z, 22, pl.seed, 2);
     }
     const e = this.enc;
     if (e) {
       const wy = oc?.getHeight?.(e.x, e.z) ?? 0, ph = t * 1.1 + e.ph;
-      const lift = { barrels: 0.1, castaways: 0.05, bottle: 0.2, smugglers: 0, derelict: -0.2 }[e.kind] ?? 0;
+      const lift = { barrels: 0.1, castaways: 0.05, bottle: 0.2, smugglers: 0, derelict: -0.7 }[e.kind] ?? 0;   // the hulk waterlogged, low in the water
       const tilt = e.kind === 'derelict' ? 0.16 : 0;
       A.put(e.kind, e.x, wy + lift, e.z, e.yaw + Math.sin(ph * 0.3) * 0.08, { pitch: Math.sin(ph) * 0.06, roll: tilt + Math.cos(ph * 0.8) * 0.07 });
       if (foam) oc?.addFoam?.(e.x, e.z, e.kind === 'derelict' ? 9 : e.kind === 'bottle' ? 2.5 : 5, 0.45);
-      if (e.kind === 'castaways') { const [fx, fz] = local(e.x, e.z, e.yaw, 1.35 * 1.4, 1.6 * 1.4); this._smoke(fx, wy + 3, fz, 46, 14, 7, 0x4a4640); }   // a signal fire of rags and tar: dark smoke
+      if (e.kind === 'castaways') { const [fx, fz] = local(e.x, e.z, e.yaw, 1.35 * 1.4, 1.6 * 1.4); this._smoke(e, fx, wy + 3.2, fz, dt, 'signal'); }   // a signal fire of rags and tar: dark smoke
       this._gulls(e.x, e.z, e.kind === 'derelict' ? 18 : 13, e.ph * 1000, e.kind === 'bottle' ? 2 : 3);
     }
   }
-  // a column of smoke puffs drifting downwind (n puffs, H metres high)
-  _smoke(x, y, z, H, n, seed, color = 0xd8d2c6) {
-    const t = this.game.time, wa = this.game.wind?.angle ?? 0, wx = Math.sin(wa), wz = -Math.cos(wa);
-    for (let i = 0; i < n; i++) {
-      const u = ((t * 0.12 + i / n + (seed % 7) * 0.1) % 1 + 1) % 1, k = (0.5 + u * 2.6) * (0.75 + 0.5 * ((i * 0.618) % 1));
-      const wob = Math.sin(t * 0.7 + i * 2.3) * (1 + u * 4);   // billowing: each puff sways on its own
-      this.art.put('smoke', x + wx * u * H * 0.6 + wz * wob, y + u * H, z + wz * u * H * 0.6 - wx * wob, u * 4 + i, { scale: k * (H > 20 ? 2.2 : 0.9), color });
+  // a column of smoke from src (a place or the encounter): puffs every S.every s; a column that was not fed last frame
+  // (just came into view) is laid down whole, each puff at its age
+  _smoke(src, x, y, z, dt, kind) {
+    const P = this.game.fx?.smokePS; if (!P) return;
+    const S = SMOKE[kind], life = S.h / S.rise, fresh = src._smkF !== this._frame - 1;
+    src._smkF = this._frame;
+    if (fresh) { src._smkAcc = 0; for (let a = S.every * 0.5; a < life && P.count < P.capacity * SMOKE_ROOM; a += S.every) this._puff(P, S, x, y, z, a, life); return; }
+    src._smkAcc = (src._smkAcc || 0) + dt;
+    while (src._smkAcc >= S.every) { src._smkAcc -= S.every; if (P.count < P.capacity * SMOKE_ROOM) this._puff(P, S, x, y, z, src._smkAcc, life); }
+  }
+  // one puff born `age` s ago, integrated with the particle system's own rule (drag toward the wind, buoyancy) so
+  // that it carries on seamlessly from there
+  _puff(P, S, x, y, z, age, life) {
+    const r = this._rnd, w = this.game.wind, ws = (w?.speed ?? 0) * 0.5 * SMOKE_WIND, wa = w?.angle ?? 0, wx = Math.sin(wa) * ws, wz = -Math.cos(wa) * ws;
+    const accel = S.rise * SMOKE_DRAG;
+    let px = x + (r() - 0.5) * 0.8, py = y, pz = z + (r() - 0.5) * 0.8;
+    let vx = wx + (r() - 0.5) * 2 * S.spread, vy = S.rise * 1.5, vz = wz + (r() - 0.5) * 2 * S.spread;
+    for (let t = 0; t < age; t += SMOKE_STEP) {
+      const h = Math.min(SMOKE_STEP, age - t), k = Math.min(1, SMOKE_DRAG * h);
+      vx += (wx - vx) * k; vz += (wz - vz) * k; vy += -vy * k + accel * h;
+      px += vx * h; py += vy * h; pz += vz * h;
     }
+    const p = P.p; p.reset();
+    p.x = px; p.y = py; p.z = pz; p.vx = vx; p.vy = vy; p.vz = vz;
+    p.drag = SMOKE_DRAG; p.wind = SMOKE_WIND; p.accel = accel;
+    p.frame = 0; p.life = life * (0.85 + 0.3 * r());
+    p.s0 = S.s0 * (0.8 + 0.4 * r()); p.s1 = S.s1 * (0.75 + 0.5 * r()); p.sizePow = 1.6;
+    p.rot = r() * TAU; p.rotV = (r() - 0.5) * 0.3;
+    const sh = 0.9 + 0.2 * r();
+    p.r = S.c0[0] * sh; p.g = S.c0[1] * sh; p.b = S.c0[2] * sh; p.r1 = S.c1[0]; p.g1 = S.c1[1]; p.b1 = S.c1[2];
+    p.a = S.a * (0.8 + 0.3 * r()); p.fadeIn = 0.05; p.fadePow = 1.2;
+    p.emis = S.emis; p.emisPow = 10;
+    const i = P.emit(); if (i >= 0) P.d.age[i] = Math.min(age, p.life * 0.98);
   }
   _gulls(x, z, h, seed, n) {
     const t = this.game.time, cam = this.game.camera.position, far = Math.max(1, Math.hypot(x - cam.x, z - cam.z) / 200);   // stylised: they stay readable specks far off

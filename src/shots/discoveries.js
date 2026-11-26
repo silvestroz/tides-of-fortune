@@ -25,6 +25,7 @@ function stage(game, kind, view = 'sight', { off = null } = {}) {
   D._next = Infinity; D.enc = null;
   game.combat?.setTrafficTarget?.(0);   // the sea to ourselves: no sail, no news banner over the picture
   for (const s of [...game.ships]) if (s !== p) game.removeShip(s);
+  if (game.fx?.smokePS) { game.fx.smokePS.count = 0; D._frame += 2; }   // the previous staging's smoke cleared; every column laid down afresh
   const T = game.hud?.toasts; if (T) { T.bq.length = 0; T._bOn = false; T.banner.className = 'banner off'; T.hudEl?.classList.remove('banner-on'); for (const x of T.live) x.el.remove(); T.live = []; T.queue = []; }
   let tx, tz, from;
   if (PLACE_KINDS[kind]) {
