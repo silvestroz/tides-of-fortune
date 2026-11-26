@@ -15,7 +15,8 @@
 //   handful of men (ship, cargo and most gold lost); a nation throws him in prison (CAPTIVITY.prisonDays pass,
 //   ransom = CAPTIVITY.prisonGold of the gold, cargo seized, the battered ship returned at the nearest friendly port).
 //   Event 'player:captured' { kind: 'prison'|'marooned', captor, goldLost, days }. A sinking still ends on the
-//   shipwreck sheet.
+//   shipwreck sheet. 'player:downfall' { kind: 'prison'|'marooned'|'shipwreck' } when such a sheet opens (its dark
+//   signature: src/ui/celebrations.js).
 // The duel's crew ratio comes from the two ships' crews; the duel API is game.duel (src/game/duel/duelScene.js).
 import { SNEAK as SNEAK_TUNING } from '../data/sneak.js';   // escape outcomes
 import { boardingSpoils } from './duel/sim.js';
@@ -247,7 +248,7 @@ export class Boarding {
     this._pause(false);
     this.active = false;
     if (left > 0) text += choice === 'captured' ? ` ${fmtInt(left)} lots of goods stay in her hold.` : ` ${fmtInt(left)} lots of goods lost with her.`;
-    g.events.emit('notify', { text, kind: 'good' });
+    g.events.emit('notify', { text, kind: 'good', echo: 'boarding:end' });
     g.events.emit('boarding:end', { result: choice, enemy, spoils: sp });
   }
 
@@ -355,6 +356,7 @@ export class Boarding {
       ${jail ? `<div class="sub">${g.fortune?.fx?.lockpick ? `Your ${g.fortune.fx.lockpick >= 2 ? 'lockpicking kit' : 'skeleton key'} was not found when they searched you.` : 'A failed escape lengthens the sentence.'}</div>` : ''}
     </div>`;
     this.screen.classList.add('on');
+    g.events.emit('player:downfall', { kind });
     const done = (o = {}) => {
       if (!this.active) return;
       removeEventListener('keydown', this._keyH);
@@ -500,6 +502,7 @@ export class Boarding {
       <div class="choices">${fast ? '<button data-c="fast">Slip away on a lugger</button>' : ''}<button data-c="ok">${fast ? 'Refloat your ship' : 'Put to sea again'}</button></div>
     </div>`;
     this.screen.classList.add('on');
+    g.events.emit('player:downfall', { kind: 'shipwreck' });
     const done = (choice) => {
       removeEventListener('keydown', this._keyH);
       st.gold = Math.max(0, (st.gold || 0) - goldLost);

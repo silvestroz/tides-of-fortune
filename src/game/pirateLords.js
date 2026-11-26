@@ -196,6 +196,6 @@ export class PirateLords {
     const it = g.fortune?.giveRandomItem?.(2);
     const after = this.playerRank();
     g.events.emit('lord:defeated', { id: l.id, how });
-    g.events.emit('notify', { text: `${lordTitle(l)} is defeated! The bounty: ${fmtInt(gold)} gold${it ? ', and an item from the cabin' : ''}. You ${after < before ? `move up from ${ord(before)} to ${ord(after)} place` : `stay in ${ord(after)} place`} in the Ledger (L).`, kind: 'good', major: true, topic: 'lord' });
+    g.events.emit('notify', { text: `${lordTitle(l)} is defeated! The bounty: ${fmtInt(gold)} gold${it ? ', and an item from the cabin' : ''}. You ${after < before ? `move up from ${ord(before)} to ${ord(after)} place` : `stay in ${ord(after)} place`} in the Ledger (L).`, kind: 'good', major: true, topic: 'lord', echo: 'lord:defeated' });
   }
 }

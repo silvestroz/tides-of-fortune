@@ -7,7 +7,12 @@
 //   audio.ctx              the AudioContext (null until started)
 //   audio.combat           0..1 smoothed combat intensity (drives the drums)
 //   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap',
-//                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start'
+//                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start',
+//                 'cel:small', 'cel:coins', 'cel:seal', 'cel:door', 'cel:knell', 'cel:mutiny'
+//   audio.celebrate(cue, { gold })  the sound of a celebration (src/ui/celebrations.js), played when it shows:
+//     'small' glint · 'medium' victory stinger (+ coins) · 'large' fanfare stinger + seal · 'prison' defeat + door ·
+//     'shipwreck' / 'marooned' defeat + knell · 'mutiny' muffled drum + bell (no stinger within 6 s of another one).
+//     While celebrations are on, they own the stingers of boarding:end, lord:defeated, player:captured / shipwrecked.
 // Event hooks: 'cannon:fire' (booms per gun, staggered along the broadside), 'cannon:splash', 'cannon:hit',
 //   'ship:sunk', 'ship:struck', 'port:enter', 'state:change', 'ui:pause', 'settings:change'.
 // music director (music.js) — theme picked each frame by _pickTheme(): menu→title, duel/boarding→duel,
@@ -45,14 +50,16 @@ export class Audio {
     ev.on('port:enter', ({ port } = {}) => { this._port = port || null; });
     ev.on('village:enter', ({ village } = {}) => { this._port = village || null; });   // fishing villages: the village tune
     ev.on('boarding:start', () => { this._boarding = true; });
+    // the celebrations (src/ui/celebrations.js) play these stingers themselves, in step with what is shown
+    const told = () => !!game.hud?.celebrations?.on;
     ev.on('boarding:end', ({ result } = {}) => {
       this._boarding = false;
-      this._sting(result === 'defeat' ? 'defeat' : (result === 'captured' || result === 'sunk') ? 'victory' : null);
+      if (!told()) this._sting(result === 'defeat' ? 'defeat' : (result === 'captured' || result === 'sunk') ? 'victory' : null);
     });
     ev.on('duel:end', ({ result } = {}) => { if (!this._boarding) this._sting(result?.winner === 'player' ? 'victory' : 'defeat'); });
-    ev.on('lord:defeated', () => this._sting('fanfare', true));
-    ev.on('player:captured', () => this._sting('defeat', true));
-    ev.on('player:shipwrecked', () => this._sting('defeat', true));
+    ev.on('lord:defeated', () => { if (!told()) this._sting('fanfare', true); });
+    ev.on('player:captured', () => { if (!told()) this._sting('defeat', true); });
+    ev.on('player:shipwrecked', () => { if (!told()) this._sting('defeat', true); });
     ev.on('ship:sunk', ({ ship } = {}) => { if (ship && ship !== game.player && this.combat > 0.3) this._sting('victory'); });
     ev.on('ship:struck', ({ ship } = {}) => { if (ship && ship !== game.player && this.combat > 0.3) this._sting('victory'); });
   }
@@ -304,6 +311,20 @@ export class Audio {
     try { this.music.stinger(kind); } catch { /* never break the game */ }
   }
 
+  // a celebration's sound (cue names: see the header); the last cues are kept in celLog (tests)
+  celebrate(cue, { gold = false } = {}) {
+    (this.celLog ||= []).push(cue); if (this.celLog.length > 20) this.celLog.shift();
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const sting = { medium: 'victory', large: 'fanfare', prison: 'defeat', shipwreck: 'defeat', marooned: 'defeat' }[cue];
+    if (sting) this._sting(sting, cue === 'large');
+    if (cue === 'small') this.play('cel:small');
+    else if (cue === 'medium') { if (gold) this.play('cel:coins', { delay: 0.45 }); }
+    else if (cue === 'large') { this.play('cel:seal', { delay: 0.32 }); if (gold) this.play('cel:coins', { delay: 0.6 }); }
+    else if (cue === 'prison') this.play('cel:door');
+    else if (cue === 'shipwreck' || cue === 'marooned') this.play('cel:knell');
+    else if (cue === 'mutiny') this.play('cel:mutiny');
+  }
+
   // debug: window.__game.audio.stats()
   stats() { return { state: this.ctx?.state, combat: +this.combat.toFixed(2), storm: +(this.storm || 0).toFixed(2), ...(this.music?.stats() || {}) }; }
 
@@ -505,6 +526,92 @@ export class Audio {
         const g = ctx.createGain(); this._env(g.gain, t, 0.002, a, d);
         o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.1);
       }
+    }
+  }
+
+  // ---- celebrations: every voice is scheduled to stop by itself ----
+  // small: two bright glints a fifth apart
+  _s_cel_small({ volume = 1, delay = 0 }) {
+    const ctx = this.ctx, out = this._out(0.16 * volume, 0, 0.35);
+    [[1568, 0], [2349, 0.09]].forEach(([f, dt]) => {
+      const t = ctx.currentTime + delay + dt;
+      for (const [r, a, d] of [[1, 1, 0.6], [2.76, 0.25, 0.25], [5.4, 0.1, 0.12]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * r;
+        this._env(g.gain, t, 0.003, a, d); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
+      }
+    });
+  }
+  // coins pouring into the purse: a run of short metallic clinks
+  _s_cel_coins({ volume = 1, delay = 0 }) {
+    const ctx = this.ctx, out = this._out(0.12 * volume, 0, 0.25);
+    let t = ctx.currentTime + delay;
+    for (let i = 0; i < 11; i++) {
+      t += rnd(0.04, 0.11);
+      const f0 = rnd(3200, 4600);
+      for (const [r, a] of [[1, 0.8], [1.48, 0.45], [2.31, 0.25]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f0 * r;
+        this._env(g.gain, t, 0.001, a * (1 - i / 16), rnd(0.05, 0.12)); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.16);
+      }
+    }
+  }
+  // the wax seal pressed down: a soft low thud and a short squash
+  _s_cel_seal({ volume = 1, delay = 0 }) {
+    const ctx = this.ctx, t = ctx.currentTime + delay, out = this._out(0.5 * volume, 0, 0.2);
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+    this._env(og.gain, t, 0.003, 0.9, 0.28); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.35);
+    const n = this._src(this.noise.pink, false), f = this._filter('lowpass', 700, 0.8), g = ctx.createGain();
+    this._env(g.gain, t, 0.004, 0.35, 0.14); n.connect(f); f.connect(g); g.connect(out); n.start(t, rnd(0, 3)); n.stop(t + 0.2);
+  }
+  // prison: a heavy cell door slammed, then the iron bolt shot home
+  _s_cel_door({ volume = 1, delay = 0 }) {
+    const ctx = this.ctx, t = ctx.currentTime + delay, out = this._out(0.55 * volume, 0, 0.55);
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.4);
+    this._env(og.gain, t, 0.004, 1, 0.55); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.7);
+    const b = this._src(this.noise.brown, false), bf = this._filter('lowpass', 380, 0.7), bg = ctx.createGain();
+    this._env(bg.gain, t, 0.003, 0.9, 0.5); b.connect(bf); bf.connect(bg); bg.connect(out); b.start(t, rnd(0, 3)); b.stop(t + 0.7);
+    for (const [dt, a] of [[0.42, 0.6], [0.5, 0.35]]) {   // the bolt: a dry metallic clank, twice
+      const tt = t + dt;
+      for (const [f, d] of [[410, 0.22], [1030, 0.14], [1660, 0.09], [2470, 0.06]]) {
+        const m = ctx.createOscillator(), mg = ctx.createGain(); m.type = 'triangle'; m.frequency.value = f * rnd(0.98, 1.02);
+        this._env(mg.gain, tt, 0.001, a * 0.5, d); m.connect(mg); mg.connect(out); m.start(tt); m.stop(tt + d + 0.05);
+      }
+      const n = this._src(this.noise.white, false), nf = this._filter('bandpass', 2600, 2), ng = ctx.createGain();
+      this._env(ng.gain, tt, 0.001, a * 0.4, 0.05); n.connect(nf); nf.connect(ng); ng.connect(out); n.start(tt, rnd(0, 3)); n.stop(tt + 0.1);
+    }
+  }
+  // shipwreck, marooning: a deep bell tolled three times
+  _s_cel_knell({ volume = 1, delay = 0 }) {
+    const ctx = this.ctx, out = this._out(0.2 * volume, 0, 0.7);
+    const partials = [[0.5, 0.6, 4], [1, 1, 3.2], [1.19, 0.45, 2.4], [1.56, 0.3, 1.6], [2, 0.25, 1.3], [2.74, 0.12, 0.8]];
+    for (const k of [0, 1.5, 3]) {
+      const t = ctx.currentTime + delay + k;
+      for (const [r, a, d] of partials) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 196 * r * rnd(0.998, 1.002);
+        this._env(g.gain, t, 0.003, a * (1 - k * 0.12), d); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.1);
+      }
+    }
+  }
+  // mutiny: a muffled drum roll quickening, then one low bell stroke
+  _s_cel_mutiny({ volume = 1, delay = 0 }) {
+    const ctx = this.ctx, out = this._out(0.4 * volume, 0, 0.45);
+    let t = ctx.currentTime + delay;
+    for (let i = 0; i < 9; i++) {
+      t += 0.2 - i * 0.016;
+      const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.12);
+      this._env(og.gain, t, 0.003, 0.35 + i * 0.05, 0.16); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.22);
+      const n = this._src(this.noise.brown, false), nf = this._filter('lowpass', 500), ng = ctx.createGain();
+      this._env(ng.gain, t, 0.002, 0.3, 0.08); n.connect(nf); nf.connect(ng); ng.connect(out); n.start(t, rnd(0, 3)); n.stop(t + 0.12);
+    }
+    this._lowBell(t + 0.25);
+  }
+  _lowBell(t) {
+    const ctx = this.ctx, out = this._out(0.18, 0, 0.7);
+    for (const [r, a, d] of [[0.5, 0.6, 3.5], [1, 1, 2.8], [1.19, 0.45, 2], [2, 0.25, 1.2]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 174.6 * r;
+      this._env(g.gain, t, 0.003, a, d); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.1);
     }
   }
 
