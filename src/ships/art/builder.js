@@ -1,5 +1,8 @@
 // GeoBuilder: accumulates triangles with the attribute layout used by the ship hull material:
 //   position, normal, uv, color (rgb, AO baked), aSurf vec4 (metalness, roughness, emissive, grain), aBreak (hull-damage threshold, 2 = never)
+// Rope lines (line() with SURF.rope / .ratline / .run) carry their radius instead of a grain: aSurf.w = radius * ROPE_W,
+// and their normal is the unit radial direction from the rope's axis. The hull shader (materials.js) reads both to keep
+// a rope about a pixel wide at any distance; rope parts added with add() (coils, hoops) keep w = 0 and are left alone.
 // every vertex also carries a CPU-side LOD tag (1 = fine detail, dropped from the far geometry; 2 = far only): small or thin
 // parts added with add() (gilded beads, rails, port frames, grates…), parts flagged { lod: 1 } (guns, carriages),
 // ratlines and running rigging. build() stores the far index in geometry.userData.farIndex (same vertices).
@@ -44,6 +47,9 @@ export const SURF = {
 // .trim, a difference the eye cannot see) so the hull shader can recolour them. Tagging: gb.paintTag.set(colorObject,
 // tag) — every vertex given that very Color object with SURF.paint gets the tag (hull.js registers paint and trim).
 export const PAINT_TAG = { hull: 0.452, trim: 0.454 };
+// Rope lines: aSurf.w per metre of radius, kept under the 0.05 the shader takes for a rope (radii up to 0.196 m)
+export const ROPE_W = 0.25;
+const ROPE_W_MAX = 0.049;
 
 export class GeoBuilder {
   constructor() {
@@ -121,6 +127,7 @@ export class GeoBuilder {
   }
 
   // Thin rope/spar between a and b: n-sided prism (no caps). taper = radius at b relative to a.
+  // With a rope surface, each vertex stores its own radius in aSurf.w (see ROPE_W).
   line(a, b, r, color, surf = SURF.rope, sides = 3, taper = 1, brk = 2, pivB = null) {
     const dir = _v.subVectors(b, a); const len = dir.length(); if (len < 1e-4) return;
     dir.divideScalar(len);
@@ -133,13 +140,18 @@ export class GeoBuilder {
     const prevLod = this.curLod;
     if (surf === SURF.ratline || surf === SURF.run || (r < 0.035 && len < 1.2)) this.curLod = 1;
     const prevDist = this.curDist; if (this.curLod !== 1) this.curDist = 1;
+    let surfA = surf, surfB = surf;
+    if (surf === SURF.rope || surf === SURF.ratline || surf === SURF.run) {
+      surfA = [surf[0], surf[1], surf[2], Math.min(r * ROPE_W, ROPE_W_MAX)];
+      surfB = taper === 1 ? surfA : [surf[0], surf[1], surf[2], Math.min(r * taper * ROPE_W, ROPE_W_MAX)];
+    }
     for (let i = 0; i < sides; i++) {
       const ang = (i / sides) * Math.PI * 2;
       n.copy(s1).multiplyScalar(Math.cos(ang)).addScaledVector(s2, Math.sin(ang));
       const vv = (i / sides) * r * 2.6 + this._lineV;
-      p.copy(a).addScaledVector(n, r); this.vertex(p, n, this._lineU, vv, c, surf, brk);
+      p.copy(a).addScaledVector(n, r); this.vertex(p, n, this._lineU, vv, c, surfA, brk);
       const sv = this.curPiv; if (pivB) this.curPiv = pivB;
-      p.copy(b).addScaledVector(n, r * taper); this.vertex(p, n, this._lineU + len / 6, vv, c, surf, brk);
+      p.copy(b).addScaledVector(n, r * taper); this.vertex(p, n, this._lineU + len / 6, vv, c, surfB, brk);
       this.curPiv = sv;
     }
     this.curLod = prevLod; this.curDist = prevDist;

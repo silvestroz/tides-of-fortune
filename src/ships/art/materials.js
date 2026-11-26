@@ -3,6 +3,10 @@
 // per material instance (hull/sail/flag materials are per-ship where they carry per-ship state).
 //
 //   GLOBAL uniforms (shared by every ship, updated once per frame by updateGlobals): uTime, uNight, uSunView, uSunCol
+//   GLOBAL.uRopePx (hull materials): set by the material's onBeforeRender for each buffer drawn into. Rope lines
+//     (builder.js line()) are widened in the hull vertex shader so they do not get thinner than about a pixel, fade
+//     to a pale hazy tone by as much as they were widened, and are dropped once far thinner than a pixel (ROPE_*
+//     constants below). The depth (shadow) material leaves them as built.
 //   makeHullMaterial()  -> material with .userData.u { uHullDmg, uWear (weathering 0..1, src/data/hullWear.js), uSea, uLampA, uLampB }
 //     uSea 1 = a ship sailing in the world scene (set by shipModel.update; 0 on port stages, the duel deck and moored
 //     hulls, which keep their own look): day-dark stern glass, gilding glints, lantern light pools at night.
@@ -12,7 +16,7 @@
 import * as THREE from 'three';
 import { getWoodTex, getCanvasTex, getEmblemTex } from './textures.js';
 import { HULL_WEAR } from '../../data/hullWear.js';
-import { PAINT_TAG } from './builder.js';   // the player's own paint (tagged vertices)
+import { PAINT_TAG, ROPE_W } from './builder.js';   // the player's own paint (tagged vertices), rope radius scale
 
 export const GLOBAL = {
   uTime: { value: 0 },
@@ -20,7 +24,23 @@ export const GLOBAL = {
   uSunView: { value: new THREE.Vector3(0, 1, 0) },
   uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
   uSunWorld: { value: new THREE.Vector3(0, 1, 0) },
+  uRopePx: { value: 0 },
 };
+// Rope lines are not drawn thinner than ROPE_PX pixels of radius: a 3-sided prism of that circumradius is 1.05 to
+// 1.21 pixel across, the least that leaves no gap along a line whatever its slope. The true radius over that minimum
+// is the rope's real share of the width drawn (k):
+//   colour: the distance fade to the hazy rope tone goes up to 1 - k instead of stopping at 0.75, and the tone
+//           itself goes to ROPE_FAR_TONE (linear rgb);
+//   width:  kept whole down to k = ROPE_K_FULL, then shrinking over a short span, the rope gone at k = ROPE_K_GONE
+//           (a rope a twentieth of a pixel wide: with 4.5 cm shrouds, 720 pixels of height and the 52 degree camera,
+//           widened from ~47 m, thinning from ~630 m, gone at ~950 m; half as far again at 1080 pixels).
+const ROPE_PX = 0.7, ROPE_K_FULL = 0.075, ROPE_K_GONE = 0.05, ROPE_FAR_TONE = 'vec3(0.47, 0.43, 0.37)';
+// Material.onBeforeRender of the hull materials: uRopePx for the buffer about to be drawn into (the canvas, the
+// post chain's target at the dynamic-resolution size, a reflection or picture target), whatever the camera
+function setRopePx(renderer) {
+  const rt = renderer.getRenderTarget();
+  GLOBAL.uRopePx.value = ROPE_PX * 2 / (rt ? rt.height : renderer.domElement.height);
+}
 let _lastT = -1;
 const _sunTmp = new THREE.Vector3();
 export function updateGlobals(t) {
@@ -128,19 +148,19 @@ export function makeHullMaterial(skinTex = null, skinRange = null) {
     uPaintOn: { value: 0 }, uPaint0: { value: new THREE.Color() }, uTrim0: { value: new THREE.Color() }, uPaint1: { value: new THREE.Color() }, uTrim1: { value: new THREE.Color() } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uNight: GLOBAL.uNight, uTime: GLOBAL.uTime, uSunView: GLOBAL.uSunView, uSunCol: GLOBAL.uSunCol });
+    Object.assign(sh.uniforms, u, { uNight: GLOBAL.uNight, uTime: GLOBAL.uTime, uSunView: GLOBAL.uSunView, uSunCol: GLOBAL.uSunCol, uRopePx: GLOBAL.uRopePx });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 ${LAMP_VERT}
 attribute vec4 aSurf; attribute float aBreak; attribute vec2 aPiv;
-uniform float uHullDmg; uniform float uSailDmg; uniform float uDuel; uniform float uSea;
+uniform float uHullDmg; uniform float uSailDmg; uniform float uDuel; uniform float uSea; uniform float uRopePx;
 ${SEA_GLSL}
 ${PIV_GLSL}
-varying vec4 vSurf; varying vec2 vWUv; varying vec3 vLPos; varying float vWY; varying float vDist; varying float vNY;`)
+varying vec4 vSurf; varying vec2 vWUv; varying vec3 vLPos; varying float vWY; varying float vDist; varying float vNY; varying float vRopeK;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 objectNormal = pivRot(objectNormal, aPiv, true);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vSurf = aSurf; vWUv = uv; vLPos = position;
+vSurf = aSurf; vWUv = uv; vLPos = position; vRopeK = 1.0;
 transformed = pivRot(transformed, aPiv, false);
 ${HIDE_GLSL}
 vNY = normal.y;
@@ -148,8 +168,20 @@ vNY = normal.y;
   // rigging LOD: ratlines vanish past ~55 m, running rigging past ~120 m (prevents dotted-line aliasing)
   if (aSurf.y > 0.905 && aSurf.y < 0.915 && vDist > 55.0) transformed = vec3(0.0, -60.0, 0.0);
   if (aSurf.y > 0.915 && aSurf.y < 0.925 && vDist > 120.0) transformed = vec3(0.0, -60.0, 0.0);
-  // standing rigging: widen with distance so it never drops below ~1 px
-  if (aSurf.y > 0.895 && aSurf.y < 0.925) transformed += normal * clamp(vDist * 0.0009 - 0.02, 0.0, 0.12);
+  // rope lines (builder.js line(): aSurf.w = radius * ROPE_W, normal = unit radial direction): each vertex is moved
+  // along the radius so that the rope drawn is never thinner than ROPE_PX pixels of radius in the buffer rendered
+  // into (minR; uRopePx / projectionMatrix[1][1] = that many pixels in metres, one metre from the camera).
+  // vRopeK = true radius / minR: the share of that width that is rope. A rope far thinner than a pixel is let go:
+  // the width kept shrinks from ROPE_K_FULL down and the rope collapses onto its axis at ROPE_K_GONE.
+  // Hidden vertices (y = -60) stay where they are.
+  if (aSurf.y > 0.895 && aSurf.y < 0.925 && aSurf.w > 0.0005 && aSurf.w < 0.05 && transformed.y > -59.0) {
+    float ropeR = aSurf.w * ${(1 / ROPE_W).toFixed(1)};
+    float minR = (isOrthographic ? 1.0 : -(viewMatrix * wp).z) * uRopePx / projectionMatrix[1][1];
+    if (minR > ropeR) {
+      vRopeK = ropeR / minR;
+      transformed += objectNormal * (minR * smoothstep(${ROPE_K_GONE.toFixed(3)}, ${ROPE_K_FULL.toFixed(3)}, vRopeK) - ropeR);
+    }
+  }
 }
 ${LAMP_VERT_MAIN}`);
     sh.fragmentShader = sh.fragmentShader
@@ -158,7 +190,7 @@ uniform sampler2D uWood; uniform sampler2D uSkin; uniform float uHullDmg; unifor
 uniform float uPaintOn; uniform vec3 uPaint0; uniform vec3 uTrim0; uniform vec3 uPaint1; uniform vec3 uTrim1;
 uniform float uSea; uniform vec3 uSunView; uniform vec3 uSunCol;
 ${LAMP_FRAG}
-varying vec4 vSurf; varying vec2 vWUv; varying vec3 vLPos; varying float vWY; varying float vDist; varying float vNY;
+varying vec4 vSurf; varying vec2 vWUv; varying vec3 vLPos; varying float vWY; varying float vDist; varying float vNY; varying float vRopeK;
 ${BUMP_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 // the player's own paint: band (grain tag ${PAINT_TAG.hull}) and trim (${PAINT_TAG.trim}) repainted, baked shade kept
@@ -270,9 +302,13 @@ float hole = 0.0;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.04, 0.025), lip * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.45, 0.28), spl * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.015, 0.01), hole); }
-// ropes fade toward a light hazy tone with distance (less 'black dots')
+// ropes fade toward a light hazy tone with distance (less 'black dots'). A line drawn wider than it is (vRopeK < 1)
+// covers pixels that are mostly not rope: far away its fade goes past the usual 0.75 up to the share of its width
+// that is not rope, and the tone itself gets paler, so that distant rigging stays a light tracery instead of a dark
+// heavy web. Near the camera nothing changes: the rigging of the ship one sails keeps its tarred black.
 float isRope = step(0.895, vSurf.y) * step(vSurf.y, 0.925) * step(vSurf.w, 0.05);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.37, 0.3), isRope * smoothstep(30.0, 160.0, vDist) * 0.75);
+float ropeThin = 1.0 - vRopeK;
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.37, 0.3), ${ROPE_FAR_TONE}, ropeThin * ropeThin), isRope * smoothstep(30.0, 160.0, vDist) * max(0.75, ropeThin));
 // waterline: wet darkening + thin foam contact line
 float wet = 1.0 - smoothstep(-0.1, 0.3, vWY);
 diffuseColor.rgb *= mix(1.0, 0.42, wet * (1.0 - vSurf.z));
@@ -328,7 +364,8 @@ metalnessFactor = vSurf.x * (1.0 - burnAmt * 0.9);`)
   }
 }`);
   };
-  m.customProgramCacheKey = () => 'shipHull_v14';
+  m.onBeforeRender = setRopePx;
+  m.customProgramCacheKey = () => 'shipHull_v15';
   const dm = new THREE.MeshDepthMaterial();
   dm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
