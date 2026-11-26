@@ -7,7 +7,7 @@
 //   state.convoys   [{ id, faction, from, to, treasure, depart, arrive, status:'planned'|'taken'|'arrived', known }]
 //   state.news      [{ day, text, kind }]   (last 12)
 //   state.hunters   { nation: next sea-time instant (s) }   state.living { month, convoyNext, seaT }
-// API: relationsChanged · rumours(port) · tips(port) · governorOffers(port) · acceptOffer(port, key) (envoy
+// API: relationsChanged · rumours(port) (one line of Top 10 news, game.lords.news(), when there is fresh news) · tips(port) · governorOffers(port) · acceptOffer(port, key) (envoy
 //   mission, kind 'envoy') · deliverEnvoy(m, port) · envoyFor(a, b)
 //   protectionist(port) · contrabandHere(port) · smuggle(port, good) · town(port) · wealth(port) · drawMap(ctx, map)
 //   startEpoch(id) (new game: date, diplomacy, the epoch's ships — src/data/creation.js)
@@ -25,6 +25,7 @@ import { a as article, nationPeople, nationAdj, shipDesc, fmtInt, NBSP, MONTHS }
 import { mulberry32, hashString } from '../core/rng.js';
 import { epochOf, applyEpochShips } from '../data/creation.js';   // character creation: starting epoch
 
+const LORDS_NEWS_DAYS = 20;   // tavern: Top 10 news older than this is stale
 const DEFAULT_REL = JSON.parse(JSON.stringify(RELATIONS));   // starting relations (new game)
 const dayNum = d => d.year * 372 + d.month * 31 + d.day;
 const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -485,9 +486,13 @@ export class LivingWorld {
         `Keep this to yourself: ${what} ${when}, on the road to ${b.name}. It should anchor there around ${date}.`,
       ]) });
     }
-    // Top 10 captains
+    // Top 10 captains: the latest news of the board (fights, sinkings, newcomers), otherwise where one prowls
     const lords = g.lords?.ranking?.().filter(x => !x.isPlayer && !x.defeated) || [];
-    if (lords.length) {
+    const fresh = g.lords?.news?.(LORDS_NEWS_DAYS) || [];
+    if (fresh.length && r() < 0.65) {
+      const nw = fresh[Math.floor(r() * Math.min(3, fresh.length))], ago = now - nw.day;
+      out.push({ who: 'the barman', lords: nw.id, text: `${pk(['Have you heard?', 'News from the quays:', 'The whole harbour is talking of it:', 'A crew in from the islands brought this:'])} ${nw.text}${ago > 2 ? ` ${pk(['That was', 'It happened', 'They say it was'])} ${ago}${NBSP}days ago.` : ''}` });
+    } else if (lords.length) {
       const l = lords[Math.floor(r() * Math.min(5, lords.length))];
       const ship = l.ship ? `“${l.ship}”` : null;
       out.push({ who: 'the barman', text: pk([

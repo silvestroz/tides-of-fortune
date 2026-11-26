@@ -46,8 +46,8 @@ export const TREASURE = {
   captureItemChance: 0.1,        // an item in a prize's strongbox
 };
 
-// ---- Top 10 pirate captains (original names). fame = renown (ranking), lair = cove id or 'haven'.
-// difficulty = duel level; type = ship.
+// ---- Top 10 pirate captains at the start of a career (original names). fame = starting renown, difficulty = duel
+// level (a floor: it rises with renown), type = starting ship. The board then lives (LORD_WORLD below).
 export const PIRATE_LORDS = [
   { id: 'gallowglass', name: 'Ambrose Gallowglass', nick: 'the Raven',       ship: 'Crown of Ashes',      type: 'heavyfrigate', fame: 300, difficulty: 0.92 },
   { fem: true, id: 'hespera',     name: 'Hespera Quill',       nick: 'Mother Grey',     ship: 'Last Word',           type: 'frigate',      fame: 260, difficulty: 0.88 },
@@ -69,8 +69,59 @@ export const LORD_TUNING = {
   crewF: 1.0,            // full crew
   gunPower: 1.15,
 };
-// the player's renown (ranking): base + per prize, rank, mission, treasure, pirate captain defeated
-export const PLAYER_FAME = { capture: 3, rank: 4, mission: 3, treasure: 12, lord: 40 };
+// the player's renown (ranking): per prize, rank, mission, treasure; per Top 10 captain defeated `lord` + `lordShare`
+// × his renown on that day; `downfall` = share of the renown lost when a misfortune strikes ('player:downfall' kinds)
+export const PLAYER_FAME = { capture: 3, rank: 4, mission: 3, treasure: 12, lord: 80, lordShare: 0.2,
+  downfall: { shipwreck: 0.1, prison: 0.06, marooned: 0.08 } };
+
+// ---- The living Top 10 (src/game/lordsBoard.js, pure; driven by src/game/pirateLords.js once per calendar day).
+// Every rate is per day of the board's calendar: one calendar day, a long absence ashore (share-out, prison)
+// counting `jumpDays` days at most.
+export const LORD_WORLD = {
+  jumpDays: 12,
+  // daily renown of the captain ranked r (1 = most feared, among the captains): base × (1 + rankK × (10 − r) / 9)
+  // × a draw in [1 − jitter / 2, 1 + jitter / 2] × max(0.2, 1 − renown / ceiling)
+  gain: { base: 0.2, rankK: 1.5, jitter: 0.6, ceiling: 1000 },
+  // a fight between two captains at most `span` places apart, `chance` per day; the winner (odds ∝ renown^1.5)
+  // takes `take` × the loser's renown; the loser is sunk (`sink`) or loses `loss` of his renown
+  fight: { chance: 0.05, span: 3, take: 0.15, sink: 0.35, loss: 0.25 },
+  // a navy sinks a captain: `chance` per day for the n° 1, up to × (1 + lowK) for the n° 10; one a day at most
+  navy: { chance: 0.0012, lowK: 1.5 },
+  newcomer: { fame: [45, 80] },   // a newcomer's renown when he takes a vacant place
+  guardMargin: 6,       // the world's churn never makes the player n° 1: the new leader keeps this much ahead
+  protectDays: 2,       // a captain sighted at sea by the player cannot fall in the daily draw for this long
+  fallenShown: { days: 15, max: 3 },   // captains struck off lately, still listed (struck through) in the Ledger
+  news: 14,             // board news kept for the tavern (state.lordsWorld.news)
+  // old save (state.lords without state.lordsWorld): the captains catch up `perYear` days of renown per year of the
+  // captain's age beyond 24, `maxDays` at most; nobody passes the player during that catch-up
+  migrate: { perYear: 12, maxDays: 220 },
+};
+// a captain's ship follows the best renown he has reached ([renown, type], read bottom-up), within the pirate cap of
+// his lair's sea tier (src/data/seaZones.js ZONE_TIERS[t].cap.pirate) and never beyond `LORD_MAX_CLASS`
+export const LORD_LADDER = [[0, 'cutter'], [70, 'brigantine'], [90, 'brig'], [110, 'topschooner'], [135, 'snow'],
+  [160, 'corvette'], [190, 'lightfrigate'], [220, 'raider'], [250, 'frigate'], [290, 'heavyfrigate']];
+export const LORD_MAX_CLASS = 4;
+// newcomers (original names): first names by sex, surnames, nicknames, ship names; drawn without repeats
+export const LORD_NAMES = {
+  first: {
+    m: ['Cornelius', 'Abel', 'Hiram', 'Lucan', 'Marius', 'Benedict', 'Corentin', 'Joaquín', 'Pieter', 'Alaric', 'Dunstan',
+      'Ruben', 'Severin', 'Lorcan', 'Ishmael', 'Quentin', 'Mathias', 'Absalom'],
+    f: ['Isolde', 'Perpetua', 'Morwenna', 'Clémence', 'Leonor', 'Tamsin', 'Griselda', 'Aurélie', 'Brígida', 'Wilhelmina'],
+  },
+  last: ['Thorncastle', 'Vanterpool', 'Cardew', 'Mercadier', 'Ravensworth', 'Ollivant', 'Saltonstall', 'Dravenor',
+    'Escalante', 'Kettleby', 'Marrow', 'Penhallow', 'Rookwood', 'Strand', 'Vellacott', 'Winterbourne', 'Hollinshead',
+    'Brackwater', 'Oakhanger', 'Duvernay', 'Leclerq', 'Valdemar', 'Ashgrove', 'Sallow'],
+  nick: ['the Heron', 'Saltjaw', 'the Gravedigger', 'Black Tallow', 'the Magpie', 'Old Brine', 'the Undertaker',
+    'Copperhead', 'the Weaver', 'Hangfire', 'the Bishop', 'Ninefathoms', 'the Wasp', 'Burnt Sugar', 'Cold Comfort',
+    'the Gannet', 'Half-Moon', 'Grey Gull', 'the Tinker', 'Rattlebones', 'the Cormorant', 'Saint Nobody', 'the Moth',
+    'Brimstone', 'the Locksmith', 'Deadlight', 'the Cuckoo', 'Whistler', 'the Ferryman', 'Splinter', 'the Abbess',
+    'Quicklime', 'the Owl', 'Sixpence', 'the Shrike', 'Tar-and-Feathers', 'the Hound', 'Ember', 'the Miller', 'Driftwood'],
+  ship: ['Gallows Bird', 'Ill Omen', 'Hungry Tide', 'Widow’s Mite', 'Salt Mercy', 'Thirteenth Hour', 'Grave Lantern',
+    'Sour Wine', 'Broken Oath', 'Black Lamb', 'Red Ledger', 'Fortune’s Fool', 'Cold Harbour', 'Drowned Bell', 'Shrike',
+    'Mocking Gull', 'Merciless', 'Long Shadow', 'Saint Nemo', 'Bitter Almond', 'Night Heron', 'Cutpurse', 'Revenant',
+    'Scald', 'Weeping Saint', 'Last Ember', 'Harrow', 'Felon’s Luck', 'Hollow Crown', 'Sea Wolf', 'Quarrel', 'Nightjar',
+    'Grim Tidings', 'Lucky Wretch', 'Wormwood', 'Blind Justice', 'Tallow Moon', 'Spite', 'Hard Bargain', 'Dead Calm'],
+};
 
 // ---- End of career
 export const AGEING = {
