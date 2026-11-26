@@ -44,6 +44,7 @@ import { Sneak } from '../game/sneak/sneak.js';                  // infiltration
 import { installGpuProbe } from './gpuProbe.js';                   // propose the ultra tier on strong GPUs
 import { SeaLife } from '../world/seaLife.js';                    // dolphins, whale, flying fish, turtle, ray
 import { Discoveries } from '../game/discoveries.js';             // the lookout's finds: places and things adrift
+import { Badges } from '../game/badges.js';   // achievement badges and titles, kept across careers
 import { startPortFor, startPose } from '../data/creation.js';    // character creation: starting port
 
 // URL params (used by the screenshot tool and for debugging):
@@ -139,6 +140,7 @@ export class Game {
     this.sneak = this.addSystem(new Sneak(this));             // mode 'sneak'
     this.seaLife = QUALITY.tier === 'low' ? null : this.addSystem(new SeaLife(this));   // rare sea animals
     this.discoveries = this.addSystem(new Discoveries(this));   // places and things adrift called out by the lookout
+    this.badges = new Badges(this); this.bootMark('Badges');   // badges and titles (game.badges), counted on events
     this.occlusion = this.addSystem(new ShipOcclusion(this));   // ships behind islands are not drawn (?occlusion=0)
 
     if (this.params.get('tod')) this.sky.setTimeOfDay(parseFloat(this.params.get('tod')));

@@ -1,7 +1,8 @@
 // Title screen, captain sheet, settings, controls and pause menu,
 // drawn over the live 3D scene.
 // API: new Menu(game, hud) ; open(screen) ; close() ; back() ; isOpen ; screen
-//   screens: 'title' | 'captain' | 'settings' | 'controls' | 'pause' | 'firststeps' (“First steps”)
+//   screens: 'title' | 'captain' | 'settings' | 'controls' | 'pause' | 'firststeps' (“First steps”) | 'honours'
+//   (“Honours”, title only: the roll of honour of past careers and the badges, which outlive careers; read only)
 // New Game → captain sheet → "Set Sail": writes game.state.{name, nationality, difficulty, skill, shipName, epoch},
 //   starting reputation, epoch (game.living.startEpoch: date, diplomacy, ships — src/data/creation.js), respawns the
 //   player ship under the chosen flag in front of the nation's start port (startPortFor / startPose), emits
@@ -17,8 +18,10 @@ import { QUALITY_UI_ORDER, QUALITY_UI_LABELS, QUALITY_UI_GROUP } from '../core/c
 import { FIRST_STEPS, FIRST_KEYS } from '../data/hints.js';   // onboarding: “First steps” screen
 import { SKILLS as SKILL_DEFS, SKILL_IDS, EPOCHS, EPOCH_IDS, DEFAULT_EPOCH, epochOf, START_PORT, startPortFor, startPose, startReputation } from '../data/creation.js';   // character creation
 import { RELATIONS } from '../combat/factions.js';
-import { nationPeople, ofName } from '../core/i18n.js';
+import { nationPeople, ofName, fmtInt, withNick } from '../core/i18n.js';
 import { GAME_MODES } from '../data/assist.js';   // “Assisted” game mode
+import { readHallOfFame } from '../game/retirement.js';   // “Honours”: roll of honour
+import { badgeCellHtml } from './badgeArt.js';             // “Honours”: badge medallions
 
 // character creation: the line under each flag gives the starting port and the wars of the chosen epoch
 const NATIONS = [
@@ -152,6 +155,7 @@ export class Menu {
     else if (s === 'controls') html = this._controls();
     else if (s === 'pause') html = this._pause();
     else if (s === 'firststeps') html = this._firstSteps();
+    else if (s === 'honours') html = this._honours();
     this.scr.innerHTML = html;
     if (s === 'captain') this._syncChoices();
     if (s === 'settings') this._syncSettings();
@@ -179,6 +183,7 @@ export class Menu {
         <button class="mi" data-act="settings">Options</button>
         <button class="mi" data-act="controls">Controls</button>
         <button class="mi" data-act="firststeps">First steps</button>
+        <button class="mi" data-act="honours">Honours</button>
       </div>
       <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage</span></div>`;
   }
@@ -277,6 +282,21 @@ export class Menu {
     </div></div>`;
   }
 
+  // the roll of honour and the badges of all careers (read only: the nickname is chosen in the Ledger, at sea)
+  _honours() {
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const hof = readHallOfFame(), bd = this.game.badges, c = bd?.counts();
+    const roll = hof.length ? `<ol class="hof">${hof.map(h => `<li><span>${esc(withNick(h.name, h.nick))}</span><em>${esc(h.trade || '')}${h.assist ? ' · assisted' : ''}</em><b>${fmtInt(h.total || 0)}</b></li>`).join('')}</ol>`
+      : '<div class="lede">No career ended yet. Retire with a governor to be entered here.</div>';
+    const grid = bd ? `<h3>Badges (${c.earned}/${c.total})</h3><div class="lede opt-note">Earned over all your careers · ${c.gold} gold, ${c.silver} silver, ${c.bronze} bronze. Wear a title from the Ledger (L) at sea.</div>
+      <div class="bdg-grid">${bd.list().map(b => badgeCellHtml(b)).join('')}</div>` : '';
+    return `<div class="sheet-wrap"><div class="sheet tof-parch honours-sheet">
+      <h2>Honours</h2><div class="lede">What remains of your careers, captain.</div>${RULE}
+      <h3>Roll of honour</h3>${roll}${grid}
+      <div class="actions"><span></span><button class="btn" data-act="back">Back</button></div>
+    </div></div>`;
+  }
+
   _pause() {
     return `<div class="sheet-wrap"><div class="sheet tof-parch" style="width:24em;text-align:center">
       <h2>Ship at rest</h2><div class="lede">${this.game.state?.name || 'Captain'} · ${this.game.player?.name || ''}</div>${RULE}
@@ -349,7 +369,7 @@ export class Menu {
     const act = b.dataset.act;
     a?.play?.('ui:select');
     if (act === 'new') this._go('captain');
-    else if (act === 'settings' || act === 'controls' || act === 'firststeps') this._go(act);
+    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours') this._go(act);
     else if (act === 'hints-reset') {   // onboarding: hints shown again (and turned back on)
       this.game.hud?.hints?.reset?.(); saveSettings(this.game, { hints: true });
       this.scr.querySelectorAll('.hints-seg button').forEach(x => x.classList.toggle('sel', x.dataset.hints === '1'));
