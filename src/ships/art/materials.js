@@ -8,14 +8,18 @@
 //     to a pale hazy tone by as much as they were widened, and are dropped once far thinner than a pixel (ROPE_*
 //     constants below). The depth (shadow) material leaves them as built.
 //   makeHullMaterial()  -> material with .userData.u { uHullDmg, uWear (weathering 0..1, src/data/hullWear.js), uSea, uLampA, uLampB }
+//     With QUALITY.shipDetail (Ultra, read when the material is made) every hull material takes the detailed program
+//     ('shipHull_…d') and the detailed wood texture in place of the standard ones, which stay as they are: it adds
+//     the plank relief in true scale (RELIEF_GLSL below), which the standard bump loses in close-up.
 //     uSea 1 = a ship sailing in the world scene (set by shipModel.update; 0 on port stages, the duel deck and moored
 //     hulls, which keep their own look): day-dark stern glass, gilding glints, lantern light pools at night.
 //     uLampA / uLampB = (local lantern position, reach in m), w = 0 off: warm light the lanterns throw at night.
 //   makeSailMaterial(color) -> material with .userData.u { uSet, uFill, uSide, uLuff, uSailDmg, uColor, uSea, uLampA, uLampB } + .userData.depth
 //   makeFlagMaterial(tex)  -> material with .userData.u { uYaw, uStrike, uWind, uSea } + .userData.depth
 import * as THREE from 'three';
-import { getWoodTex, getCanvasTex, getEmblemTex } from './textures.js';
+import { getWoodTex, WOOD_DETAIL_SIZE, getCanvasTex, getEmblemTex } from './textures.js';
 import { HULL_WEAR } from '../../data/hullWear.js';
+import { QUALITY } from '../../core/constants.js';
 import { PAINT_TAG, ROPE_W } from './builder.js';   // the player's own paint (tagged vertices), rope radius scale
 
 export const GLOBAL = {
@@ -99,6 +103,39 @@ vec3 shipPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection
 }`;
 
 // ------------------------------------------------------------------ HULL
+// Plank relief of the detailed hull (QUALITY.shipDetail). The standard bump takes the height change from one pixel
+// to the next, so its slope follows the size of a texel on screen: strong at 60 m, gone from the deck's own camera
+// where a texel covers several pixels. The detailed hull adds the slope the planking really has, in metres of height
+// per metre of surface (the metres a pixel covers come from the view position's derivatives):
+//   boards (decks, spars, upper works): the gradient of the detailed wood texture's height (getWoodTex(true) G),
+//     taken in the texture with two more fetches of uWood (same sampler), RELIEF_M metres for the height's full
+//     range. What reads from the chase camera is each board's own tilt, which mipmapping keeps (the two walls of a
+//     seam cancel out once the seam is under a pixel wide); seams, eased edges and treenails come in close-up.
+//   strakes of the planked skin (the analytic seams, kS): each strake at its own tilt, up to STRAKE_M metres across
+//     its width, and a rounded caulked groove GROOVE_M deep; no fetch. The wood texture's boards (another width)
+//     only count for SKIN_K there.
+//   Small parts carry the texture at a smaller scale than the decks (BOARD_UV texture repeats per metre across the
+//   boards there): the height shrinks with the boards, so that the slopes stay those of the decks.
+// All of it fades between RELIEF_FADE metres from the camera, and the two fetches are skipped beyond.
+const RELIEF_M = 0.06, STRAKE_M = 0.028, GROOVE_M = 0.012, SKIN_K = 0.3, BOARD_UV = 0.53, RELIEF_FADE = [55, 110];
+const RELIEF_GLSL = /* glsl */`
+  { vec2 sUv = vec2(vLPos.z / 6.0, vLPos.y / 2.24);
+    vec2 uvX = mix(dFdx(vWUv), dFdx(sUv), isSkin), uvY = mix(dFdy(vWUv), dFdy(sUv), isSkin);
+    float sF = fract(kS + 0.5) - 0.5, sT = clamp(dSeam / 0.14, 0.0, 1.0);
+    float sLay = fract(sin((floor(kS) + step(0.0, vLPos.x) * 37.0) * 12.9898) * 43758.5453) * 2.0 - 1.0;
+    float dS = plank * (sLay * ${STRAKE_M.toFixed(4)} + sign(sF) * sT * (1.0 - sT) * ${(6 * GROOVE_M / 0.14).toFixed(4)});
+    vec2 dHm = dS * vec2(dFdx(kS), dFdy(kS));
+    vec2 pxM = max(vec2(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))), vec2(1e-5));
+    float relK = (1.0 - smoothstep(${RELIEF_FADE[0].toFixed(1)}, ${RELIEF_FADE[1].toFixed(1)}, vDist)) * (0.45 + 0.55 * grain) * (1.0 - vSurf.z);
+    if (relK > 0.0) {
+      vec2 uv0 = mix(vWUv, sUv + vec2(0.0, step(0.0, vLPos.x) * 0.37), isSkin);
+      float e = ${(1 / WOOD_DETAIL_SIZE).toFixed(8)};
+      vec2 gH = (vec2(textureGrad(uWood, uv0 + vec2(e, 0.0), uvX, uvY).g, textureGrad(uWood, uv0 + vec2(0.0, e), uvX, uvY).g) - wt.g) / e;
+      float lay = min(1.0, ${BOARD_UV.toFixed(2)} / max(length(uvX) / pxM.x, length(uvY) / pxM.y));
+      dHm += vec2(dot(gH, uvX), dot(gH, uvY)) * ${RELIEF_M.toFixed(4)} * lay * mix(1.0, ${SKIN_K.toFixed(2)}, isSkin);
+      dH += relK * dHm / pxM;
+    } }
+`;
 const HIDE_GLSL = `
 { float hb = aBreak < 2.5 ? step(aBreak, uHullDmg) : step(aBreak - 10.0, uSailDmg);
   if (abs(aBreak - 2.2) < 0.01) hb = step(0.5, uDuel);
@@ -134,8 +171,9 @@ function greyTex() {
 // skinRange: [ys0, ys1] sheer-relative heights of the skin's v = 20..21 (info.skinRange); without it (merged moored
 // hulls, duel dressing) the analytic plank seams are off
 export function makeHullMaterial(skinTex = null, skinRange = null) {
+  const detail = !!QUALITY.shipDetail;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.5 });
-  const u = { uHullDmg: { value: 0 }, uSailDmg: { value: 0 }, uDuel: { value: 0 }, uWear: { value: HULL_WEAR.base }, uWood: { value: getWoodTex() }, uSkin: { value: skinTex || greyTex() }, uPiv: pivUniform(),
+  const u = { uHullDmg: { value: 0 }, uSailDmg: { value: 0 }, uDuel: { value: 0 }, uWear: { value: HULL_WEAR.base }, uWood: { value: getWoodTex(detail) }, uSkin: { value: skinTex || greyTex() }, uPiv: pivUniform(),
     uSea: { value: 0 }, uLampA: { value: new THREE.Vector4() }, uLampB: { value: new THREE.Vector4() },
     uSkinR: { value: new THREE.Vector2(skinRange?.[0] ?? 0, skinRange?.[1] ?? 0) },
     // local sea surface around the ship (set by shipModel.update from the ship's buoyancy samples); the default is
@@ -339,7 +377,7 @@ metalnessFactor = vSurf.x * (1.0 - burnAmt * 0.9);`)
   float hh = wt.g * (0.5 + 0.5 * grain) * (1.0 - farF);
   hh -= plankFade * (1.0 - smoothstep(0.0, 0.14, dSeam)) * 0.55;   // gfx-mer: soft caulked groove between strakes
   vec2 dH = vec2(dFdx(hh), dFdy(hh)) * 0.9 * (1.0 - vSurf.z);
-  normal = shipPerturb(-vViewPosition, normal, dH, faceDirection);
+${detail ? RELIEF_GLSL : ''}  normal = shipPerturb(-vViewPosition, normal, dH, faceDirection);
 }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
@@ -365,7 +403,7 @@ metalnessFactor = vSurf.x * (1.0 - burnAmt * 0.9);`)
 }`);
   };
   m.onBeforeRender = setRopePx;
-  m.customProgramCacheKey = () => 'shipHull_v15';
+  m.customProgramCacheKey = () => detail ? 'shipHull_v15d' : 'shipHull_v15';
   const dm = new THREE.MeshDepthMaterial();
   dm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);

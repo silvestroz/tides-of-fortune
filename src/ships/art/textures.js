@@ -1,12 +1,17 @@
 // Procedural, hand-painted-feel textures shared by every ship (generated once, cached).
 //   getWoodTex()   RGBA data: R albedo multiplier (grain, plank tone, knots), G height (seams/grain, for bump),
 //                  B weathering / paint-chip mask, A brush-streak noise.  Tiles; 8 planks across V, ~6 m along U.
+//   getWoodTex(true)  the same wood for the detailed hull material (QUALITY.shipDetail), WOOD_DETAIL_SIZE texels a
+//                  side: R, B and A as above plus treenails at the butt joints; G is a height meant to be lit in true
+//                  scale (materials.js RELIEF_M): every board laid at its own slight tilt and level, eased edges,
+//                  caulked seams, a few long brush ridges along the grain. Painted only when first asked for.
 //   getCanvasTex() RGBA data: R/G/B tint multiplier (cloth seams, patches, stains), A hole/tear noise.
 //   getFlagTex(faction)  CanvasTexture: ensign in v∈[0.34,1], pennant strip in v∈[0,0.3].
 import * as THREE from 'three';
 import { fbm, hash2, mulberry32, clamp01, smooth } from './noise.js';
 
-let _wood = null, _canvas = null;
+export const WOOD_DETAIL_SIZE = 512;   // getWoodTex(true) side in texels
+let _wood = null, _woodDetail = null, _canvas = null;
 const _flags = {};
 
 function dataTex(data, w, h, repeat = true) {
@@ -18,9 +23,10 @@ function dataTex(data, w, h, repeat = true) {
   return t;
 }
 
-export function getWoodTex() {
-  if (_wood) return _wood;
-  const W = 512, H = 512, PL = 8;
+export function getWoodTex(detail = false) {
+  if (detail ? _woodDetail : _wood) return detail ? _woodDetail : _wood;
+  const W = detail ? WOOD_DETAIL_SIZE : 512, H = W, PL = 8;
+  const S = W / 512;   // seams and bevels are sized in texels of the 512 texture
   const d = new Uint8Array(W * H * 4);
   const rnd = mulberry32(9127);
   // per-plank butt joint positions (staggered) and tones
@@ -32,6 +38,8 @@ export function getWoodTex() {
   }
   const knots = [];
   for (let i = 0; i < 26; i++) knots.push([rnd(), rnd(), 0.004 + rnd() * 0.006]);
+  // detailed height: how each board of a plank lies (tilt across its width, level), from a generator of its own
+  if (detail) { const rd = mulberry32(5531); for (const pl of planks) pl.lay = pl.tone.map(() => [rd() * 2 - 1, rd() * 2 - 1]); }
   for (let y = 0; y < H; y++) {
     const v = y / H, pv = v * PL, pi = Math.floor(pv), pf = pv - pi;
     const pl = planks[pi];
@@ -52,12 +60,24 @@ export function getWoodTex() {
         if (dd < k[2] * 2.2) grain *= 0.72 + 0.28 * smooth(0, k[2] * 2.2, dd);
       }
       // seams between planks (v) and butt joints (u)
-      const seamV = Math.min(pf, 1 - pf) * (H / PL);           // pixels to plank edge
-      let seamU = 99; for (const j of pl.joints) seamU = Math.min(seamU, Math.abs(u - j) * W);
+      const seamV = Math.min(pf, 1 - pf) * (H / PL) / S;       // 512-texels to plank edge
+      let seamU = 99, nearJ = 9; for (const j of pl.joints) { const dj = Math.abs(u - j); if (dj < nearJ) nearJ = dj; seamU = Math.min(seamU, dj * W / S); }
       const seam = Math.min(smooth(0, 2.2, seamV), smooth(0, 1.5, seamU));
       const edgeLight = smooth(1.5, 3.5, seamV) * (1 - smooth(3.5, 7, seamV)) * (pf < 0.5 ? 0.06 : -0.03); // bevel catch-light
-      const alb = clamp01(grain * tone * (0.45 + 0.55 * seam) + edgeLight);
-      const hgt = clamp01(0.25 + 0.6 * seam + 0.15 * g1);
+      let alb = clamp01(grain * tone * (0.45 + 0.55 * seam) + edgeLight);
+      let hgt;
+      if (detail) {
+        // treenails: two each side of a butt joint (about a centimetre across, a little wider than tall in texels
+        // since the texture is laid 2 to 3 times longer than wide)
+        const nail = 1 - smooth(0.55, 1, Math.hypot((nearJ - 0.011) / 0.0026, (Math.abs(pf - 0.5) - 0.23) / 0.05));
+        alb *= 1 - 0.45 * nail;
+        const [tilt, level] = pl.lay[seg % 4];
+        const ridges = fbm(u, v, 5, 80, pl.seed + seg * 7, 2) - 0.5;
+        const sag = fbm(u, 0.5, 4, 1, pl.seed, 2) - 0.5;          // boards are never quite flat along their length
+        const shoulder = smooth(0, 9, seamV);                      // eased edges
+        hgt = clamp01(0.5 + tilt * (pf - 0.5) * 0.62 + level * 0.035 + sag * 0.07 + ridges * 0.035
+          - 0.05 * (1 - shoulder) - 0.1 * (1 - seam) - 0.06 * nail);
+      } else hgt = clamp01(0.25 + 0.6 * seam + 0.15 * g1);
       // weathering mask: blotchy large-scale + fine speckle (paint chips where high)
       const wm = clamp01(fbm(u, v, 4, 4, 77, 4) * 0.85 + hash2(x, y, 3) * 0.15 + (1 - seam) * 0.4);
       const brush = fbm(u, v, 2, 40, 55, 3);
@@ -65,8 +85,9 @@ export function getWoodTex() {
       d[i] = alb * 200; d[i + 1] = hgt * 255; d[i + 2] = wm * 255; d[i + 3] = brush * 255;
     }
   }
-  _wood = dataTex(d, W, H);
-  return _wood;
+  const tex = dataTex(d, W, H);
+  if (detail) _woodDetail = tex; else _wood = tex;
+  return tex;
 }
 
 export function getCanvasTex() {
