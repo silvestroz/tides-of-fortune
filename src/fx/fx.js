@@ -13,9 +13,12 @@
 //   fx.flotsam(position, n, { fx, fz, len, sx, sz })  barrels thrown overboard from the hold (I), drift astern and sink
 //   fx.bubbles(position, radius, amount)              foamy boil at the surface (sinking ships)
 //   fx.foamRing(position, radius)                     expanding foam ring on the water
+//   fx.bowSlam(ship, strength 0..1)                   two sheets of spray thrown from the stem + a foam patch on the
+//                                                     sea (+ a soft thump for the player's ship). Fired by update()
+//                                                     at each peak of ship.slam (see SLAM_* below); callable directly
 //   fx.fire(...) handle also has .intensity (0..1, settable), .offset (local Vector3)
 //   fx.shotHole(ship, worldPos, normal)              persistent shot-hole decal stuck to the ship hull (max 24 per ship)
-//   fx.stats() -> { particles, debris, wreck, fires }
+//   fx.stats() -> { particles, debris, wreck, fires, slams }   (slams: bow-slam bursts fired since load)
 // All effects are pooled (fixed-capacity buffers, no per-frame allocation). Smoke drifts with game.wind,
 // particles are lit by game.sky.sunDir / sunColor, flashes and flames are HDR-bright (bloom-friendly).
 import * as THREE from 'three';
@@ -30,6 +33,13 @@ const F_SMOKE = 0, F_FLAME = 1, F_SPRAY = 2, F_GLOW = 3;
 let PM = 1, PS = 1;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _q2 = new THREE.Quaternion();
 const _m4 = new THREE.Matrix4(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+
+// Bow slam bursts (ship.slam, src/ships/ship.js). One burst per peak of slam, never a continuous fountain.
+const SLAM_MIN = 0.15;        // peaks of ship.slam below this throw nothing
+const SLAM_COOLDOWN = 2.5;    // s of real time between two bursts of the same ship (time compression does not multiply them)
+const SLAM_RANGE = 450;       // m from the camera beyond which no burst is emitted
+const SLAM_SOUND_MIN = 0.45;  // player's ship: weaker slams stay silent (fair-weather slams peak around 0.3)
+const SLAM_RESERVE = 500;     // free slots the smoke pool must keep for gun smoke: no burst when it is fuller
 
 const MAX_LIGHTS = 4;
 const MAX_DEBRIS = 400;
@@ -147,6 +157,7 @@ export class FX {
     this.fallen = [];
     // ---- attached fires ----
     this.fires = [];
+    this._slams = 0;
     this._holeMat();   // perf: build the shot-hole decal material + canvas texture at load, not on the first hit
     // delayed emits (rippling volleys etc.) — fixed ring buffer of closures avoided: combat schedules its own.
     this._t = 0;
@@ -293,6 +304,67 @@ export class FX {
     R.x[i] = pos.x; R.z[i] = pos.z; R.r[i] = radius; R.age[i] = 0; R.life[i] = life; R.seed[i] = this.r() * 10;
   }
   _oldestRing() { const R = this.rd; let b = 0; for (let i = 1; i < R.n; i++) if (R.age[i] / R.life[i] > R.age[b] / R.life[b]) b = i; return b; }
+
+  // Bow slam: the stem drives into a crest and throws a sheet of spray to each side, up and outward, carried
+  // along with the ship; a foam patch is left on the sea where it hit. Sizes follow the ship's length.
+  bowSlam(ship, strength = 1) {
+    const g = this.game, P = this.smokePS, p = P.p;
+    const k = Math.max(0, Math.min(1, strength)), L = ship.length || 30, B = ship.beam || 8;
+    const z = Math.pow(L / 30, 0.6);   // sprite and throw scale: a 30 m hull is 1
+    const fx = Math.sin(ship.heading), fz = -Math.cos(ship.heading), rx = -fz, rz = fx;   // forward, starboard
+    const bx = ship.position.x + fx * L * 0.46, bz = ship.position.z + fz * L * 0.46, wy = this.waterY(bx, bz);
+    const way = Math.min(1.3, Math.max(0, ship.speed) / 5);   // through-water speed: more way, further throw
+    const vx = ship.velocity.x * 0.8, vz = ship.velocity.z * 0.8;   // the sheets travel with the hull
+    const reach = (0.45 + 0.85 * k) * (0.6 + 0.4 * way) * Math.sqrt(z);
+    this._slams++;
+    g.ocean?.addFoam?.(bx, bz, B * (0.45 + 0.55 * k), 0.3 + 0.5 * k);
+    // streaked droplets, alternating sides, born just outside the flare of the bow (inside the hull they would be hidden)
+    const n = Math.round((12 + 52 * k) * PM * (QUALITY.tier === 'low' ? 0.6 : 1));
+    for (let i = 0; i < n; i++) {
+      const side = i & 1 ? 1 : -1, aft = this.r() * this.r() * L * 0.2;
+      const out = side * (B * 0.5 * Math.min(1, Math.pow(aft / (L * 0.24), 0.6)) + 0.25 + this.r() * 0.5);
+      p.reset();
+      p.x = bx - fx * aft + rx * out; p.y = wy + 0.2 + this.r() * 0.9 * z; p.z = bz - fz * aft + rz * out;
+      const so = side * (2.5 + this.r() * 5.5) * reach, sf = (0.5 + this.r() * 3) * reach, up = (4.5 + this.r() * 7) * reach;
+      p.vx = vx + rx * so + fx * sf; p.vy = up; p.vz = vz + rz * so + fz * sf;
+      p.accel = -12; p.drag = 0.35; p.frame = F_SPRAY;
+      p.life = 0.9 + this.r() * 0.8; p.s0 = (0.7 + this.r() * 0.6) * z * PS; p.s1 = (2.2 + this.r() * (1.8 + 1.4 * k)) * z * PS; p.sizePow = 1.2;
+      p.rot = this.r() * 6.28; p.stretch = 0.03; p.killWater = 1;   // low stretch: most of the velocity is the ship's own
+      p.r = 0.96; p.g = 0.99; p.b = 1; p.a = 0.55 + 0.35 * k; p.fadeIn = 0; p.fadePow = 1.5;
+      P.emit();
+    }
+    // a little mist rolling off each bow (soft puffs, low alpha)
+    for (let i = 0, m = Math.round(2 + 6 * k); i < m; i++) {
+      const side = i & 1 ? 1 : -1, aft = this.r() * L * 0.12, out = side * (B * 0.5 * Math.min(1, Math.pow(aft / (L * 0.24), 0.6)) + 0.6);
+      p.reset();
+      p.x = bx - fx * aft + rx * out; p.y = wy + 0.8 + this.r() * 1.5 * z; p.z = bz - fz * aft + rz * out;
+      p.vx = vx + rx * side * (1.5 + this.r() * 2.5) * reach; p.vy = (2 + this.r() * 3) * reach; p.vz = vz + rz * side * (1.5 + this.r() * 2.5) * reach;
+      p.accel = -5; p.drag = 0.9; p.wind = 0.25; p.frame = F_SMOKE;
+      p.life = 1 + this.r() * 0.8; p.s0 = 1.5 * z * PS; p.s1 = (3.5 + 3 * k) * z * PS; p.rot = this.r() * 6.28;
+      p.r = 0.93; p.g = 0.96; p.b = 1; p.a = 0.14 + 0.22 * k; p.fadeIn = 0.1; p.fadePow = 1.4;
+      P.emit();
+    }
+    if (ship === g.player && k >= SLAM_SOUND_MIN) g.audio?.play?.('slam', { volume: k });
+  }
+
+  // one burst at each peak of a near ship's slam (rate-limited in real time, so time compression does not multiply them)
+  _bowSlams(dt) {
+    const g = this.game;
+    if (g.mode !== 'sail' || this.smokePS.count > this.smokePS.capacity - SLAM_RESERVE) return;
+    const cam = g.camera.position, real = dt / Math.max(0.05, g.timeScale || 1);
+    for (const s of g.ships) {
+      const v = s.slam || 0, prev = s._slamSeen || 0;
+      s._slamSeen = v;
+      if (s._slamCool > 0) s._slamCool -= real;
+      if (v > prev) { s._slamUp = true; continue; }
+      if (!s._slamUp) continue;
+      s._slamUp = false;   // just past a peak
+      if (prev < SLAM_MIN || s._slamCool > 0 || s.sinking || !s.alive || !s.model?.group?.visible) continue;
+      if ((cam.x - s.position.x) ** 2 + (cam.z - s.position.z) ** 2 > SLAM_RANGE * SLAM_RANGE) continue;
+      s._slamCool = SLAM_COOLDOWN;
+      this.bowSlam(s, prev);
+    }
+  }
 
   bubbles(pos, radius = 4, amount = 1) {
     this.game.ocean?.addFoam?.(pos.x + this.rs() * radius, pos.z + this.rs() * radius, radius * 1.2, 0.8 * amount);
@@ -636,7 +708,7 @@ export class FX {
       if (dt > 0) this._updateFire(h, dt);
     }
 
-    if (dt > 0 && g.ships) this._damageSmoke(dt);
+    if (dt > 0 && g.ships) { this._damageSmoke(dt); this._bowSlams(dt); }
     g.camera.updateMatrixWorld();
     this.smokePS.update(dt, ctx);
     this.glowPS.update(dt, ctx);
@@ -752,6 +824,6 @@ export class FX {
   }
 
   stats() {
-    return { particles: this.smokePS.count + this.glowPS.count, debris: this.dd.n, wreck: this.wd.n, fires: this.fires.length };
+    return { particles: this.smokePS.count + this.glowPS.count, debris: this.dd.n, wreck: this.wd.n, fires: this.fires.length, slams: this._slams };
   }
 }

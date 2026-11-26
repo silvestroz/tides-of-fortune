@@ -17,6 +17,8 @@
 //   yawRate         rad/s current rate of turn;  rudderAngle -1..1 smoothed rudder
 //   heel            rad, wind + turn heel component of roll (positive = heeled to port)
 //   grounded        bool, aground this frame;  scrape 0..1 impact intensity (camera shake), decays
+//   slam            0..1 how hard the bow is driving into a crest right now (fast attack, slow release). Cosmetic
+//                   only (bow spray, foam and sound in src/fx/fx.js); always 0 for ships on the far single-sample path
 //   desiredHeading  rad|null  (writable) if set, the ship auto-steers toward it (AI convenience)
 //   combatSpeedF / combatTurnF  multipliers written by combat.js (dismasting, weather gauge); default 1
 //   teleport(x, z, heading?)  instant move with buoyancy reset; bumps teleportSeq (wakes and the stern foam start a
@@ -45,6 +47,18 @@ const ACCEL_K = 0.3, SAIL_K = 3, YAW_K = 0.5;
 const MAX_SUBSTEP = 1 / 30;
 const SHOAL_DMG = 1.2;      // hull hp/s (× √mass × draft/3) while a deep hull drags on a submerged shoal
 const TURN_SCALE = 0.72 * 2.0; // ×1.3 so handling keeps up with the gameplay pace     // spec.turn is peak rad/s; real helm authority is a bit lower for weight // physics substep (time compression feeds dt up to 0.2 s)
+// Bow slam (cosmetic): the bow going under a crest faster than the hull can rise. Tuned with tools/measure-slam.mjs
+// (rare and faint in fair weather, frequent and strong in a storm). The rate thresholds are the same for every ship:
+// handling.stiffness already makes big hulls answer the sea more slowly, and measured bow rates are alike from a
+// cutter to a three-decker. Only the immersion span follows the hull size.
+const SLAM_REF_LF = 14;      // m, bow distance of the reference hull (about a brig)
+const SLAM_RATE_LP = 8;      // 1/s, low-pass of the bow immersion rate
+const SLAM_RATE_MIN = 2.0;   // m/s of immersion rate below which the sea only lifts the bow (fair weather: 95 % of the time)
+const SLAM_RATE_FULL = 7;    // m/s that saturates the slam (storm, head sea)
+const SLAM_IMM_SPAN = 1.1;   // m (× bow distance / SLAM_REF_LF): this deep under the surface counts fully, this far above not at all
+const SLAM_WAY_MIN = 1.2, SLAM_WAY_FULL = 3.6;   // m/s through the water: no slam without way on
+const SLAM_ATTACK = 7, SLAM_RELEASE = 1.1;       // 1/s
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 let _ids = 0;
 
 export class Ship {
@@ -82,6 +96,7 @@ export class Ship {
     // buoyancy springs
     this.heave = 0; this.heaveVel = 0;
     this.bPitch = 0; this.bPitchVel = 0; this.bRoll = 0; this.bRollVel = 0;
+    this.slam = 0; this._bowImm = 0; this._bowRate = 0; this._slamLive = false;
     this.gust = Math.random() * 100;
     this._groundCd = 0; this._nearLandT = 0; this._nearLand = true;
 
@@ -105,6 +120,7 @@ export class Ship {
     const h = this.game.ocean?.getHeight?.(x, z) ?? 0;
     this.heave = h; this.heaveVel = 0; this.bPitch = this.bPitchVel = this.bRoll = this.bRollVel = 0;
     this.position.y = h - SINK; this.grounded = false; this._nearLandT = 0;
+    this.slam = 0; this._slamLive = false;
   }
 
   get knots() { return this.speed * 1.94384; }
@@ -258,6 +274,20 @@ export class Ship {
     this.position.y = this.heave - SINK;
     this.pitch = this.bPitch + squat;
     this.roll = this.bRoll + this.heel;
+    if (far) { this.slam = 0; this._slamLive = false; } else this._slam(dt, hb, lf);
+  }
+
+  // Bow slam: immersion of the stem (sea at the bow minus where the springs hold the bow) and how fast it grows.
+  // Reads the buoyancy state, writes only slam and its two filters.
+  _slam(dt, hb, lf) {
+    const imm = hb - (this.heave + Math.sin(this.bPitch) * lf);
+    if (!this._slamLive) { this._slamLive = true; this._bowImm = imm; this._bowRate = 0; }   // first near sample: no rate yet
+    this._bowRate += ((imm - this._bowImm) / dt - this._bowRate) * Math.min(1, dt * SLAM_RATE_LP);
+    this._bowImm = imm;
+    const way = clamp01((this.speed - SLAM_WAY_MIN) / (SLAM_WAY_FULL - SLAM_WAY_MIN));
+    const target = clamp01((this._bowRate - SLAM_RATE_MIN) / (SLAM_RATE_FULL - SLAM_RATE_MIN)) * clamp01(imm * SLAM_REF_LF / (SLAM_IMM_SPAN * lf) + 0.5) * way;
+    this.slam += (target - this.slam) * Math.min(1, dt * (target > this.slam ? SLAM_ATTACK : SLAM_RELEASE));
+    if (!Number.isFinite(this.slam)) { this.slam = 0; this._slamLive = false; }
   }
 
   _ground(dt) {
@@ -377,6 +407,7 @@ export class Ship {
       p.y = 0; this.heading = Number.isFinite(this.heading) ? this.heading : 0;
       this.speed = 0; this.yawRate = 0; this.leeway = 0; this.heel = 0;
       this.heave = 0; this.heaveVel = 0; this.bPitch = this.bPitchVel = this.bRoll = this.bRollVel = 0; this.roll = this.pitch = 0;
+      this.slam = 0; this._slamLive = false;
     }
     const lim = HALF_WORLD - 50;
     p.x = Math.max(-lim, Math.min(lim, p.x)); p.z = Math.max(-lim, Math.min(lim, p.z));
