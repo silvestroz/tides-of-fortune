@@ -63,6 +63,7 @@ export class Hints {
     ev.on('boarding:end', ({ result } = {}) => { if (result === 'captured') this.trigger('fleet'); });
     for (const e of ['fortune:hire', 'fortune:item', 'treasure:piece', 'career:promote', 'lord:defeated']) ev.on(e, () => this.trigger('registry'));
     ev.on('ship:grounded', ({ ship } = {}) => { if (ship && ship === game.player) this.trigger('shoal'); });
+    ev.on('discovery:sighted', () => this.trigger('lookout'));   // the lookout's first call (src/game/discoveries.js)
     ev.on('zone:enter', ({ tier } = {}) => { if (tier === 2) this.trigger('zone2'); else if (tier === 3) this.trigger('zone3'); });   // sea tiers
     ev.on('career:mission', d => this._onMission(d || {}));
     ev.on('career:promote', () => this._goalDone());

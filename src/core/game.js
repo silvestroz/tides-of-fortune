@@ -43,6 +43,7 @@ import { LandBattle } from '../game/landbattle/landBattle.js';   // town attacks
 import { Sneak } from '../game/sneak/sneak.js';                  // infiltration / prison escape
 import { installGpuProbe } from './gpuProbe.js';                   // propose the ultra tier on strong GPUs
 import { SeaLife } from '../world/seaLife.js';                    // dolphins, whale, flying fish, turtle, ray
+import { Discoveries } from '../game/discoveries.js';             // the lookout's finds: places and things adrift
 import { startPortFor, startPose } from '../data/creation.js';    // character creation: starting port
 
 // URL params (used by the screenshot tool and for debugging):
@@ -137,6 +138,7 @@ export class Game {
     this.landBattle = this.addSystem(new LandBattle(this));   // mode 'land'
     this.sneak = this.addSystem(new Sneak(this));             // mode 'sneak'
     this.seaLife = QUALITY.tier === 'low' ? null : this.addSystem(new SeaLife(this));   // rare sea animals
+    this.discoveries = this.addSystem(new Discoveries(this));   // places and things adrift called out by the lookout
     this.occlusion = this.addSystem(new ShipOcclusion(this));   // ships behind islands are not drawn (?occlusion=0)
 
     if (this.params.get('tod')) this.sky.setTimeOfDay(parseFloat(this.params.get('tod')));
@@ -246,6 +248,7 @@ export class Game {
     this.renderer.setRenderTarget(this.post?.enabled ? (this._warmRT ||= new THREE.WebGLRenderTarget(4, 4)) : null);
     this.fx?.warmup?.(); m('fx');
     this.seaLife?.warmup?.(); m('seaLife');      // sea animals (one mesh per species, shown for the compile)
+    this.discoveries?.warmup?.(); m('discoveries');   // places and things adrift (one shared material)
     this.duel?.warmup?.(); m('duel');         // duel: duellists' ink contour program
     try { this.renderer.compile(this.scene, this.camera); } catch (e) { console.warn('warmup', e); }
     m('compile');

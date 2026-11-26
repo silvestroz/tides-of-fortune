@@ -321,6 +321,8 @@ export class HUD {
     }
     const rp = clamp01(p.reload?.port ?? 1), rs = clamp01(p.reload?.starboard ?? 1);
     this.compass.set({ heading: p.heading || 0, windAngle: g.wind?.angle ?? 0, windSpeed: g.wind?.speed ?? 0, reloadPort: rp, reloadStar: rs, guns: p.guns });
+    const fm = g.discoveries?.marker;   // the lookout's find: a pointer on the bezel
+    this.compass.setFind(fm ? Math.atan2(fm.x - p.position.x, -(fm.z - p.position.z)) - (p.heading || 0) : null);
     const auto = isAssist(g.state) && !p.controller?.holdFire;   // “Assisted” mode: autonomous gun crews
     this._reloadLabel('rp', this.$.rlP, this.$.rbP, rp, auto);
     this._reloadLabel('rs', this.$.rlS, this.$.rbS, rs, auto);

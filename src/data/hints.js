@@ -73,6 +73,10 @@ export const HINTS = {
     title: 'Perilous seas', topic: 'zone', prio: 3,
     body: () => `Ships of the line and the most feared pirates, but also treasure galleons and rewards ×1.6. Facing a ship “out of your class”, run for safer waters.`,
   },
+  lookout: {
+    title: 'The lookout', topic: 'info',
+    body: () => `When the lookout calls, a gold mark on the compass and on the chart shows where. Steer close to haul in what drifts or to chart the place, or hold your course: it is your choice.`,
+  },
   fleet: {
     title: 'Your squadron', topic: 'info',
     body: () => `The prize joins your squadron (ledger ${K('L')}). At the shipyard of a friendly port, repair her, sell her or make her your flagship.`,

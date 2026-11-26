@@ -2,6 +2,7 @@
 // Shows: 32-point rose, degree ring, wind vane (where the wind comes FROM, barbs = strength), no-go wedge,
 // port/starboard broadside reload arcs with gun pips, heading readout.
 // API: new Compass(parentEl) ; compass.set({ heading, windAngle, windSpeed, reloadPort, reloadStar, guns })
+//      compass.setFind(bearing | null)  pointer on the bezel towards the lookout's find (relative bearing, rad; null hides it)
 const NS = 'http://www.w3.org/2000/svg';
 const deg = r => r * 180 / Math.PI;
 const pol = (r, a) => [Math.sin(a) * r, -Math.cos(a) * r];   // bearing a (rad), 0 = up
@@ -128,6 +129,7 @@ export class Compass {
       </g>
       <path d="M0 ${-R_BEZ - 6} L-7 ${-R_BEZ + 6} L0 ${-R_BEZ + 2} L7 ${-R_BEZ + 6} Z" fill="#8e1b1b" stroke="#2a0606" stroke-width="1"/>
       <circle r="${R_FACE}" fill="url(#${id}glass)" pointer-events="none"/>
+      <g class="findmark" visibility="hidden"><path d="M0 ${-R_FACE + 6} L-11 ${-R_BEZ - 4} Q0 ${-R_BEZ - 9} 11 ${-R_BEZ - 4} Z" fill="#ffd34a" stroke="#2a1406" stroke-width="2.4" stroke-linejoin="round"/><circle cy="${-R_BEZ + 1}" r="2.6" fill="#2a1406"/></g>
       <g class="windmark"><path d="M0 ${-R_FACE - 1} L-6.5 ${-R_BEZ + 0.5} Q0 ${-R_BEZ + 4} 6.5 ${-R_BEZ + 0.5} Z" fill="#1f6a82" stroke="#f6ecd2" stroke-width="1.2"/></g>
       <g class="readout" transform="translate(0 ${R_FACE - 30})">
         <rect x="-34" y="-12" width="68" height="24" rx="2.5" fill="#2a1c10" stroke="url(#${id}brass)" stroke-width="1.6"/>
@@ -142,6 +144,7 @@ export class Compass {
     this.windmark = svg.querySelector('.windmark');
     this.nogoLbl = svg.querySelector('.nogo-lbl');
     this.hdg = svg.querySelector('.hdg');
+    this.findmark = svg.querySelector('.findmark'); this._find = undefined;
     this.rp = svg.querySelector('.rp'); this.rs = svg.querySelector('.rs');
     this.pipsP = svg.querySelector('.pips-p'); this.pipsS = svg.querySelector('.pips-s');
     for (const p of [this.rp, this.rs]) { const L = p.getTotalLength?.() || 240; p.style.strokeDasharray = `${L} ${L}`; p._len = L; }
@@ -162,6 +165,14 @@ export class Compass {
       return s;
     };
     this.pipsP.innerHTML = mk(P0 + 0.06, P1 - 0.06); this.pipsS.innerHTML = mk(S0 + 0.06, S1 - 0.06);
+  }
+
+  setFind(rel) {
+    const v = rel == null ? null : Math.round(deg(rel) * 2) / 2;
+    if (v === this._find) return;
+    if ((v == null) !== (this._find == null)) this.findmark.setAttribute('visibility', v == null ? 'hidden' : 'visible');
+    this._find = v;
+    if (v != null) this.findmark.setAttribute('transform', `rotate(${v})`);
   }
 
   set({ heading = 0, windAngle = 0, windSpeed = 0, reloadPort = 1, reloadStar = 1, guns = 14, noGo = Math.PI / 4 }) {
