@@ -7,13 +7,15 @@
 //   opts.topic  icon override: 'wind' | 'weather' | 'diplomacy' | 'rumour' | 'gold' | 'combat' | 'crew' | 'shoal'
 //               | 'lord' | 'rank' | 'treasure' (otherwise guessed from the text).
 //   opts.logOnly  journal only, no toast (low-stakes news, echoes of what the HUD already shows)
+//   opts.echo  name of the event this message reports ('career:promote'…): when game.hud.celebrations covers it, the
+//              celebration shows the news (with this text) and the message goes to the journal only
 //   opts.defer 'prologue'  held back while the guided prologue runs (notifyRules.inPrologue), shown a few seconds
 //               after it ends (world news: wars, alliances, convoys)
 // Queue: at most MAX visible toasts (2; MAX_FROZEN in ?frozen screenshots), the rest waits; lifetime by importance;
 // an info still waiting after QUEUE_STALE ms is dropped from the screen (it stays in the journal).
 // Toasts carry no ship's-bell line on screen (the journal keeps it); every toast is fully opaque (no fading stack).
 // Banner: one at a time, under the goal line at the top (never over the ships); #hud gets .banner-on meanwhile so
-// the F / B prompts step down below it.
+// the F / B prompts step down below it. It waits while a celebration holds the top (celebrations.topBusy).
 // Journal: the last 60 messages with ship's-bell time and date, opened with J at sea (Esc / J close).
 // API: new Toasts(game, hudEl) · push(text, kind, opts) · update(real) · journal.open()/close()/toggle()
 import { isKey } from '../core/keys.js';
@@ -80,6 +82,8 @@ export class Toasts {
     if (this.log.length > LOG_N) this.log.length = LOG_N;
     this.journal.dirty = true;
     if (opts.logOnly) return null;   // journal only: the screen already shows it (target card, gauges…) or it can wait
+    const cel = g.hud?.celebrations;
+    if (opts.echo && cel?.covers(opts.echo)) { cel.take(opts.echo, text); return null; }   // the celebration tells it
     if (major) { this._banner(text, tone, topic); return null; }
     // group duplicates / coalesce by key
     const same = this.live.find(t => (opts.key && t.key === opts.key) || t.text === text);
@@ -141,7 +145,7 @@ export class Toasts {
     }
     // banner: one at a time
     if (this._bOn && !this.keep && now > this._bT) { this._bOn = false; this.banner.className = 'banner off'; this._bGap = now + 450; this.hudEl?.classList.remove('banner-on'); }
-    if (!this._bOn && this.bq.length && now > (this._bGap || 0)) {
+    if (!this._bOn && this.bq.length && now > (this._bGap || 0) && !this.game.hud?.celebrations?.topBusy) {
       const b = this.bq.shift();
       this._bOn = true; this._bText = b.text; this._bT = now + LIFE.major + Math.min(1800, b.text.length * 20);
       this.hudEl?.classList.add('banner-on');

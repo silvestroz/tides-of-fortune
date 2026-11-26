@@ -21,7 +21,7 @@ import { tickMarkets, sell, holdUsed, holdCapacity } from './economy.js';
 import { mulberry32 } from '../core/rng.js';
 import { SHIP_TYPES, classOf } from '../data/shipTypes.js';
 import { ZONE_TIERS, capFor } from '../data/seaZones.js';   // sea tiers: ship of the quarry mission, bounties
-import { a, nationAdj, nationPeople, NBSP, theName } from '../core/i18n.js';
+import { a, nationAdj, nationPeople, NBSP, theName, fmtInt } from '../core/i18n.js';
 import { scoreBreakdown } from './retirement.js';   // final score
 
 const ESCORT_TYPE = 'merchantman';   // the ship of an escort commission
@@ -275,13 +275,16 @@ export class Career {
     if (!(choice === 'duel' && won)) s.unpaidDays = 0;   // the mutineers took their pay (a beaten revolt leaves the debt)
     s.lootSeen = (s.gold || 0) + (s.plunder || 0);
     const who = leader?.name || 'The ringleader';
-    g.events.emit('career:mutiny', { gold: o.gold, men: o.men, choice, won });
-    const text = choice === 'duel' && won
+    const quelled = choice === 'duel' && won;
+    const first = quelled && !s.mutinyQuelled;   // only the first revolt put down is celebrated
+    if (quelled) s.mutinyQuelled = true;
+    g.events.emit('career:mutiny', { gold: o.gold, men: o.men, choice, won, first });
+    const text = quelled
       ? `${who} down, the mutineers lay down their arms. ${o.men > 1 ? `The ringleader and ${o.men - 1} of his followers are put in irons` : 'The ringleader is put in irons'}; the crew goes back to work.`
       : choice === 'duel'
-        ? `Beaten on your own deck! ${who} and ${o.men} mutineers take the longboat with ${o.gold} gold. You keep a nasty gash from it.`
-        : `Mutiny! ${o.men} mutineers seize ${o.gold} gold and the longboat. The loyal men stay aboard.`;
-    g.events.emit('notify', { text, kind: choice === 'duel' && won ? 'good' : 'bad', topic: 'crew' });
+        ? `Beaten on your own deck! ${who} and ${o.men} mutineers take the longboat with ${fmtInt(o.gold)} gold. You keep a nasty gash from it.`
+        : `Mutiny! ${o.men} mutineers seize ${fmtInt(o.gold)} gold and the longboat. The loyal men stay aboard.`;
+    g.events.emit('notify', { text, kind: quelled ? 'good' : 'bad', topic: 'crew', ...(quelled && !first ? {} : { echo: 'career:mutiny' }) });
     return o;
   }
 
@@ -341,7 +344,7 @@ export class Career {
       const acres = LAND_GRANT[r.idx + 1], at = g.ports?.isOpen ? g.ports.port : null;
       if (acres) s.lands.push({ nation, acres, title: RANKS[r.idx + 1], port: at?.id, portName: at?.name });   // concession near the port of the promotion
       g.events.emit('career:promote', { nation, title: r.next, acres });
-      g.events.emit('notify', { text: `Promoted to the rank of ${r.next}${acres ? `, with a grant of ${acres} acres${at ? ` near ${at.name}` : ''}` : ''}.`, kind: 'good', major: true, topic: 'rank' });
+      g.events.emit('notify', { text: `Promoted to the rank of ${r.next}${acres ? `, with a grant of ${acres} acres${at ? ` near ${at.name}` : ''}` : ''}.`, kind: 'good', major: true, topic: 'rank', echo: 'career:promote' });
       return r.next;
     }
     return null;
@@ -709,7 +712,7 @@ export class Career {
     this._merit(m.nation, m.merit ?? (m.kind === 'hunt' ? 3 : 2));   // envoy missions carry their own merit
     changeReputation(g, m.nation, m.rep, 'mission');
     g.events.emit('career:mission', { mission: m, status: 'done' });
-    g.events.emit('notify', { text: `Mission accomplished: ${m.title}. ${m.reward ? `${m.reward} gold paid.` : `The ${nationPeople(m.nation)} will not forget it.`}`, kind: 'good' });
+    g.events.emit('notify', { text: `Mission accomplished: ${m.title}. ${m.reward ? `${m.reward} gold paid.` : `The ${nationPeople(m.nation)} will not forget it.`}`, kind: 'good', echo: 'career:mission' });
   }
 
   // integration: one credit per enemy ship. A ship can strike, then be boarded, then be burnt — previously each of

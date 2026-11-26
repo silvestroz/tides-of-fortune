@@ -193,8 +193,8 @@ export class Fortune {
     g.events.emit('treasure:piece', { pieces: t.pieces });
     if (t.pieces >= TREASURE.pieces) {
       const c = this.treasureSite(), isl = c && g.islands.getIsland?.(c.islandId);
-      g.events.emit('notify', { text: `The four pieces fit together: a red cross on ${isl?.name || 'an island'}. The mark is on the map (M).`, kind: 'good' });
-    } else g.events.emit('notify', { text: `${found ? 'A piece of a treasure map found' : 'A piece of a treasure map'}: ${t.pieces} of ${TREASURE.pieces}.`, kind: 'good' });
+      g.events.emit('notify', { text: `The four pieces fit together: a red cross on ${isl?.name || 'an island'}. The mark is on the map (M).`, kind: 'good', echo: 'treasure:piece' });
+    } else g.events.emit('notify', { text: `${found ? 'A piece of a treasure map found' : 'A piece of a treasure map'}: ${t.pieces} of ${TREASURE.pieces}.`, kind: 'good', echo: 'treasure:piece' });
   }
   treasureSite() {
     const t = this.game.state.treasure;
@@ -224,7 +224,7 @@ export class Fortune {
     g.career?.advanceHours?.(6);   // a morning of digging
     g.audio?.play?.('bell');
     g.events.emit('treasure:dug', { gold, cove: site.id });
-    g.events.emit('notify', { text: `The spades strike an iron-bound chest! ${fmtInt(gold)} gold.${extra}`, kind: 'good' });
+    g.events.emit('notify', { text: `The spades strike an iron-bound chest! ${fmtInt(gold)} gold.${extra}`, kind: 'good', echo: 'treasure:dug' });
     // the treasure draws an avenging pirate
     const delay = TREASURE.avengerDelay[0] + r() * (TREASURE.avengerDelay[1] - TREASURE.avengerDelay[0]);
     g.lords?.prepareAvenger?.();   // his ship's model is built in the background meanwhile

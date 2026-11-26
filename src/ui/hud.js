@@ -4,7 +4,9 @@
 // Extended API:
 //   hud.showMenu(screen='title'|'captain'|'settings'|'controls'|'pause'), hud.menu (Menu)
 //   hud.minimap (Minimap; .range metres), hud.compass (Compass)
-//   hud.hints (Hints : conseils contextuels, ligne d'objectif, prologue — src/ui/hints.js)
+//   hud.hints (Hints: contextual hints, goal line, prologue — src/ui/hints.js)
+//   hud.celebrations (Celebrations: small / medium / large / dark signatures — src/ui/celebrations.js);
+//   hud.celebrate(level, opts) is its celebrate()
 //   hud.target  the Ship shown in the target card (nearest hostile within 900 m, else nearest ship within 600 m) or null
 //   Hostility comes from game.combat.isHostile(player, ship) (combat/factions.js); local fallback only if absent.
 // Keys handled here: M (toggle the large sea chart; a world-map system can take over with game.mapKeyHandled = true),
@@ -27,6 +29,7 @@ import { ResourceBar } from './resourceBar.js';
 import { ShoalAlert } from './shoalAlert.js';
 import { MissionBrief } from './missionBrief.js';   // reminder of the missions under way (bottom right)
 import { Hints } from './hints.js';   // onboarding: contextual hints + early-career goals
+import { Celebrations } from './celebrations.js';   // celebrations of successes, dark signatures of misfortunes
 import { flagSVG, factionColor } from './flags.js';
 import { relation } from '../combat/factions.js';
 import { threatOf } from '../data/seaZones.js';   // sea tiers: threat pill
@@ -130,6 +133,7 @@ export class HUD {
     this.shoal = new ShoalAlert(game, el);  // shoal warning (depth under the keel)
     this.missions = new MissionBrief(game, el);   // discreet reminder of the missions under way (missionBrief.js)
     this.hints = new Hints(game, el);       // onboarding: hint card (bottom left) + goal line (top centre)
+    this.celebrations = new Celebrations(game, el);
     const q = s => el.querySelector(s);
     this.$ = {
       flag: q('.ledger-strip .flagwrap'), name: q('.ledger-strip .shipname'), cls: q('.ledger-strip .shipclass'), gold: q('.ledger-strip .gv'), date: q('.ledger-strip .date'),
@@ -152,7 +156,7 @@ export class HUD {
 
     // ---- events ----
     const ev = game.events;
-    ev.on('notify', d => this.notify(d?.text ?? String(d), d?.kind || 'info', { major: d?.major, key: d?.key, topic: d?.topic, tone: d?.tone, defer: d?.defer, logOnly: d?.logOnly }));
+    ev.on('notify', d => this.notify(d?.text ?? String(d), d?.kind || 'info', { major: d?.major, key: d?.key, topic: d?.topic, tone: d?.tone, defer: d?.defer, logOnly: d?.logOnly, echo: d?.echo }));
     ev.on('cannon:hit', d => this._onHit(d));
     // sinkings: only ours and those of ships we fight or escort (third parties: no message); surrenders are
     // reported once, by combat.strike; entering a port opens the port screen (no “Anchor dropped” echo)
@@ -174,6 +178,7 @@ export class HUD {
   // ---------------- public API ----------------
   show(v = true) { this.visible = !!v; this.el.classList.toggle('hidden', !this.visible); }
   showMenu(screen = 'title') { this.menu.open(screen); }
+  celebrate(level, opts) { return this.celebrations.celebrate(level, opts); }
 
   notify(text, kind = 'info', opts = {}) {
     if (!text) return null;
@@ -249,6 +254,7 @@ export class HUD {
   update(dt) {
     this.menu.update?.(dt);
     this.hints?.update();   // onboarding: runs even with the HUD hidden (goals tracked in port); the card is suspended there
+    this.celebrations?.update();   // shown in port and on the captivity sheets too, where the HUD is hidden
     if (!this.visible) return;
     const g = this.game, p = g.player, st = g.state || {};
     this._t += dt; this._slowT -= dt; this._mmT -= dt;

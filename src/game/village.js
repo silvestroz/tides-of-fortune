@@ -44,7 +44,7 @@ export class Villages {
     this.isOpen = false; this.village = null;
     this.el = null;
     addEventListener('keydown', e => this._key(e), true);
-    game.events.on('notify', d => { if (this.isOpen) this._slip(d?.text ?? String(d), d?.kind || 'info'); });
+    game.events.on('notify', d => { if (this.isOpen && !(d?.echo && game.hud?.celebrations?.covers(d.echo))) this._slip(d?.text ?? String(d), d?.kind || 'info'); });   // echoes: told by the celebration
   }
   get list() { return this.game.islands?.villages || []; }
   nearest(x, z) { return this.game.islands?.nearestVillage?.(x, z) || { village: null, dist: Infinity }; }
