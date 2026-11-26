@@ -173,7 +173,12 @@ for (const [si, [W, H]] of SIZES.entries()) {
   await reset();
   await ev(() => window.__game.hud.celebrations.badge({ tier: 'gold', name: 'Scourge of the Main', line: 'The Terror of the Seas' }));
   await expectShow('badge (API)', 'large', { cue: 'large', pic: 'large-badge-gold' });
-  if (full) for (const tier of ['bronze', 'silver']) { await reset(); await ev(t => window.__game.hud.celebrations.badge({ tier: t, name: 'Sharp Eye' }), tier); await step(0.5); const s = await st(); ok(`badge ${tier}: seal coloured`, await ev(() => !!document.querySelector('.cel-large[class*="tier-"]'))); if (SHOTS && tier === 'silver') { await still(); await shot('large-badge-silver'); await settle(); } await waitEnd(); void s; }
+  for (const tier of ['bronze', 'silver']) {
+    await reset(); await ev(t => window.__game.hud.celebrations.badge({ tier: t, name: 'Sharp Eye' }), tier); await step(0.5);
+    ok(`badge ${tier}: seal coloured`, await ev(t => !!document.querySelector(`.cel-large.tier-${t}`), tier));
+    if (tier === 'silver') { await still(); await shot('large-badge-silver'); await settle(); }
+    await waitEnd();
+  }
 
   // ---------------- dark: mutiny (given in) ----------------
   await reset();

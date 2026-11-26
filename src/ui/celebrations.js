@@ -23,6 +23,7 @@
 //   badge({ tier, name, line, icon })          large: an achievement badge (tier bronze|silver|gold), `line` = the title
 //                                              it unlocks (optional)
 //   covers(tag) · take(tag, text)              echo protocol (below) · advance(secs) (tests) · on · log · current · queue
+// Emits 'celebration:show' { level, title, sound } when one appears.
 // Wired events (one table, EVENT_LEVELS in the code): 'boarding:end' captured / sunk → medium, released → small;
 //   'career:mission' done → medium; 'treasure:dug' → medium; 'treasure:piece' → small; 'career:promote' → large;
 //   'lord:defeated' → large; 'career:mutiny' lost or given in → dark; 'player:downfall' (boarding.js, captivity and
@@ -244,7 +245,7 @@ export class Celebrations {
       const cost = s.got - s.profit;
       if (cost <= 0 || s.profit < SALE.minProfit || s.profit < cost * SALE.minMargin) continue;
       const name = this._goodName(k);
-      this.pending.push({ level: 'small', title: 'A fine profit', sub: `${fmtInt(s.qty)} ${name} sold · +${fmtInt(Math.round(s.profit))} gold over cost`, icon: 'gold', _t: t, _sale: true });
+      this.pending.push({ level: 'small', title: 'A fine profit', sub: `${fmtInt(s.qty)} ${name} sold · +${fmtInt(Math.round(s.profit))} gold over cost`, icon: 'gold', _t: t });
     }
   }
   _goodName(k) { return (GOODS[k]?.name || k).toLowerCase(); }
