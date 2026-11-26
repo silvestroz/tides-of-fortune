@@ -185,6 +185,14 @@ for (const [si, [W, H]] of SIZES.entries()) {
   await ev(() => window.__game.career._mutinyApply('yield'));
   await expectShow('mutiny', 'dark', { cue: 'mutiny', ctxName: 'sea', absent: [/^Mutiny!/], pic: 'dark-mutiny' });
 
+  // ---------------- medium: the first mutiny put down by the sword, and only the first ----------------
+  await reset();
+  await ev(() => { delete window.__game.state.mutinyQuelled; window.__game.career._mutinyApply('duel', true); });
+  await expectShow('first mutiny put down', 'medium', { cue: 'medium', ctxName: 'sea', absent: [/lay down their arms/], pic: 'medium-mutiny-quelled' });
+  await reset();
+  await ev(() => window.__game.career._mutinyApply('duel', true));
+  await step(0.3); ok('second mutiny put down: not celebrated', !(await st()).level);
+
   // ---------------- queue: prize and promotion at once, story order; the toast banner waits ----------------
   await reset();
   await ev(() => {
@@ -230,8 +238,8 @@ for (const [si, [W, H]] of SIZES.entries()) {
   const sale = await ev(async () => {
     const g = window.__game, st = g.state, port = window.__port, eco = await import('/src/game/economy.js');
     const good = 'sugar', q = eco.quote(g, port, good);
-    st.cargo[good] = 40; st.ledger ||= { cost: {}, profit: 0, spent: 0, earned: 0 }; st.ledger.cost[good] = Math.round(q.sell * 40 * 0.4);   // bought cheap
-    g.ports.sell(port, good, 40);
+    st.cargo[good] = 150; st.ledger ||= { cost: {}, profit: 0, spent: 0, earned: 0 }; st.ledger.cost[good] = Math.round(q.sell * 150 * 0.4);   // bought cheap
+    g.ports.sell(port, good, 150);
     return { price: q.sell };
   });
   await step(0.1); ok('sale: judged once the selling stops (not at once)', !(await st()).level);

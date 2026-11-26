@@ -275,13 +275,16 @@ export class Career {
     if (!(choice === 'duel' && won)) s.unpaidDays = 0;   // the mutineers took their pay (a beaten revolt leaves the debt)
     s.lootSeen = (s.gold || 0) + (s.plunder || 0);
     const who = leader?.name || 'The ringleader';
-    g.events.emit('career:mutiny', { gold: o.gold, men: o.men, choice, won });
-    const text = choice === 'duel' && won
+    const quelled = choice === 'duel' && won;
+    const first = quelled && !s.mutinyQuelled;   // only the first revolt put down is celebrated
+    if (quelled) s.mutinyQuelled = true;
+    g.events.emit('career:mutiny', { gold: o.gold, men: o.men, choice, won, first });
+    const text = quelled
       ? `${who} down, the mutineers lay down their arms. ${o.men > 1 ? `The ringleader and ${o.men - 1} of his followers are put in irons` : 'The ringleader is put in irons'}; the crew goes back to work.`
       : choice === 'duel'
         ? `Beaten on your own deck! ${who} and ${o.men} mutineers take the longboat with ${fmtInt(o.gold)} gold. You keep a nasty gash from it.`
         : `Mutiny! ${o.men} mutineers seize ${fmtInt(o.gold)} gold and the longboat. The loyal men stay aboard.`;
-    g.events.emit('notify', { text, kind: choice === 'duel' && won ? 'good' : 'bad', topic: 'crew', ...(choice === 'duel' && won ? {} : { echo: 'career:mutiny' }) });
+    g.events.emit('notify', { text, kind: quelled ? 'good' : 'bad', topic: 'crew', ...(quelled && !first ? {} : { echo: 'career:mutiny' }) });
     return o;
   }
 

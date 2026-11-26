@@ -52,7 +52,7 @@ export const CEL_TIMING = {
 // profitable sale: the sales of one good less than `settle` s apart are added up; celebrated when the profit over what
 // the goods cost is at least `minProfit` gold AND `minMargin` of that cost (goods taken as plunder have no cost: they
 // never count). The share-out's forced sale ('career:divide') never counts.
-export const SALE = { minProfit: 300, minMargin: 0.25, settle: 1.5 };
+export const SALE = { minProfit: 1000, minMargin: 0.25, settle: 1.5 };
 
 // order of the events of one moment: the misfortune first, then the deed, its honours, the small finds
 const STORY = { dark: 0, medium: 1, large: 2, small: 3 };
@@ -122,8 +122,11 @@ export class Celebrations {
       const l = game.lords?.def?.(id);
       this._from('lord:defeated', 'large', { eyebrow: l ? `Top 10 captain defeated · ${l.nick}` : 'Top 10 captain defeated', title: l?.name || 'A famous pirate', icon: 'swords', gold: true, trimHead: true });
     });
-    ev.on('career:mutiny', ({ choice, won } = {}) => {
-      if (choice === 'duel' && won) return;
+    ev.on('career:mutiny', ({ choice, won, first } = {}) => {
+      if (choice === 'duel' && won) {
+        if (first) this._from('career:mutiny', 'medium', { eyebrow: 'Mutiny put down', title: 'The deck is yours again', icon: 'blades' });
+        return;
+      }
       this._from('career:mutiny', 'dark', { title: 'Mutiny', icon: 'blades', sound: 'mutiny', tone: 'bad', trimHead: true });
     });
     ev.on('player:downfall', ({ kind } = {}) => {
