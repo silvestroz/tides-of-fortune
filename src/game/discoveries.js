@@ -382,7 +382,7 @@ export class Discoveries {
       const tilt = e.kind === 'derelict' ? 0.16 : 0;
       A.put(e.kind, e.x, wy + lift, e.z, e.yaw + Math.sin(ph * 0.3) * 0.08, { pitch: Math.sin(ph) * 0.06, roll: tilt + Math.cos(ph * 0.8) * 0.07 });
       if (foam) oc?.addFoam?.(e.x, e.z, e.kind === 'derelict' ? 9 : e.kind === 'bottle' ? 2.5 : 5, 0.45);
-      if (e.kind === 'castaways') { const [fx, fz] = local(e.x, e.z, e.yaw, 1.35 * 1.4, 1.6 * 1.4); this._smoke(fx, wy + 3, fz, 46, 10, 7, 0x4a4640); }   // a signal fire of rags and tar: dark smoke
+      if (e.kind === 'castaways') { const [fx, fz] = local(e.x, e.z, e.yaw, 1.35 * 1.4, 1.6 * 1.4); this._smoke(fx, wy + 3, fz, 46, 14, 7, 0x4a4640); }   // a signal fire of rags and tar: dark smoke
       this._gulls(e.x, e.z, e.kind === 'derelict' ? 18 : 13, e.ph * 1000, e.kind === 'bottle' ? 2 : 3);
     }
   }
@@ -390,8 +390,9 @@ export class Discoveries {
   _smoke(x, y, z, H, n, seed, color = 0xd8d2c6) {
     const t = this.game.time, wa = this.game.wind?.angle ?? 0, wx = Math.sin(wa), wz = -Math.cos(wa);
     for (let i = 0; i < n; i++) {
-      const u = ((t * 0.12 + i / n + (seed % 7) * 0.1) % 1 + 1) % 1, k = 0.5 + u * 2.6;
-      this.art.put('smoke', x + wx * u * H * 0.6, y + u * H, z + wz * u * H * 0.6, u * 4 + i, { scale: k * (H > 20 ? 2.2 : 0.9), color });
+      const u = ((t * 0.12 + i / n + (seed % 7) * 0.1) % 1 + 1) % 1, k = (0.5 + u * 2.6) * (0.75 + 0.5 * ((i * 0.618) % 1));
+      const wob = Math.sin(t * 0.7 + i * 2.3) * (1 + u * 4);   // billowing: each puff sways on its own
+      this.art.put('smoke', x + wx * u * H * 0.6 + wz * wob, y + u * H, z + wz * u * H * 0.6 - wx * wob, u * 4 + i, { scale: k * (H > 20 ? 2.2 : 0.9), color });
     }
   }
   _gulls(x, z, h, seed, n) {
@@ -427,8 +428,8 @@ export class Discoveries {
     for (const R of this.regions()) {
       const def = REGION_BY_ID[R.id]; if (!def?.at || !R.total) continue;
       const [x, y] = map.w2s(def.at[0], def.at[1]);
-      map.label(def.name, x, y - 8, { font: `italic ${Math.round(13 + Math.min(4, (z - 1) * 2))}px 'IM Fell English', Georgia, serif`, color: '#4a3018', halo: 'rgba(240,226,190,0.8)', prio: 4.6, pos: ['c', 't'], gap: 0 });
-      map.label(`${R.pct}% explored · ${R.found} of ${R.total}`, x, y + 9, { font: `italic 12px 'Spectral', Georgia, serif`, color: '#5a3a1c', halo: 'rgba(240,226,190,0.8)', prio: 4.55, pos: ['c', 'b'], gap: 0 });
+      map.label(def.name, x, y - 8, { font: `italic ${Math.round(13 + Math.min(4, (z - 1) * 2))}px 'IM Fell English', Georgia, serif`, color: '#4a3018', halo: 'rgba(240,226,190,0.8)', prio: 4.95, pos: ['c', 't'], gap: 0 });
+      map.label(`${R.pct}% explored · ${R.found} of ${R.total}`, x, y + 9, { font: `italic 12px 'Spectral', Georgia, serif`, color: '#5a3a1c', halo: 'rgba(240,226,190,0.8)', prio: 4.9, pos: ['c', 'b'], gap: 0 });
       map.hit(x, y, 30, `<b>${esc(def.name)}</b><span>${R.found} of ${R.total} places charted (${R.pct}%)</span>`, true);
     }
     ctx.restore();

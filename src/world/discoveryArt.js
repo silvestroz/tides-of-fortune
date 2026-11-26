@@ -218,7 +218,7 @@ function raftGeo() {
   man(-1, 0.8, true, 120); man(1.1, -1.2, true, 130);
   P.push(part(ell(0.3, 0.35, 0.3, -0.2, 0.55, -2.2, 6), C.shirt, 0, 0.2, 140)); P.push(part(ell(0.17, 0.2, 0.17, -0.2, 1.1, -2.2, 6), C.skin, 0, 0.1, 141));
   P.push(part(cyl(0.06, 0.05, 1.6, 1.8, 0.2, 1.6, 4, 0, 0.3), C.woodDk, 0, 0.1, 142));          // torch on a stick
-  P.push(part(cone(0.22, 0.6, 1.35, 1.7, 1.6, 6), C.fire, 1, 0.2, 143));
+  P.push(part(cone(0.45, 1.1, 1.35, 1.7, 1.6, 6), C.fire, 1, 0.2, 143));
   return merge(P);
 }
 function bottleGeo() {
@@ -244,7 +244,7 @@ function longboatGeo() {
   }
   P.push(part(box(1.2, 0.8, 1, 0, 0.6, 3.2), C.wood, 0, 0.2, 186));     // the contraband: casks and a bale under a tarp
   P.push(part(box(1.4, 0.3, 1.2, 0, 1.1, 3.2), C.tar, 0, 0.2, 187));
-  P.push(part(box(0.3, 0.4, 0.3, 0, 1.0, -4.2), C.fire, 1, 0.1, 188));   // shuttered lantern at the stern
+  P.push(part(ell(0.4, 0.55, 0.4, 0, 1.3, -4.2, 6), C.fire, 1, 0.1, 188));   // shuttered lantern at the stern
   return merge(P);
 }
 function derelictGeo() {
@@ -258,7 +258,7 @@ function derelictGeo() {
   P.push(part(cyl(0.3, 0.24, 13, 2.8, 2.2, 2, 6, 0.12, -1.25), C.wood, 0, 0.1, 204));    // the rest of it, over the side
   { const c = sail(7, 5, 0, 0, 0, 0, 0.05, 0.3); c.rotateX(-Math.PI / 2 + 0.15); c.translate(7.5, 0.25, 3.2); P.push(part(c, C.canvasDk, 0, 0.35, 205)); }   // canvas trailing in the water
   P.push(part(cyl(0.26, 0.2, 6, 0, 2.1, 7.2, 6, 0.3, 0), C.wood, 0, 0.1, 206));          // bowsprit stump
-  P.push(part(box(0.35, 0.5, 0.35, 0, 4.0, -9.6), C.fire, 1, 0.1, 207));                 // stern lantern still burning
+  P.push(part(ell(0.55, 0.75, 0.55, 0, 4.2, -9.6, 6), C.fire, 1, 0.1, 207));                 // stern lantern still burning
   P.push(part(sail(1.6, 1.0, 0.9, 6.0, 1.8, 0, 0.1, 0.3), C.rag2, 0, 0.2, 208));        // a rag on the stump
   return merge(P);
 }
@@ -277,7 +277,7 @@ export const KINDS = {
   rock: { geo: rockGeo, max: 4, scale: 1.4 }, barrels: { geo: barrelsGeo, max: 2, scale: 1.5 }, castaways: { geo: raftGeo, max: 2, scale: 1.4 },
   bottle: { geo: bottleGeo, max: 2, scale: 1.6 }, smugglers: { geo: longboatGeo, max: 2, scale: 1.3 }, derelict: { geo: derelictGeo, max: 2, scale: 1.3 },
   gulls: { geo: gullGeo, max: 8, scale: 1.4 },
-  smoke: { geo: smokeGeo, max: 24, scale: 1, mat: 'smoke' },   // puffs of a smoke column (castaways' signal, cove fire, beacon)
+  smoke: { geo: smokeGeo, max: 32, scale: 1, mat: 'smoke' },   // puffs of a smoke column (castaways' signal, cove fire, beacon)
 };
 
 export class DiscoveryArt {

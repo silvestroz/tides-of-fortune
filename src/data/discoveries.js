@@ -57,7 +57,7 @@ export const PLACE_IDS = Object.keys(PLACE_KINDS);
 export const REGIONS = [
   { id: 'great', name: 'The Great Isles', places: 8, at: [-2300, -1700], islands: ['cuba', 'juventud', 'jamaica', 'hispaniola', 'tortuga', 'puertorico', 'navassa', 'rk_teeth'] },
   { id: 'banks', name: 'The Shoal Banks', places: 6, at: [700, -5300], islands: ['newprovidence', 'andros', 'exuma', 'eleuthera', 'caysal', 'alacranes'] },
-  { id: 'windward', name: 'The Windward Isles', places: 7, at: [5200, 2300], islands: ['antigua', 'statia', 'guadeloupe', 'dominica', 'martinique', 'barbados', 'grenada', 'rk_pelican'] },
+  { id: 'windward', name: 'The Windward Isles', places: 7, at: [4400, 700], islands: ['antigua', 'statia', 'guadeloupe', 'dominica', 'martinique', 'barbados', 'grenada', 'rk_pelican'] },
   { id: 'dry', name: 'The Dry Isles', places: 4, at: [2600, 4400], islands: ['aruba', 'curacao', 'bonaire'] },
   { id: 'main', name: 'The Mainland Shore', places: 5, at: [-1200, 6500], islands: ['main'] },
   { id: 'western', name: 'The Western Cays', places: 5, at: [-6500, 300], islands: ['grandcayman', 'cozumel', 'swan', 'providencia'] },
