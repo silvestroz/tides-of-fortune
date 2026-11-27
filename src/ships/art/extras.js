@@ -1,7 +1,6 @@
 // Flags (ensign / jack / masthead pennants) geometry, crew figure geometry + crew material, lantern glow sprites.
-// Waterline foam skirt + stern wake: buildFoamGeometry(H) (geometry.userData.wake = { z0, Lw } for the wake strip),
-// makeFoamMaterial() (userData.u: uSpeed, uPath = WAKE_RINGS + 1 local xz points of the wake strip's centre line,
-// written each frame by the ship model from the stern's recent track, so the strip curves behind a turning ship).
+// Waterline foam skirt: buildFoamGeometry(H), makeFoamMaterial() (userData.u: uSpeed and the hull's local sea
+// surface). The wake astern is not part of the ship: it is foam of the sea itself (src/world/ocean/wakes.js).
 import * as THREE from 'three';
 import { GLOBAL, SEA_GLSL } from './materials.js';
 
@@ -158,107 +157,70 @@ export function getGlowMaterial() {
   return _glowMat;
 }
 
-// ---------------------------------------------------------------- waterline foam skirt + stern wake (one transparent mesh)
-export const WAKE_RINGS = 16;   // segments along the stern wake strip
-// aF = (across 0 at hull .. 1 outer edge, along-hull coordinate in metres, kind 0 skirt | 1 wake, bowness 0..1)
+// ---------------------------------------------------------------- waterline foam skirt (one transparent mesh)
+// aF = (across: 0 at the hull .. 1 outer edge, bowness 0..1)
 export function buildFoamGeometry(H) {
   const pos = [], aF = [], idx = [];
   const N = 64, y = 0.03;
-  let acc = 0, prev = null;
   for (const side of [-1, 1]) {
-    const base = pos.length / 3; acc = 0; prev = null;
+    const base = pos.length / 3;
     for (let i = 0; i <= N; i++) {
       const s = Math.min(0.999, Math.max(0.001, i / N));
       const p = H.point(s, y, side);
       const f = H.frame(s, y, side);
       const nx = f.n.x, nz = f.n.z, nl = Math.hypot(nx, nz) || 1;
-      if (prev) acc += p.distanceTo(prev); prev = p.clone();
       const bow = Math.max(0, 1 - s / 0.25);
       const w = 0.7 + 1.6 * bow * bow + 0.4 * Math.max(0, (s - 0.85) / 0.15);
       const pin = H.point(s, 0.28, side);
       pos.push(pin.x - side * 0.02, 0.28, pin.z, p.x + (nx / nl) * w, -0.04, p.z + (nz / nl) * w);
-      aF.push(0, acc, 0, bow, 1, acc, 0, bow);
+      aF.push(0, bow, 1, bow);
     }
     for (let i = 0; i < N; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
   }
-  // wake: tapered strip trailing from the stern
-  let wake;
-  { const base = pos.length / 3, z0 = H.z(1, y) - 0.6, hw0 = Math.max(0.6, H.hw(0.97, y)), NW = WAKE_RINGS, Lw = H.L * 1.4;
-    wake = { z0, Lw };
-    for (let i = 0; i <= NW; i++) {
-      const t = i / NW, z = z0 + t * Lw, hw = hw0 * (0.85 + 1.9 * t);
-      for (const sx of [-1, 1]) { pos.push(sx * hw, y + 0.01, z); aF.push(sx * 0.5 + 0.5, t, 1, 0); }
-    }
-    for (let i = 0; i < NW; i++) { const a = base + i * 2; idx.push(a, a + 2, a + 3, a, a + 3, a + 1); }
-  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aF', new THREE.Float32BufferAttribute(aF, 4));
+  g.setAttribute('aF', new THREE.Float32BufferAttribute(aF, 2));
   g.setIndex(idx); g.computeBoundingSphere();
-  // the wake strip bends with the ship's track: the bounds must hold it swung to either side
-  const bs = g.boundingSphere; bs.radius = Math.max(bs.radius + bs.center.length(), Math.abs(wake.z0) + wake.Lw + 6); bs.center.set(0, 0, 0);
-  g.userData.wake = wake;
   return g;
 }
 export function makeFoamMaterial() {
   const m = new THREE.MeshBasicMaterial({ color: 0xf2f6f2, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  // uWP / uWQ / uWH: the hull's local sea surface (shipModel shares the hull's uniform objects); uWakeY: sea height
-  // (world) under each wake ring. The skirt and the wake lie on the wave, not on the ship's tilted frame.
-  const u = { uSpeed: { value: 0 }, uPath: { value: Array.from({ length: WAKE_RINGS + 1 }, (_, i) => new THREE.Vector2(0, i)) },
-    uWP: { value: new THREE.Vector4(0, 0, 0, 1) }, uWQ: { value: new THREE.Vector4(0, -1, 1, 0) }, uWH: { value: new THREE.Vector4() },
-    uWakeY: { value: new Float32Array(WAKE_RINGS + 1) } };
+  // uWP / uWQ / uWH: the hull's local sea surface (shipModel shares the hull's uniform objects): the skirt lies on the
+  // wave, not on the ship's tilted frame.
+  const u = { uSpeed: { value: 0 },
+    uWP: { value: new THREE.Vector4(0, 0, 0, 1) }, uWQ: { value: new THREE.Vector4(0, -1, 1, 0) }, uWH: { value: new THREE.Vector4() } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uTime: GLOBAL.uTime, uNight: GLOBAL.uNight });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aF; varying vec4 vF; varying vec2 vFP; uniform vec2 uPath[${WAKE_RINGS + 1}]; uniform float uWakeY[${WAKE_RINGS + 1}];
+attribute vec2 aF; varying vec2 vF; varying vec2 vFP;
 ${SEA_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vF = aF; vFP = position.xz;
-if (aF.z > 0.5) {
-  // wake strip: laid along the stern's recent track (uPath, local xz), its width across the track
-  int i = int(aF.y * ${WAKE_RINGS}.0 + 0.5);
-  vec2 tg = uPath[min(i + 1, ${WAKE_RINGS})] - uPath[max(i - 1, 0)];
-  float tl = length(tg);
-  tg = tl > 1e-4 ? tg / tl : vec2(0.0, 1.0);
-  transformed.xz = uPath[i] + vec2(tg.y, -tg.x) * position.x;
-}
-{ // lay the foam on the sea: world height from the local wave (skirt) or the sampled height under the ring (wake)
+{ // lay the foam on the sea: world height from the hull's local wave
   vec4 wq = modelMatrix * vec4(transformed, 1.0);
-  wq.y = aF.z > 0.5 ? uWakeY[int(aF.y * ${WAKE_RINGS}.0 + 0.5)] + 0.06 : seaY(wq.xz) + mix(0.16, 0.04, step(0.5, aF.x));
+  wq.y = seaY(wq.xz) + mix(0.16, 0.04, step(0.5, aF.x));
   transformed = (inverse(modelMatrix) * wq).xyz;
 }`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uSpeed; uniform float uTime; uniform float uNight; varying vec4 vF; varying vec2 vFP;
+uniform float uSpeed; uniform float uTime; uniform float uNight; varying vec2 vF; varying vec2 vFP;
 float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + 1.0), f.x), f.y); }`)
       .replace('#include <alphatest_fragment>', `
 float sp = clamp(uSpeed / 9.0, 0.0, 1.0);
 float n = fn(vFP * 1.7 + vec2(0.0, uTime * 0.6)) * 0.6 + fn(vFP * 4.3 - vec2(uTime * 0.4, 0.0)) * 0.4;
-float a;
-if (vF.z < 0.5) {
-  // contact skirt: solid at the hull, breaking into lacy patches outward; thicker & livelier at the bow with speed
-  float edge = 1.0 - smoothstep(0.0, 1.0, vF.x);
-  float lace = smoothstep(0.35 + 0.4 * vF.x, 0.75 + 0.2 * vF.x, n + edge * 0.45);
-  a = (edge * 0.55 + lace * 0.6) * (0.55 + 0.45 * vF.w * (0.4 + sp)) * (0.6 + 0.4 * sp);
-  a *= smoothstep(0.0, 0.08, vF.x) * 0.35 + 0.65;
-} else {
-  // stern wake: two churned lines along the quarters + broken centre trail, fading aft
-  float x = abs(vF.x * 2.0 - 1.0);
-  float t = vF.y;
-  float rims = smoothstep(0.55, 0.9, x) * (1.0 - smoothstep(0.9, 1.0, x));
-  float core = (1.0 - smoothstep(0.0, 0.45, x)) * 0.7;
-  float churn = smoothstep(0.4, 0.8, n);
-  a = (rims * 0.8 + core * churn) * (1.0 - smoothstep(0.05 + 0.6 * sp, 0.15 + 0.85 * sp, t)) * smoothstep(0.0, 0.04, t) * sp;
-  a *= 0.4 + 0.6 * churn;
-}
+// contact skirt: solid at the hull, breaking into lacy patches outward; thicker & livelier at the bow with speed
+float edge = 1.0 - smoothstep(0.0, 1.0, vF.x);
+float lace = smoothstep(0.35 + 0.4 * vF.x, 0.75 + 0.2 * vF.x, n + edge * 0.45);
+float a = (edge * 0.55 + lace * 0.6) * (0.55 + 0.45 * vF.y * (0.4 + sp)) * (0.6 + 0.4 * sp);
+a *= smoothstep(0.0, 0.08, vF.x) * 0.35 + 0.65;
 diffuseColor.a *= clamp(a, 0.0, 0.9);
 diffuseColor.rgb *= mix(1.0, 0.12, uNight) * (0.88 + 0.12 * n);
 #include <alphatest_fragment>`);
   };
-  m.customProgramCacheKey = () => 'shipFoam_v4';
+  m.customProgramCacheKey = () => 'shipFoam_v5';
   return m;
 }

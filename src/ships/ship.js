@@ -21,8 +21,8 @@
 //                   only (bow spray, foam and sound in src/fx/fx.js); always 0 for ships on the far single-sample path
 //   desiredHeading  rad|null  (writable) if set, the ship auto-steers toward it (AI convenience)
 //   combatSpeedF / combatTurnF  multipliers written by combat.js (dismasting, weather gauge); default 1
-//   teleport(x, z, heading?)  instant move with buoyancy reset; bumps teleportSeq (wakes and the stern foam start a
-//                             fresh trail instead of joining the old spot to the new one)
+//   teleport(x, z, heading?)  instant move with buoyancy reset; bumps teleportSeq (the wake starts a fresh
+//                             trail instead of joining the old spot to the new one)
 //   steerToward(heading, dt)  sets rudder with a damped P-controller; returns remaining heading error
 //   (an AI controller far from the camera runs every 2 or 4 frames with the accumulated dt: see _think)
 // Events emitted: 'ship:grounded' { ship, impact }, 'ship:collide' { a, b, impact }
@@ -439,7 +439,7 @@ export class Ship {
     m.rotation.set(this.pitch, -this.heading, this.roll, 'YXZ');
     this.model.update(dt, t, {
       sailSetting: this.sailEff, windRel: this.windRel, speed: this.speed, heel: this.heel,
-      luff: this.luff, rudder: this.rudderAngle, teleportSeq: this.teleportSeq || 0, water: this._water, sea: this.game.ocean,
+      luff: this.luff, rudder: this.rudderAngle, water: this._water,
       damage: { hull: 1 - this.hull / this.hullMax, sails: 1 - this.sails },
     });
   }

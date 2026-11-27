@@ -23,12 +23,11 @@
 //                         shader (art/builder.js PAINT_TAG), sail cloth re-tinted; null = as built (the faction's).
 //                         Nothing cached depends on it (geometry and skin stay per type|faction). model.paint = current
 //   update() also accepts: luff 0..1 (from ship.js), rudder -1..1 (turns the rudder blade? — visual only, small)
-//                         teleportSeq (ship.teleportSeq: a change restarts the stern wake's track)
 //   Draw calls per ship: hull+spars+rigging (1), sails (1), flags (1), ensign staff (1), waterline foam (1),
 //                         crew (1, instanced, under 70 m), lantern glow points (1).
 //   model.lod             level of detail drawn: 0 full model, 1 far (beyond LOD_FAR_M), 2 distant (beyond LOD_DIST_M:
 //                         hull and rig in a quarter of the far triangles, the same sails; no staff, lantern glow at
-//                         night only, foam skirt and wake only when seen from above; sails and flags culled out of view)
+//                         night only, foam skirt only when seen from above; sails and flags culled out of view)
 //   model.lodFar          true while the hull draws its far or distant geometry (LOD_FAR_M / LOD_NEAR_M)
 // Building ahead of time (a ship that appears out of sight must not cost a frame):
 //   prepareShipGeometry(type, faction) -> bool   true once the geometry and skin of that ship are cached; otherwise
@@ -48,7 +47,7 @@ import { GeoBuilder, buildClock } from './art/builder.js';
 import { buildHullSteps } from './art/hull.js';
 import { buildRigSteps } from './art/rig.js';
 import { makeHullMaterial, makeSailMaterial, makeFlagMaterial, updateGlobals, GLOBAL } from './art/materials.js';
-import { buildFlagGeometry, getCrewGeometry, getCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial, WAKE_RINGS } from './art/extras.js';
+import { buildFlagGeometry, getCrewGeometry, getCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial } from './art/extras.js';
 import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
 import { QUALITY } from '../core/constants.js';
@@ -350,41 +349,9 @@ export function buildShipModel(type, opts = {}) {
   group.add(staff);
   group.userData.staffGeo = staffGeo;
 
-  // waterline foam skirt + stern wake (transparent, drawn after the sea)
+  // waterline foam skirt (transparent, drawn after the sea)
   const foamMat = makeFoamMaterial();
   const foam = new THREE.Mesh(T.foamGeo, foamMat);
-  // the stern wake strip follows the stern's recent track (world xz points, newest first), re-expressed in the
-  // ship's frame each frame: it curves behind a turning ship instead of trailing straight out of the transom
-  const wk = T.foamGeo.userData.wake, wakePath = foamMat.userData.u.uPath.value, wakeY = foamMat.userData.u.uWakeY.value;
-  const track = { xs: [], zs: [], seq: -1, step: Math.max(0.75, wk.Lw / 24), cap: 40 };
-  const layWake = (teleportSeq, sea) => {
-    const h = -group.rotation.y, ch = Math.cos(h), sh = Math.sin(h);
-    const sx = group.position.x - sh * wk.z0, sz = group.position.z + ch * wk.z0;   // stern point (local 0, z0)
-    const xs = track.xs, zs = track.zs;
-    const moved = xs.length ? Math.hypot(sx - xs[0], sz - zs[0]) : 0;
-    if (track.seq !== teleportSeq || !xs.length || moved > 40) { xs.length = zs.length = 0; xs.push(sx); zs.push(sz); track.seq = teleportSeq; }
-    else if (moved >= track.step) { xs.unshift(sx); zs.unshift(sz); if (xs.length > track.cap) { xs.length = zs.length = track.cap; } }
-    // walk back from the stern along [stern, track...]; past the oldest point, carry on along the last segment
-    let px = sx, pz = sz, k = 0, acc = 0, dx = -sh, dz = ch;   // default direction: straight astern
-    const seg = (j) => { const qx = xs[j], qz = zs[j], l = Math.hypot(qx - px, qz - pz); return l; };
-    for (let i = 0; i <= WAKE_RINGS; i++) {
-      const u = i / WAKE_RINGS * wk.Lw;
-      while (k < xs.length) {
-        const l = seg(k);
-        if (l < 1e-3) { k++; continue; }
-        if (acc + l >= u) break;
-        acc += l; dx = (xs[k] - px) / l; dz = (zs[k] - pz) / l; px = xs[k]; pz = zs[k]; k++;
-      }
-      let wx, wz;
-      if (k < xs.length) { const l = seg(k), f = (u - acc) / l; dx = (xs[k] - px) / l; dz = (zs[k] - pz) / l; wx = px + (xs[k] - px) * f; wz = pz + (zs[k] - pz) * f; }
-      else { wx = px + dx * (u - acc); wz = pz + dz * (u - acc); }
-      const ox = wx - group.position.x, oz = wz - group.position.z;
-      wakePath[i].set(ox * ch + oz * sh, -ox * sh + oz * ch);
-      wakeY[i] = sea?.getHeight ? sea.getHeight(wx, wz) : 0;
-    }
-  };
-  const straightWake = () => { for (let i = 0; i <= WAKE_RINGS; i++) { wakePath[i].set(0, wk.z0 + i / WAKE_RINGS * wk.Lw); wakeY[i] = 0; } track.xs.length = track.zs.length = 0; };
-  straightWake();
   foam.renderOrder = 2; foam.castShadow = false; foam.receiveShadow = false;
   group.add(foam);
 
@@ -523,8 +490,6 @@ export function buildShipModel(type, opts = {}) {
       st.strike += (st.strikeTarget - st.strike) * (snap ? 1 : Math.min(1, dt * 0.6));
       fu.uStrike.value = st.strike;
       { const sp = Math.abs(o.speed || 0); const fm = foamMat.userData.u.uSpeed; fm.value += (sp - fm.value) * (snap ? 1 : Math.min(1, dt * 1.5)); }
-      // the stern wake follows the track at sea (not on a stage, in the duel or in the shipyard: dt 0 there)
-      if (dt > 0 && foam.visible) layWake(o.teleportSeq ?? 0, hu.uSea.value ? o.sea : null); else if (dt === 0) straightWake();
       const dmg = damageOverride || o.damage;
       if (dmg) this.setDamage(dmg);
       const cam = typeof window !== 'undefined' ? window.__game?.camera : null;
@@ -554,7 +519,7 @@ export function buildShipModel(type, opts = {}) {
         staff.visible = !dist;
       }
       // distant level: the lantern glow is drawn at night only (by day it is under a pixel and nearly transparent),
-      // the foam skirt and wake only when seen from above (from near sea level they are under a pixel high)
+      // the foam skirt only when seen from above (from near sea level it is under a pixel high)
       glow.visible = !dist || GLOBAL.uNight.value > 0.02;
       const above = camR > 0 ? (cam.position.y - group.position.y) / camR : 1;
       st.flat = dist && above < (st.flat ? 0.045 : 0.035);

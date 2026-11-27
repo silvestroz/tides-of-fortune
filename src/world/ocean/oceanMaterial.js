@@ -467,7 +467,9 @@ void main() {
   float shoreFoam = clamp( shore * mix( smoothstep( 0.15, 0.75, f1.g * 0.8 + shore * 0.45 ), 0.9, smoothstep( 0.12, 0.5, footprint ) ), 0.0, 1.0 );
   float fbreak = smoothstep( 0.0, 1.0, foamTex * 1.25 - ( 1.0 - min( foamAmt, 1.4 ) ) * 0.9 );
   float foam = clamp( fbreak * min( foamAmt * 1.5, 1.0 ), 0.0, 1.0 );
-  foam = max( foam, clamp( wakeBody, 0.0, 1.0 ) * 0.92 );
+  // the film curve squeezes everything above mid-grey together, so half-covered water still came out near white and
+  // the lace closed into a flat slab by day: the exponent gives the thin parts of the wake back their darkness
+  foam = max( foam, pow( clamp( wakeBody, 0.0, 1.0 ), 1.3 ) * 0.92 );
   // splash foam: broken lace that thins outward as it decays (the continuous wake body printed opaque white discs)
   foam = max( foam, smoothstep( 0.5, 0.95, foamTex * 0.85 + min( splashF, 1.0 ) * 0.5 ) * min( splashF * 1.3, 1.0 ) * 0.85 );
   // filter foam detail at distance so it reads as a soft wash instead of aliasing
