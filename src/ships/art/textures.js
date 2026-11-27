@@ -2,7 +2,8 @@
 //   getWoodTex()   RGBA data: R albedo multiplier (grain, plank tone, knots), G height (seams/grain, for bump),
 //                  B weathering / paint-chip mask, A brush-streak noise.  Tiles; 8 planks across V, ~6 m along U.
 //   getWoodTex(true)  the same wood for the detailed hull material (QUALITY.shipDetail), WOOD_DETAIL_SIZE texels a
-//                  side: R, B and A as above plus treenails at the butt joints; G is a height meant to be lit in true
+//                  side (twice the standard one, 5.6 MB with its mipmaps against 1.4; the same boards, seams of the
+//                  same width, finer grain): R, B and A as above plus treenails at the butt joints; G is a height meant to be lit in true
 //                  scale (materials.js RELIEF_M): every board laid at its own slight tilt and level, eased edges,
 //                  caulked seams, a few long brush ridges along the grain. Painted only when first asked for.
 //   getCanvasTex() RGBA data: R/G/B tint multiplier (cloth seams, patches, stains), A hole/tear noise.
@@ -10,7 +11,7 @@
 import * as THREE from 'three';
 import { fbm, hash2, mulberry32, clamp01, smooth } from './noise.js';
 
-export const WOOD_DETAIL_SIZE = 512;   // getWoodTex(true) side in texels
+export const WOOD_DETAIL_SIZE = 1024;   // getWoodTex(true) side in texels (the standard texture: 512)
 let _wood = null, _woodDetail = null, _canvas = null;
 const _flags = {};
 
@@ -27,6 +28,7 @@ export function getWoodTex(detail = false) {
   if (detail ? _woodDetail : _wood) return detail ? _woodDetail : _wood;
   const W = detail ? WOOD_DETAIL_SIZE : 512, H = W, PL = 8;
   const S = W / 512;   // seams and bevels are sized in texels of the 512 texture
+  const GO = 3 + Math.round(Math.log2(S));   // grain octaves: one more per doubling, finer fibres instead of blur
   const d = new Uint8Array(W * H * 4);
   const rnd = mulberry32(9127);
   // per-plank butt joint positions (staggered) and tones
@@ -50,7 +52,7 @@ export function getWoodTex(detail = false) {
       const tone = pl.tone[seg % 4];
       // grain: stretched noise along u with wobble
       const wob = fbm(u, v, 3, 12, pl.seed, 3) * 0.6;
-      const g1 = fbm(u, v * 1 + wob * 0.05, 4, 96, pl.seed + seg * 7, 3);
+      const g1 = fbm(u, v * 1 + wob * 0.05, 4, 96, pl.seed + seg * 7, GO);
       const rings = 0.5 + 0.5 * Math.sin((v * PL * 18 + wob * 9 + seg * 3.1) );
       let grain = 0.78 + 0.22 * g1 + 0.08 * (rings - 0.5);
       // knots
