@@ -2,11 +2,12 @@
 //   new WakeSystem(renderer, { size = 1024 texels, extent = 900 m })
 //   wakes.update(dt, time, ships, centerX, centerZ)   record ship trails + render the wake field
 //   wakes.texture        RGBA HalfFloat:  r = foam 0..~1.5, g = wake wave height (m, signed), b = churned/aerated water 0..1, a = hull mask
-//   wakes.uniforms       { uWakeTex, uWakeCenter (vec2), uWakeExtent (float) }  — shared into the ocean material
+//   wakes.uniforms       { uWakeTex, uWakeCenter (vec2), uWakeExtent (float), uWakeTexel (float, metres per texel) }  — shared into the ocean material
 //   wakes.addFoam(x, z, radius, amount)   (API extension) transient foam splash (cannonball splashes, sinking ships)
 // Each ship keeps a history of points (laid every ~1.5 m of travel). A triangle-strip ribbon follows that history:
 // width grows with distance from the bow at the Kelvin half-angle (19.5°), so the V arms bend when the ship turns.
-// The fragment shader draws: feathery Kelvin arms with diverging ripples, a bow cushion, a churned centre trail
+// The fragment shader draws: feathery Kelvin arms with diverging ripples, a raised bow wave (a crest that starts
+// against the stem, peels off each bow and joins the arm; ship.slam makes it surge), a churned centre trail
 // behind the stern, all fading with age and scaled by the speed the ship had when it laid that point.
 // A teleport (ship.teleportSeq changes) or a jump of more than JUMP metres clears a ship's history.
 import * as THREE from 'three';
@@ -20,7 +21,7 @@ const JUMP = 40;               // metres: a bow that moved farther than this sin
 
 const ribbonVert = /* glsl */`
 attribute vec4 aWake;   // x: lateral metres (signed), y: distance from bow (m), z: age (s), w: speed at the time (m/s)
-attribute vec4 aShip;   // x: half beam, y: length, z: half width at this point, w: current speed
+attribute vec4 aShip;   // x: half beam, y: length, z: half width at this point, w: bow slam 0..1 (ship.slam)
 uniform vec2 uCenter; uniform float uExtent;
 varying vec4 vWake; varying vec4 vShip;
 void main() {
@@ -40,7 +41,7 @@ float vnoise( vec2 p ) {
 }
 void main() {
   float lat = vWake.x, d = vWake.y, age = vWake.z, spd = vWake.w;
-  float hb = vShip.x, L = vShip.y, hw = vShip.z;
+  float hb = vShip.x, L = vShip.y, hw = vShip.z, surge = vShip.w;
   float a = abs( lat );
   float sp = clamp( spd / 9.0, 0.0, 1.4 );
   float edge = a / max( hw, 0.01 );                       // 0 centre .. 1 ribbon edge (arm line ~0.86)
@@ -52,7 +53,7 @@ void main() {
   float armPos = 0.86;
   float armW = 0.035 + 0.07 * smoothstep( 0.0, 160.0, d );
   float arm = exp( -pow( ( edge - armPos ) / armW, 2.0 ) );
-  arm *= smoothstep( -2.0, 6.0, d );
+  arm *= smoothstep( L * 0.12, L * 0.6, d );   // forward of that the bow wave carries the crest and hands it to the arm
   // break the arm into feathered clumps (each diverging crest makes its own foam patch)
   float clump = smoothstep( 0.25, 0.75, vnoise( vec2( d * 0.22, sign( lat ) * 3.0 ) ) * 0.7 + n2 * 0.5 );
   arm *= mix( 1.0, clump, smoothstep( 8.0, 40.0, d ) );
@@ -64,21 +65,38 @@ void main() {
   float armFade = fadeArm * exp( -d / 55.0 ) * smoothstep( 0.0, 0.6, n * 0.8 + 0.4 );
   float armFoam = ( arm * ( 0.45 + 0.6 * n ) + diver * 0.4 * n2 ) * armFade * sp;
 
-  // --- bow cushion: foam piled along the hull from the stem back over the fore third
-  float onHull = smoothstep( -3.0, 0.0, d ) * ( 1.0 - smoothstep( L * 0.3, L * 0.85, d ) );
-  float bowSide = exp( -pow( ( a - hb * 1.05 ) / ( 1.2 + 0.03 * d ), 2.0 ) );
-  float stem = exp( -pow( d / 2.2, 2.0 ) ) * exp( -pow( a / ( hb * 0.9 + 0.5 ), 2.0 ) );
-  // hull-hugging foam along the whole waterline (thicker forward), plus the stem roll
+  // --- bow wave: water piled up at the stem that peels off each bow as a low rolled crest and joins the Kelvin arm.
+  // The crest line starts against the pointed stem (hullW: half breadth of the hull at d) and leaves it at a growing
+  // angle. Its cross-section is steep on the outer (leading) face and slopes back gently toward the hull.
+  // A bow slam (surge) makes it higher, wider and whiter for as long as ship.slam lasts (about a second).
+  float way = smoothstep( 0.15, 0.6, sp );
+  float sizeK = clamp( hb * 0.25, 0.5, 1.6 );
+  float hullW = hb * min( 1.0, pow( max( d, 0.0 ) / ( L * 0.24 ), 0.6 ) );
+  float crestLine = mix( hullW + 0.5, armPos * hw, smoothstep( 0.0, L * 0.7, d ) );
+  float cx = a - crestLine;                                    // metres outboard of the crest line
+  float cOut = ( 0.8 + 0.4 * surge ) * sqrt( sizeK ) + 0.035 * max( d, 0.0 ), cIn = cOut * 2.7;
+  float crest = exp( -pow( cx / ( cx > 0.0 ? cOut : cIn ), 2.0 ) );
+  float bowRise = smoothstep( -2.5, L * 0.06, d ) * ( 1.0 - smoothstep( L * 0.3, L * 0.75, d ) );
+  float bowWave = crest * bowRise * way;
+  // foam: a bright broken roll astride the crest (so the sea shader lights one face and shades the other), lacy
+  // water behind it thinning toward the hull. The break-up noise streams aft so the white water is seen to run
+  // along the hull instead of being printed on it.
+  float run = vnoise( vec2( ( d - uTime * 5.0 ) * 0.45, lat * 0.8 ) );
+  float lead = exp( -pow( ( cx - 0.15 * cOut ) / ( 1.1 * cOut ), 2.0 ) );
+  float behind = exp( -pow( cx / ( cx > 0.0 ? cOut : cIn * 1.3 ), 2.0 ) );
+  float bowFade = smoothstep( -2.5, L * 0.04, d ) * ( 1.0 - smoothstep( L * 0.35, L * 0.9, d ) );
+  float bowFoam = max( lead * ( 0.8 + 0.35 * surge ) * ( 0.5 + 0.7 * run ), behind * ( 0.16 + 0.24 * n2 + 0.22 * surge ) * ( 0.4 + 0.9 * run ) ) * bowFade * way;
+  // hull-hugging foam along the whole waterline (thicker forward): kept thin so the sea shader breaks it into lace
   float alongHull = smoothstep( -3.0, 0.0, d ) * ( 1.0 - smoothstep( L * 0.85, L * 1.05, d ) );
-  float hugW = mix( 2.2, 1.0, smoothstep( 0.0, L, d ) );
-  float hug = exp( -pow( max( a - hb * 0.85, 0.0 ) / hugW, 2.0 ) ) * step( hb * 0.55, a ) * alongHull;
-  float bow = ( bowSide * onHull * 1.2 + stem * 1.4 + hug * 0.7 ) * ( 0.55 + 0.65 * n2 ) * smoothstep( 0.15, 0.6, sp ) * fadeArm;
+  float hugW = mix( 1.5, 1.0, smoothstep( 0.0, L, d ) );
+  float hug = exp( -pow( max( a - hullW * 0.85, 0.0 ) / hugW, 2.0 ) ) * step( hullW * 0.55, a ) * alongHull;
+  float bow = max( bowFoam, hug * 0.35 * ( 0.45 + 0.75 * n2 ) * way ) * fadeArm;
   // waterline collar: lapping foam around the hull footprint, even at rest; thicker at the bow. Kept narrow and broken:
   // the footprint is the design waterline, and when the ship sits in a trough or on a crest the real waterline moves
   // in or out of it, so a wide solid collar showed as a flat pale slab detached from the hull (the ship's own foam
   // skirt follows the wave and carries the contact line)
   float collarW = 0.7 + 0.6 * exp( -d / ( L * 0.3 ) ) + 0.6 * sp;
-  float collar = exp( -pow( max( a - hb * 0.82, 0.0 ) / collarW, 2.0 ) ) * step( hb * 0.5, a ) * alongHull
+  float collar = exp( -pow( max( a - hullW * 0.82, 0.0 ) / collarW, 2.0 ) ) * step( hullW * 0.5, a ) * alongHull
                + exp( -pow( ( d - L ) / 1.6, 2.0 ) ) * step( a, hb * 1.0 ) * 0.6;
   collar *= smoothstep( 0.35, 0.8, vnoise( vec2( d * 0.8 + uTime * 0.7, lat * 2.0 ) ) ) * step( age, 1.5 );
   bow += collar * ( 0.45 + 0.35 * sp );
@@ -109,7 +127,10 @@ void main() {
   // --- wake wave height: the arm crest + transverse waves between the arms (λ = 2π v² / g)
   float k = 9.81 / max( spd * spd, 4.0 );
   float trans = sin( d * k - 1.57 ) * smoothstep( armPos, 0.2, edge ) * 0.25 * exp( -d / 90.0 );   // transverse waves die out behind the ship
-  float h = ( arm * 0.55 + trans + bowSide * onHull * 0.6 ) * fadeArm * sp * clamp( hb * 0.25, 0.4, 1.5 );
+  float h = ( arm * 0.55 + trans ) * fadeArm * sp * clamp( hb * 0.25, 0.4, 1.5 );
+  // bow wave height (m): a fraction of a metre at cruise, up to about 2 m for a big hull at speed or on a slam;
+  // faded out under the hull so the raised water never shows through a deck
+  h += bowWave * min( sizeK * ( 0.3 + 0.7 * sp ) * ( 1.0 + 1.0 * surge ), 2.2 ) * smoothstep( hullW - 2.0, hullW - 0.4, a ) * fadeArm;
   h -= trailMask * 0.15 * fadeTrail * sp;      // flattened trail (glassy slick)
   float churn = clamp( trailMask * exp( -age / 10.0 ), 0.0, 1.0 ) * sp * smoothstep( -2.0, 6.0, ds );   // starts at the stern, not under the hull   // arms no longer tint the sea turquoise
   float hull = smoothstep( 0.0, 1.0, d ) * ( 1.0 - smoothstep( L - 1.0, L, d ) ) * step( a, hb * 0.92 );
@@ -169,6 +190,7 @@ export class WakeSystem {
       uWakeCenter: { value: this.center },
       uSplashCenter: { value: this._splashCenter },
       uWakeExtent: { value: extent },
+      uWakeTexel: { value: extent / size },
     };
     this.camera = new THREE.Camera();
     this.trails = new Map();     // ship -> { pts: [{x,z,hx,hz,t,spd}], last:{x,z} }
@@ -295,7 +317,7 @@ export class WakeSystem {
       if (si >= this.maxShips) break;
       const base = si * stride;
       const hb = (s.beam || 8) * 0.5, L = s.length || 30;
-      const cur = Math.max(0, s.speed || 0);
+      const cur = Math.max(0, s.speed || 0), slam = s.slam || 0;
       // point list: a cushion point ahead of the stem, then history
       const head = tr.head, pts = tr.pts, cu = this._cushion;
       cu.x = head.x + head.hx * 3; cu.z = head.z + head.hz * 3; cu.hx = head.hx; cu.hz = head.hz; cu.t = t; cu.spd = cur;
@@ -323,7 +345,7 @@ export class WakeSystem {
           const w = collapsed ? 0 : hw;
           pos[v * 3] = P.x + rx * sg * w; pos[v * 3 + 1] = 0; pos[v * 3 + 2] = P.z + rz * sg * w;
           aw[v * 4] = sg * w; aw[v * 4 + 1] = d; aw[v * 4 + 2] = age; aw[v * 4 + 3] = collapsed ? 0 : spd;
-          as[v * 4] = hb; as[v * 4 + 1] = L; as[v * 4 + 2] = hw; as[v * 4 + 3] = cur;
+          as[v * 4] = hb; as[v * 4 + 1] = L; as[v * 4 + 2] = hw; as[v * 4 + 3] = slam;
         }
       }
       si++;
