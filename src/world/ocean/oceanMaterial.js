@@ -497,7 +497,8 @@ void main() {
   // On foam the relief stays a light modelling, and only on the wake's own foam: a strong darkening printed the far
   // flank of the bow wave as a grey smear, like smoke, wherever it crossed a whitecap patch.
   foamLit *= mix( 1.0, clamp( 0.94 + wakeRelief * 0.45, 0.82, 1.06 ), reliefK * clamp( wakeFoam / max( foam, 0.05 ), 0.0, 1.0 ) );
-  col *= 1.0 + wakeRelief * 0.5 * reliefK;
+  // the water keeps the lit face in full; its dark flank is held back, or it drew a thin dark line along the bow wave
+  col *= 1.0 + max( wakeRelief, -0.15 ) * 0.5 * reliefK;
   foam = max( foam, shoreFoam );
   col = mix( col, foamLit, foam );
 

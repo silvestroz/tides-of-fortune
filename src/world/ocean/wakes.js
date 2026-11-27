@@ -114,7 +114,7 @@ void main() {
   collar *= smoothstep( 0.35, 0.8, vnoise( vec2( d * 0.8 + uTime * 0.7, latH * 2.0 ) ) ) * step( age, 1.5 );
   bow += collar * ( 0.45 + 0.35 * sp );
 
-  // --- stern trail: the water the hull has churned, left on the stern's track. Dense white for about a ship length
+  // --- stern trail: the water the hull has churned, left on the stern's track. Dense white for about two ship lengths
   // behind the stern post (kept under 1.1, the density the sea shader paints solid: turbulent water always shows
   // some holes), then the same pattern erodes: holes open and grow, the foam draws out into
   // streaks and patches with dark water between them, the band widens and its edges wander. The pattern depends on
@@ -123,24 +123,24 @@ void main() {
   float nA = vnoise( vec2( latH * 0.5, u * 0.17 ) );                  // blotches a few metres long
   float nS = vnoise( vec2( latH * 1.1 + 3.0, u * 0.045 ) );            // streaks drawn out along the track
   float wob = vnoise( vec2( u * 0.13, latH > 0.0 ? 3.7 : 11.3 ) );    // each edge wanders on its own
-  float tw = hb * ( 0.8 + 0.012 * back ) * ( 0.7 + 0.6 * wob );
+  float tw = hb * ( 0.95 + 0.014 * back ) * ( 0.7 + 0.6 * wob );
   float body = exp( -pow( aH / tw, 2.0 ) ) * smoothstep( -L * 0.1, 2.0, ds );   // starts under the counter, not alongside the hull
-  float dense = exp( -back / L );
+  float dense = exp( -back / ( L * 2.2 ) );
   float spT = min( sp * ( 1.6 - 0.6 * sp ), 1.1 );   // the trail is the heading cue: it must read at cruising speed too
-  float thr = mix( 0.22, 0.55, smoothstep( 0.0, L * 5.0, back ) );
+  float thr = mix( 0.16, 0.5, smoothstep( 0.0, L * 10.0, back ) );
   float broken = smoothstep( thr, thr + 0.22, nS * 0.6 + nA * 0.5 ) * ( 0.7 + 0.5 * nA );
   float trail = body * mix( broken * fadeTrail, 0.6 + 0.5 * nA, dense ) * spT;
   // a thin veil down the middle keeps the trail one continuous stroke from the battle camera, where the patches alone
   // broke into a dotted string
   float veilW = tw * mix( 0.75, 0.45, smoothstep( 0.0, 140.0, back ) );
-  trail = max( trail, body * exp( -pow( aH / max( veilW, 0.5 ), 2.0 ) ) * exp( -back / 60.0 ) * ( 0.3 + 0.2 * nA ) * fadeTrail * spT );
+  trail = max( trail, body * exp( -pow( aH / max( veilW, 0.5 ), 2.0 ) ) * exp( -back / 120.0 ) * ( 0.38 + 0.22 * nA ) * fadeTrail * spT );
   // streaks peeling off the quarters, broken into dashes
   trail += exp( -pow( ( aH - tw * 1.1 ) / ( 0.6 + 0.02 * back ), 2.0 ) ) * smoothstep( -4.0, 4.0, ds ) * exp( -back / 50.0 ) * 0.5 * smoothstep( 0.3, 0.7, nS ) * spT * fadeTrail;
 
   // wake foam stays a narrow trail near the ship: everything fades with distance behind the stern so the Kelvin V never
   // paints a hundreds-of-metres pale wedge over the sea
   float far = exp( -max( d - L - 40.0, 0.0 ) / 45.0 );
-  float foam = armFoam * far + bow + trail * mix( 0.35, 1.0, far );
+  float foam = armFoam * far + bow + trail * mix( 0.55, 1.0, far );
 
   // --- wake wave height: the arm crest + transverse waves between the arms (λ = 2π v² / g)
   float k = 9.81 / max( spd * spd, 4.0 );
