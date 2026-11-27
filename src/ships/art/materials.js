@@ -114,10 +114,11 @@ vec3 shipPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDirection
 //   strakes of the planked skin (the analytic seams, kS): each strake at its own tilt, up to STRAKE_M metres across
 //     its width, and a rounded caulked groove GROOVE_M deep; no fetch. The wood texture's boards (another width)
 //     only count for SKIN_K there.
-//   Small parts carry the texture at a smaller scale than the decks (BOARD_UV texture repeats per metre across the
-//   boards there): the height shrinks with the boards, so that the slopes stay those of the decks.
+//   Only where the texture is laid as planking: decks, bulwarks and the like carry about half a repeat per metre,
+//   while small parts (posts, rails, frames) show the whole texture on each face, where the boards' relief would
+//   read as tiny bricks. It goes between BOARD_UV repeats per metre, and gilding (metal) takes none.
 // All of it fades between RELIEF_FADE metres from the camera, and the two fetches are skipped beyond.
-const RELIEF_M = 0.06, STRAKE_M = 0.028, GROOVE_M = 0.012, SKIN_K = 0.3, BOARD_UV = 0.53, RELIEF_FADE = [55, 110];
+const RELIEF_M = 0.06, STRAKE_M = 0.028, GROOVE_M = 0.012, SKIN_K = 0.3, BOARD_UV = [0.7, 1.4], RELIEF_FADE = [55, 110];
 const RELIEF_GLSL = /* glsl */`
   { vec2 sUv = vec2(vLPos.z / 6.0, vLPos.y / 2.24);
     vec2 uvX = mix(dFdx(vWUv), dFdx(sUv), isSkin), uvY = mix(dFdy(vWUv), dFdy(sUv), isSkin);
@@ -126,13 +127,14 @@ const RELIEF_GLSL = /* glsl */`
     float dS = plank * (sLay * ${STRAKE_M.toFixed(4)} + sign(sF) * sT * (1.0 - sT) * ${(6 * GROOVE_M / 0.14).toFixed(4)});
     vec2 dHm = dS * vec2(dFdx(kS), dFdy(kS));
     vec2 pxM = max(vec2(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))), vec2(1e-5));
-    float relK = (1.0 - smoothstep(${RELIEF_FADE[0].toFixed(1)}, ${RELIEF_FADE[1].toFixed(1)}, vDist)) * (0.45 + 0.55 * grain) * (1.0 - vSurf.z);
+    float relK = (1.0 - smoothstep(${RELIEF_FADE[0].toFixed(1)}, ${RELIEF_FADE[1].toFixed(1)}, vDist)) * (0.45 + 0.55 * grain) * (1.0 - vSurf.z) * (1.0 - vSurf.x);
+    float uvPerM = max(length(uvX) / pxM.x, length(uvY) / pxM.y);
+    relK *= 1.0 - smoothstep(${BOARD_UV[0].toFixed(2)}, ${BOARD_UV[1].toFixed(2)}, uvPerM);
     if (relK > 0.0) {
       vec2 uv0 = mix(vWUv, sUv + vec2(0.0, step(0.0, vLPos.x) * 0.37), isSkin);
       float e = ${(1 / WOOD_DETAIL_SIZE).toFixed(8)};
       vec2 gH = (vec2(textureGrad(uWood, uv0 + vec2(e, 0.0), uvX, uvY).g, textureGrad(uWood, uv0 + vec2(0.0, e), uvX, uvY).g) - wt.g) / e;
-      float lay = min(1.0, ${BOARD_UV.toFixed(2)} / max(length(uvX) / pxM.x, length(uvY) / pxM.y));
-      dHm += vec2(dot(gH, uvX), dot(gH, uvY)) * ${RELIEF_M.toFixed(4)} * lay * mix(1.0, ${SKIN_K.toFixed(2)}, isSkin);
+      dHm += vec2(dot(gH, uvX), dot(gH, uvY)) * ${RELIEF_M.toFixed(4)} * mix(1.0, ${SKIN_K.toFixed(2)}, isSkin);
       dH += relK * dHm / pxM;
     } }
 `;
