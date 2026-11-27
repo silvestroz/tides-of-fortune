@@ -13,7 +13,8 @@
 //   fx.flotsam(position, n, { fx, fz, len, sx, sz })  barrels thrown overboard from the hold (I), drift astern and sink
 //   fx.bubbles(position, radius, amount)              foamy boil at the surface (sinking ships)
 //   fx.foamRing(position, radius)                     expanding foam ring on the water
-//   fx.bowSlam(ship, strength 0..1)                   two sheets of spray thrown from the stem + a foam patch on the
+//   fx.bowSlam(ship, strength 0..1)                   a short sheet of white water heaved up each bow (large soft puffs
+//                                                     + droplet clusters that stay with the hull) + a foam patch on the
 //                                                     sea (+ a soft thump for the player's ship). Fired by update()
 //                                                     at each peak of ship.slam (see SLAM_* below); callable directly
 //   fx.fire(...) handle also has .intensity (0..1, settable), .offset (local Vector3)
@@ -305,43 +306,50 @@ export class FX {
   }
   _oldestRing() { const R = this.rd; let b = 0; for (let i = 1; i < R.n; i++) if (R.age[i] / R.life[i] > R.age[b] / R.life[b]) b = i; return b; }
 
-  // Bow slam: the stem drives into a crest and throws a sheet of spray to each side, up and outward, carried
-  // along with the ship; a foam patch is left on the sea where it hit. Sizes follow the ship's length.
+  // Bow slam: the stem drives into a crest and heaves a short sheet of white water up each bow. The sheet is born on
+  // the crest of the bow wave (same line as the wake shader's, see src/world/ocean/wakes.js: against the stem, then
+  // leaving the hull), rises, curls outward and falls back beside the hull. It is made of a few large soft puffs
+  // (the lit, self-shadowed smoke frame, which is what gives it body) topped with droplet clusters. Everything keeps
+  // nearly all of the ship's ground velocity and has no drag, so the sheet stays with the bow instead of being left
+  // behind as a trail. A foam patch is stamped where the bow hit. Sizes follow the ship's length.
   bowSlam(ship, strength = 1) {
     const g = this.game, P = this.smokePS, p = P.p;
-    const k = Math.max(0, Math.min(1, strength)), L = ship.length || 30, B = ship.beam || 8;
+    const k = Math.max(0, Math.min(1, strength)), L = ship.length || 30, hb = (ship.beam || 8) * 0.5;
     const z = Math.pow(L / 30, 0.6);   // sprite and throw scale: a 30 m hull is 1
     const fx = Math.sin(ship.heading), fz = -Math.cos(ship.heading), rx = -fz, rz = fx;   // forward, starboard
-    const bx = ship.position.x + fx * L * 0.46, bz = ship.position.z + fz * L * 0.46, wy = this.waterY(bx, bz);
-    const way = Math.min(1.3, Math.max(0, ship.speed) / 5);   // through-water speed: more way, further throw
-    const vx = ship.velocity.x * 0.8, vz = ship.velocity.z * 0.8;   // the sheets travel with the hull
-    const reach = (0.45 + 0.85 * k) * (0.6 + 0.4 * way) * Math.sqrt(z);
+    const bx = ship.position.x + fx * L * 0.5, bz = ship.position.z + fz * L * 0.5, wy = this.waterY(bx, bz);
+    const way = Math.min(1.3, Math.max(0, ship.speed) / 5);   // through-water speed: more way, higher throw
+    const reach = (0.55 + 0.6 * k) * (0.6 + 0.4 * way) * Math.sqrt(z);
+    const span = L * 0.2, low = QUALITY.tier === 'low' ? 0.6 : 1;
     this._slams++;
-    g.ocean?.addFoam?.(bx, bz, B * (0.45 + 0.55 * k), 0.3 + 0.5 * k);
-    // streaked droplets, alternating sides, born just outside the flare of the bow (inside the hull they would be hidden)
-    const n = Math.round((12 + 52 * k) * PM * (QUALITY.tier === 'low' ? 0.6 : 1));
-    for (let i = 0; i < n; i++) {
-      const side = i & 1 ? 1 : -1, aft = this.r() * this.r() * L * 0.2;
-      const out = side * (B * 0.5 * Math.min(1, Math.pow(aft / (L * 0.24), 0.6)) + 0.25 + this.r() * 0.5);
+    g.ocean?.addFoam?.(bx, bz, hb * (0.9 + 1.1 * k), 0.3 + 0.5 * k);
+    for (let i = 0, nb = Math.round((8 + 14 * k) * PM * low), n = nb + Math.round((6 + 14 * k) * PM * low); i < n; i++) {
+      const body = i < nb, side = i & 1 ? 1 : -1, u = this.r() * this.r(), aft = u * span;   // denser toward the stem
+      const t = Math.min(1, aft / (L * 0.7)), peel = t * t * (3 - 2 * t);
+      const out = side * (hb * Math.min(1, Math.pow(aft / (L * 0.24), 0.6)) * (1 - peel) + 0.5 + peel * (hb * 0.75 + aft * 0.354 + 2.15) + this.r() * 0.7);
+      const carry = 0.9 + this.r() * 0.07;   // slightly slower than the hull: the sheet slides aft along the bow
       p.reset();
-      p.x = bx - fx * aft + rx * out; p.y = wy + 0.2 + this.r() * 0.9 * z; p.z = bz - fz * aft + rz * out;
-      const so = side * (2.5 + this.r() * 5.5) * reach, sf = (0.5 + this.r() * 3) * reach, up = (4.5 + this.r() * 7) * reach;
-      p.vx = vx + rx * so + fx * sf; p.vy = up; p.vz = vz + rz * so + fz * sf;
-      p.accel = -12; p.drag = 0.35; p.frame = F_SPRAY;
-      p.life = 0.9 + this.r() * 0.8; p.s0 = (0.7 + this.r() * 0.6) * z * PS; p.s1 = (2.2 + this.r() * (1.8 + 1.4 * k)) * z * PS; p.sizePow = 1.2;
-      p.rot = this.r() * 6.28; p.stretch = 0.03; p.killWater = 1;   // low stretch: most of the velocity is the ship's own
-      p.r = 0.96; p.g = 0.99; p.b = 1; p.a = 0.55 + 0.35 * k; p.fadeIn = 0; p.fadePow = 1.5;
-      P.emit();
-    }
-    // a little mist rolling off each bow (soft puffs, low alpha)
-    for (let i = 0, m = Math.round(2 + 6 * k); i < m; i++) {
-      const side = i & 1 ? 1 : -1, aft = this.r() * L * 0.12, out = side * (B * 0.5 * Math.min(1, Math.pow(aft / (L * 0.24), 0.6)) + 0.6);
-      p.reset();
-      p.x = bx - fx * aft + rx * out; p.y = wy + 0.8 + this.r() * 1.5 * z; p.z = bz - fz * aft + rz * out;
-      p.vx = vx + rx * side * (1.5 + this.r() * 2.5) * reach; p.vy = (2 + this.r() * 3) * reach; p.vz = vz + rz * side * (1.5 + this.r() * 2.5) * reach;
-      p.accel = -5; p.drag = 0.9; p.wind = 0.25; p.frame = F_SMOKE;
-      p.life = 1 + this.r() * 0.8; p.s0 = 1.5 * z * PS; p.s1 = (3.5 + 3 * k) * z * PS; p.rot = this.r() * 6.28;
-      p.r = 0.93; p.g = 0.96; p.b = 1; p.a = 0.14 + 0.22 * k; p.fadeIn = 0.1; p.fadePow = 1.4;
+      p.x = bx - fx * aft + rx * out; p.z = bz - fz * aft + rz * out;
+      p.vx = ship.velocity.x * carry; p.vz = ship.velocity.z * carry;
+      p.rot = this.r() * 6.28;
+      if (body) {
+        // further aft the puffs start lower, so the sheet is seen running back from the stem
+        p.y = wy + (0.1 - 0.7 * u) * z;
+        const so = side * (1.0 + this.r() * 2.2) * reach, up = (3.2 + this.r() * 3.2) * reach;
+        p.vx += rx * so; p.vy = up; p.vz += rz * so;
+        p.accel = -11; p.frame = F_SMOKE; p.rotV = this.rs() * 0.8;
+        p.life = 0.75 + this.r() * 0.45 + 0.2 * k; p.s0 = (1.5 + this.r() * 0.7) * z * PS; p.s1 = (3.2 + this.r() * 1.6 + 1.2 * k) * z * PS; p.sizePow = 1.6;
+        // over-bright warm albedo: the smoke frame's shading self-shadows the puff and tints its ambient blue,
+        // which is right for powder smoke and left white water grey
+        p.r = 1.3; p.g = 1.24; p.b = 1.12; p.a = 0.75 + 0.25 * k; p.fadeIn = 0.12; p.fadePow = 1.2;
+      } else {
+        p.y = wy + (0.4 + this.r() * 0.8) * z;
+        const so = side * (2.0 + this.r() * 3.5) * reach, up = (5 + this.r() * 4.5) * reach;
+        p.vx += rx * so + fx * this.r() * 1.5 * reach; p.vy = up; p.vz += rz * so + fz * this.r() * 1.5 * reach;
+        p.accel = -12; p.frame = F_SPRAY; p.stretch = 0.02; p.killWater = 1;
+        p.life = 0.7 + this.r() * 0.5; p.s0 = (0.9 + this.r() * 0.5) * z * PS; p.s1 = (2.2 + this.r() * 1.2 + 0.8 * k) * z * PS; p.sizePow = 1.3;
+        p.r = 1; p.g = 1; p.b = 1; p.a = 0.7 + 0.3 * k; p.fadeIn = 0; p.fadePow = 1.5;
+      }
       P.emit();
     }
     if (ship === g.player && k >= SLAM_SOUND_MIN) g.audio?.play?.('slam', { volume: k });
