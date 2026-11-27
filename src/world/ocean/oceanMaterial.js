@@ -467,6 +467,9 @@ void main() {
   float shoreFoam = clamp( shore * mix( smoothstep( 0.15, 0.75, f1.g * 0.8 + shore * 0.45 ), 0.9, smoothstep( 0.12, 0.5, footprint ) ), 0.0, 1.0 );
   float fbreak = smoothstep( 0.0, 1.0, foamTex * 1.25 - ( 1.0 - min( foamAmt, 1.4 ) ) * 0.9 );
   float foam = clamp( fbreak * min( foamAmt * 1.5, 1.0 ), 0.0, 1.0 );
+  // a soft veil under dense whitecap patches: thresholded alone, a large patch showed dark water in every cell of the
+  // lace and read as a honeycomb; up close only (from range the lace already resolves to its mean)
+  foam = max( foam, smoothstep( 0.45, 1.0, crest ) * 0.5 * ( 1.0 - smoothstep( 0.9, 2.5, footprint ) ) );
   // the film curve squeezes everything above mid-grey together, so half-covered water still came out near white and
   // the lace closed into a flat slab by day: the exponent gives the thin parts of the wake back their darkness
   foam = max( foam, pow( clamp( wakeBody, 0.0, 1.0 ), 1.3 ) * 0.92 );
@@ -485,13 +488,15 @@ void main() {
   // a wake crest has relief: the face turned to the light is brighter, the face turned away and the steep flanks
   // are darker, the top catches the sky. Deliberately stronger than the true slope would give: the water body is
   // lit almost flat and foam, close to white, even more so, which printed the bow wave as a pale band lying on the
-  // sea. Foam is mostly darkened (its lit value already sits at the top of the range), the top of the crest stays white.
+  // sea. The water takes most of it; foam only a light share (see below).
   float wakeRelief = clamp( -dot( wakeSlope, Lh ) * ( 0.4 + 0.6 * length( uLightDir.xz ) ) * 2.4, -0.5, 0.7 )
                    - min( length( wakeSlope ) * 1.5, 1.0 ) * 0.2 + ( smoothstep( 0.0, 0.9, wk.g * wakeEdge ) - 0.3 ) * 0.3;
   // only where a wake wave stands (bow wave, Kelvin arm): on flat water, the stern trail and every other foam
   // (whitecaps, surf) there is no relief to shade
   float reliefK = smoothstep( 0.03, 0.2, wk.g * wakeEdge + length( wakeSlope ) * 0.5 );
-  foamLit *= mix( 1.0, clamp( 0.8 + wakeRelief * 1.3, 0.42, 1.06 ), reliefK );
+  // On foam the relief stays a light modelling, and only on the wake's own foam: a strong darkening printed the far
+  // flank of the bow wave as a grey smear, like smoke, wherever it crossed a whitecap patch.
+  foamLit *= mix( 1.0, clamp( 0.94 + wakeRelief * 0.45, 0.82, 1.06 ), reliefK * clamp( wakeFoam / max( foam, 0.05 ), 0.0, 1.0 ) );
   col *= 1.0 + wakeRelief * 0.5 * reliefK;
   foam = max( foam, shoreFoam );
   col = mix( col, foamLit, foam );
