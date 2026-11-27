@@ -108,6 +108,7 @@ function lodNearM() { return QUALITY.shipLodNearM ?? LOD_NEAR_M; }
 // what the distant geometry leaves out (rails, port lids, deck furniture, stern carving: all under 1.5 m, most under
 // 1 m) is a pixel or less; a taller picture pushes them out in proportion, up to twice.
 export const LOD_DIST_M = 1000, LOD_DIST_BACK_M = 900;
+const LAMP_REACH_DETAIL = 1.2;   // lantern light reach of detailed ships (QUALITY.shipDetail) over the standard one
 function lodDistScale() { return Math.max(1, Math.min(2, window.innerHeight * (window.devicePixelRatio || 1) / 1080)); }
 function lodDistM() { return (QUALITY.shipLodDistM ?? LOD_DIST_M) * lodDistScale(); }
 function lodDistBackM() { return (QUALITY.shipLodDistBackM ?? LOD_DIST_BACK_M) * lodDistScale(); }
@@ -466,6 +467,10 @@ export function buildShipModel(type, opts = {}) {
   }
   if (info.lights[0]) hu.uLampB.value.set(info.lights[0].x, info.lights[0].y, info.lights[0].z, 5 + spec.length * 0.08);
   su.uLampA.value = hu.uLampA.value; su.uLampB.value = hu.uLampB.value;
+  // detailed ships (QUALITY.shipDetail): the lanterns reach a little farther and their flame flickers, as a pool
+  // that breathes on hull and sails alike (the two materials share these vectors)
+  const lampReach = QUALITY.shipDetail ? [hu.uLampA.value.w * LAMP_REACH_DETAIL, hu.uLampB.value.w * LAMP_REACH_DETAIL] : null;
+  const lampPhase = (seed % 97) * 0.37;
   const piv = hu.uPiv.value;
   for (let i = 0; i < 8; i++) piv[i].copy(rig.pivots[i]);
   const st = { set: opts.sailSetting ?? 0.5, brace: 0, boom: 0, fill: 1, side: 1, luff: 0, strike: 0, strikeTarget: 0, flagYaw: 0, hullD: 0, sailD: 0, far: false, dist: false, flat: false };
@@ -543,6 +548,10 @@ export function buildShipModel(type, opts = {}) {
         if (w) { hu.uWP.value.set(w[0], w[1], w[2], Math.max(1, w[3])); hu.uWQ.value.set(w[4], w[5], Math.max(0.5, w[6]), 0); hu.uWH.value.set(w[7], w[8], w[9], w[10]); }
         else { hu.uWP.value.set(0, 0, 0, 1); hu.uWH.value.set(0, 0, 0, 0); } }
       glowGeo.setDrawRange(0, hu.uSea.value ? Infinity : info.sternLanterns.length);   // deck lantern: sea only
+      if (lampReach && hu.uSea.value && GLOBAL.uNight.value > 0) {
+        const f = (a) => 1 + 0.05 * Math.sin(t * 11 + a) + 0.035 * Math.sin(t * 23 + a * 2.3) + 0.03 * Math.sin(t * 5.3 + a * 0.7);
+        hu.uLampA.value.w = lampReach[0] * f(lampPhase); hu.uLampB.value.w = lampReach[1] * f(lampPhase + 1.7);
+      }
       // distant level with its own hysteresis: lighter hull geometry, the same sails, no ensign staff (a tenth of a
       // pixel wide), sails and flags culled against the view like the hull (their animation moves them a few pixels
       // at most at that range)

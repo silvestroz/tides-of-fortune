@@ -10,10 +10,12 @@
 //   makeHullMaterial()  -> material with .userData.u { uHullDmg, uWear (weathering 0..1, src/data/hullWear.js), uSea, uLampA, uLampB }
 //     With QUALITY.shipDetail (Ultra, read when the material is made) every hull material takes the detailed program
 //     ('shipHull_…d') and the detailed wood texture in place of the standard ones, which stay as they are: it adds
-//     the plank relief in true scale (RELIEF_GLSL below), which the standard bump loses in close-up.
+//     the plank relief in true scale (RELIEF_GLSL below), which the standard bump loses in close-up, and a richer
+//     lantern light at night (LAMP_GLOW_FRAG).
 //     uSea 1 = a ship sailing in the world scene (set by shipModel.update; 0 on port stages, the duel deck and moored
 //     hulls, which keep their own look): day-dark stern glass, gilding glints, lantern light pools at night.
 //     uLampA / uLampB = (local lantern position, reach in m), w = 0 off: warm light the lanterns throw at night.
+//     (shipModel.js makes the reach flicker with QUALITY.shipDetail: hull and sails share the two vectors.)
 //   makeSailMaterial(color) -> material with .userData.u { uSet, uFill, uSide, uLuff, uSailDmg, uColor, uSea, uLampA, uLampB } + .userData.depth
 //   makeFlagMaterial(tex)  -> material with .userData.u { uYaw, uStrike, uWind, uSea } + .userData.depth
 import * as THREE from 'three';
@@ -161,6 +163,17 @@ float lampPool(vec3 d, float reach, vec3 n) {
   return wrap * (1.0 - smoothstep(0.35, 1.0, q)) / (1.0 + q * 9.0);
 }`;
 const LAMP_COL = 'vec3(1.0, 0.56, 0.22)';
+// Lantern light of the detailed hull (QUALITY.shipDetail), in place of lampPool * LAMP_COL: candle yellow close to
+// the lamp deepening to ember orange toward the edge of the pool, half as bright again, and less wrapped round the
+// surface so that planks, carving and rigging turn in the light (the plank relief shows by lantern light).
+const LAMP_GLOW_FRAG = /* glsl */`
+vec3 lampGlow(vec3 d, float reach, vec3 n) {
+  if (reach <= 0.0) return vec3(0.0);
+  float q = dot(d, d) / (reach * reach);
+  float core = 1.0 / (1.0 + q * 9.0);
+  float wrap = 0.18 + 0.82 * max(0.0, dot(n, normalize(d)));
+  return mix(vec3(1.0, 0.4, 0.11), vec3(1.0, 0.68, 0.34), core) * (wrap * (1.0 - smoothstep(0.35, 1.0, q)) * core * 1.5);
+}`;
 
 let _greyTex = null;
 function greyTex() {
@@ -229,7 +242,7 @@ ${LAMP_VERT_MAIN}`);
 uniform sampler2D uWood; uniform sampler2D uSkin; uniform float uHullDmg; uniform float uNight; uniform float uTime; uniform vec2 uSkinR; uniform float uWear;
 uniform float uPaintOn; uniform vec3 uPaint0; uniform vec3 uTrim0; uniform vec3 uPaint1; uniform vec3 uTrim1;
 uniform float uSea; uniform vec3 uSunView; uniform vec3 uSunCol;
-${LAMP_FRAG}
+${LAMP_FRAG}${detail ? LAMP_GLOW_FRAG : ''}
 varying vec4 vSurf; varying vec2 vWUv; varying vec3 vLPos; varying float vWY; varying float vDist; varying float vNY; varying float vRopeK;
 ${BUMP_FN}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -399,8 +412,9 @@ ${detail ? RELIEF_GLSL : ''}  normal = shipPerturb(-vViewPosition, normal, dH, f
     float glint = pow(max(0.0, dot(reflect(-Vd, normal), uSunView)), 18.0);
     totalEmissiveRadiance += uSunCol * diffuseColor.rgb * glint * 2.4 * gk * (1.0 - uNight);
     // lantern light pools at night (stern lanterns, deck lantern)
-    float lp = (lampPool(vLampA, uLampA.w, normal) + 0.8 * lampPool(vLampB, uLampB.w, normal)) * uNight * (1.0 - hole);
-    totalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COL} * lp * 2.2;
+${detail ? `    vec3 lg = (lampGlow(vLampA, uLampA.w, normal) + 0.8 * lampGlow(vLampB, uLampB.w, normal)) * uNight * (1.0 - hole);
+    totalEmissiveRadiance += diffuseColor.rgb * lg * 2.2;` : `    float lp = (lampPool(vLampA, uLampA.w, normal) + 0.8 * lampPool(vLampB, uLampB.w, normal)) * uNight * (1.0 - hole);
+    totalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COL} * lp * 2.2;`}
   }
 }`);
   };
