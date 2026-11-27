@@ -222,6 +222,7 @@ export class WakeSystem {
     g.setAttribute('aWake', new THREE.BufferAttribute(this.aWake, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aShip', new THREE.BufferAttribute(this.aShip, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aTrack', new THREE.BufferAttribute(this.aTrack, 2).setUsage(THREE.DynamicDrawUsage));
+    this._attrs = [g.attributes.position, g.attributes.aWake, g.attributes.aShip, g.attributes.aTrack];
     const idx = [];
     for (let s = 0; s < this.maxShips; s++) {
       const b = s * (MAX_PTS + 1) * 2;
@@ -405,10 +406,8 @@ export class WakeSystem {
       si++;
     }
     this.geo.setDrawRange(0, si * MAX_PTS * 6);
-    this.geo.attributes.position.needsUpdate = true;
-    this.geo.attributes.aWake.needsUpdate = true;
-    this.geo.attributes.aShip.needsUpdate = true;
-    this.geo.attributes.aTrack.needsUpdate = true;
+    // only the ribbons in use go to the GPU (the buffers are sized for maxShips)
+    if (si > 0) for (const a of this._attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, si * stride * a.itemSize); a.needsUpdate = true; }
     return si;
   }
 
