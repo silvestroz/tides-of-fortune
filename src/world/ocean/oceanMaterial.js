@@ -35,8 +35,9 @@ void main() {
   }
   float att = shallowAtt( terrain );
   vec3 d = gerstnerDisp( p0, spacing, att );
-  // wake waves (visual only)
-  vec2 wuv = ( wxz - uWakeCenter ) / uWakeExtent + 0.5;
+  // wake waves (visual only), looked up where the vertex ends up: the fragment shader reads the foam at the displaced
+  // position too, so a crest and its foam stay on top of each other when the swell pushes the surface sideways
+  vec2 wuv = ( wxz + d.xz - uWakeCenter ) / uWakeExtent + 0.5;
   if ( wuv.x > 0.0 && wuv.y > 0.0 && wuv.x < 1.0 && wuv.y < 1.0 ) {
     vec4 wk = texture2D( uWakeTex, wuv );
     float edge = smoothstep( 0.0, 0.08, min( min( wuv.x, wuv.y ), min( 1.0 - wuv.x, 1.0 - wuv.y ) ) );
@@ -472,17 +473,24 @@ void main() {
   // filter foam detail at distance so it reads as a soft wash instead of aliasing
   // (whitecaps only: wake foam must not become a pale wash at range)
   foam = mix( foam, clamp( crest * 0.4 * ( 0.6 + foamTex * 0.6 ), 0.0, 0.6 ), smoothstep( 250.0, 1200.0, dist ) );
-  vec3 foamLit = uFoamCol * ( uAmbient * mix( 0.75, 0.4, uIsMoon ) + keyLight * ( 0.35 + 0.4 * NdotL ) * mix( 0.5, 1.0, shadow ) * 0.3 );
+  // foam is part of the surface it floats on: it takes the key light on the swell's normal (lit faces bright, far
+  // faces left to the sky light), the shadows of clouds and ships like the water around it, and it is dimmer down in
+  // the troughs than up on the crests. Lit flat, a wake read as a pale sheet lying over a shaded sea.
+  vec3 foamLit = uFoamCol * ( uAmbient * mix( 0.75, 0.4, uIsMoon ) + keyLight * ( 0.1 + 0.68 * NdotL ) * mix( 0.5, 1.0, shadow ) * mix( 0.7, 1.0, cloudSh ) * 0.3 );
   // under an overcast the dim key light left foam a dull grey: keep it at least as bright as the horizon sky
   foamLit = max( foamLit, uFoamCol * uSkyHorizon * 0.95 * smoothstep( 0.5, 0.9, storm ) * ( 1.0 - uIsMoon * 0.6 ) );
+  foamLit *= ( 1.0 - shipSh * 0.28 ) * clamp( 1.0 + ( crestH - 0.25 ) * 0.9, 0.78, 1.08 );
   // a wake crest has relief: the face turned to the light is brighter, the face turned away and the steep flanks
   // are darker, the top catches the sky. Deliberately stronger than the true slope would give: the water body is
   // lit almost flat and foam, close to white, even more so, which printed the bow wave as a pale band lying on the
   // sea. Foam is mostly darkened (its lit value already sits at the top of the range), the top of the crest stays white.
   float wakeRelief = clamp( -dot( wakeSlope, Lh ) * ( 0.4 + 0.6 * length( uLightDir.xz ) ) * 2.4, -0.5, 0.7 )
                    - min( length( wakeSlope ) * 1.5, 1.0 ) * 0.2 + ( smoothstep( 0.0, 0.9, wk.g * wakeEdge ) - 0.3 ) * 0.3;
-  foamLit *= clamp( 0.8 + wakeRelief * 1.3, 0.42, 1.06 );
-  col *= 1.0 + wakeRelief * 0.5;
+  // only where a wake wave stands (bow wave, Kelvin arm): on flat water, the stern trail and every other foam
+  // (whitecaps, surf) there is no relief to shade
+  float reliefK = smoothstep( 0.03, 0.2, wk.g * wakeEdge + length( wakeSlope ) * 0.5 );
+  foamLit *= mix( 1.0, clamp( 0.8 + wakeRelief * 1.3, 0.42, 1.06 ), reliefK );
+  col *= 1.0 + wakeRelief * 0.5 * reliefK;
   foam = max( foam, shoreFoam );
   col = mix( col, foamLit, foam );
 
