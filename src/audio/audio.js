@@ -7,6 +7,7 @@
 //   audio.ctx              the AudioContext (null until started)
 //   audio.combat           0..1 smoothed combat intensity (drives the drums)
 //   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap', 'lookout' (the masthead's call),
+//                 'slam' (the player's bow driving into a sea: soft thump + wash, at most one every SLAM_GAP seconds),
 //                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start', 'ui:shutter' (a picture, P),
 //                 'cel:small', 'cel:coins', 'cel:seal', 'cel:door', 'cel:knell', 'cel:mutiny'
 //   audio.celebrate(cue, { gold })  the sound of a celebration (src/ui/celebrations.js), played when it shows:
@@ -26,6 +27,7 @@ import { Music } from './music.js';
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _f = new THREE.Vector3();
 const rnd = (a, b) => a + Math.random() * (b - a);
+const SLAM_GAP = [5, 9];   // s of real time between two bow-slam sounds (drawn at random in this range: no rhythm)
 
 export class Audio {
   constructor(game) {
@@ -409,6 +411,25 @@ export class Audio {
     // plunk
     const o = ctx.createOscillator(); o.frequency.setValueAtTime(rnd(300, 420), t); o.frequency.exponentialRampToValueAtTime(90, t + 0.15);
     const og = ctx.createGain(); this._env(og.gain, t, 0.002, 0.25, 0.15); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.2);
+  }
+
+  // the bow driving into a sea: a low thump of the hull and a short wash of water, no pitched part (it must never
+  // read as a repeating note on a long crossing). volume = slam strength 0..1; quiet, and rate-limited here.
+  _s_slam({ volume }) {
+    const ctx = this.ctx, now = performance.now() / 1000;
+    if (now < (this._slamNext || 0)) return;
+    this._slamNext = now + rnd(SLAM_GAP[0], SLAM_GAP[1]);
+    const t = ctx.currentTime, k = Math.max(0, Math.min(1, volume));
+    const camH = this.game.camera?.position?.y ?? 20, deck = Math.max(0.25, Math.min(1, 40 / Math.max(10, camH)));
+    const out = this._out((0.1 + 0.2 * k) * deck, rnd(-0.15, 0.15), 0.15);
+    const b = this._src(this.noise.brown, false, rnd(0.85, 1.15)), bf = this._filter('lowpass', 240, 0.6), bg = ctx.createGain();
+    bf.frequency.setValueAtTime(rnd(220, 280), t); bf.frequency.exponentialRampToValueAtTime(90, t + 0.4);
+    this._env(bg.gain, t, 0.03, 1, 0.45);
+    b.connect(bf); bf.connect(bg); bg.connect(out); b.start(t, rnd(0, 4)); b.stop(t + 0.6);
+    const n = this._src(this.noise.pink, false, rnd(0.9, 1.1)), f = this._filter('bandpass', 900, 0.7), ng = ctx.createGain();
+    f.frequency.setValueAtTime(rnd(900, 1300), t + 0.05); f.frequency.exponentialRampToValueAtTime(350, t + 0.9);
+    this._env(ng.gain, t + 0.05, 0.12, 0.45, 0.8);
+    n.connect(f); f.connect(ng); ng.connect(out); n.start(t, rnd(0, 4)); n.stop(t + 1.1);
   }
 
   // gfx-ultra sea life: a whale's blow (long breathy whoosh, low body) and dolphin chirps (short whistles + plop)

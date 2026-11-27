@@ -1,7 +1,8 @@
 // createOceanMaterial(shared) -> THREE.ShaderMaterial for the camera-following ocean surface.
 // Uses three's light/shadow/fog chunks (lights: true, fog: true) so the surface receives ship shadows and the
 // the aerial-perspective fog patched in by src/world/sky/atmosphere.js; everything else (depth colour, Fresnel sky/env reflection, sun specular
-// + glitter, crest SSS glow, Jacobian crest foam, shoreline foam bands, wake foam, two scrolling detail normal layers,
+// + glitter, crest SSS glow, Jacobian crest foam, shoreline foam bands, wake foam, wake-wave relief (slope of the wake
+// height in the shading normal + exaggerated light/shade on crests), two scrolling detail normal layers,
 // moonlight and moon path, drifting cloud shadows from ../sky/cloudShadow.js on the direct light) is custom.
 import * as THREE from 'three';
 import { GLSL_WAVES } from './waves.js';
@@ -34,8 +35,9 @@ void main() {
   }
   float att = shallowAtt( terrain );
   vec3 d = gerstnerDisp( p0, spacing, att );
-  // wake waves (visual only)
-  vec2 wuv = ( wxz - uWakeCenter ) / uWakeExtent + 0.5;
+  // wake waves (visual only), looked up where the vertex ends up: the fragment shader reads the foam at the displaced
+  // position too, so a crest and its foam stay on top of each other when the swell pushes the surface sideways
+  vec2 wuv = ( wxz + d.xz - uWakeCenter ) / uWakeExtent + 0.5;
   if ( wuv.x > 0.0 && wuv.y > 0.0 && wuv.x < 1.0 && wuv.y < 1.0 ) {
     vec4 wk = texture2D( uWakeTex, wuv );
     float edge = smoothstep( 0.0, 0.08, min( min( wuv.x, wuv.y ), min( 1.0 - wuv.x, 1.0 - wuv.y ) ) );
@@ -64,7 +66,7 @@ uniform vec3 uSunDir;
 uniform vec3 uAmbient; uniform vec3 uSkyZenith; uniform vec3 uSkyHorizon;
 uniform vec3 uDeep, uTeal, uTurq, uSand, uFoamCol;
 uniform sampler2D uDetail; uniform sampler2D uFoamTex;
-uniform sampler2D uWakeTex; uniform vec2 uWakeCenter; uniform float uWakeExtent;
+uniform sampler2D uWakeTex; uniform vec2 uWakeCenter; uniform float uWakeExtent; uniform float uWakeTexel;
 uniform sampler2D uSplashTex; uniform vec2 uSplashCenter;
 uniform float uHasEnv; uniform float uEnvIntensity;
 uniform sampler2D uDepthTex; uniform vec3 uDepthBounds; uniform float uHasDepth;
@@ -145,6 +147,24 @@ void main() {
   // polar mesh, printing bands parallel to the horizon; fade them to flat with range x camera height x footprint
   float farFlat = alt * smoothstep( 300.0, 1300.0, dist ) * 0.85 + smoothstep( 1.5, 6.0, footprint ) * 0.6;
   N = normalize( mix( N, vec3( 0.0, 1.0, 0.0 ), clamp( farFlat, 0.0, 0.9 ) ) );
+
+  // ---- wake field (foam, wave height, churn, hull mask) and the slope of its waves ----
+  // The vertex shader lifts the surface by the wake height, but the mesh is too coarse near a ship (cells of 1 m and
+  // more) to show a bow wave or a Kelvin crest as relief: their slope goes into the shading normal instead, from a
+  // forward difference of the height channel (2 extra taps, only inside the wake window and within 300 m of the camera).
+  vec2 wuv = ( vWorld.xz - uWakeCenter ) / uWakeExtent + 0.5;
+  vec4 wk = vec4( 0.0 ); float wakeEdge = 0.0; vec2 wakeSlope = vec2( 0.0 );
+  if ( wuv.x > 0.0 && wuv.y > 0.0 && wuv.x < 1.0 && wuv.y < 1.0 ) {
+    wk = texture2D( uWakeTex, wuv );
+    wakeEdge = smoothstep( 0.0, 0.06, min( min( wuv.x, wuv.y ), min( 1.0 - wuv.x, 1.0 - wuv.y ) ) );
+    float slopeK = wakeEdge * ( 1.0 - smoothstep( 160.0, 300.0, dist ) ) * ( 1.0 - smoothstep( 0.5, 1.5, footprint ) );
+    if ( slopeK > 0.0 ) {
+      float t = uWakeTexel / uWakeExtent;
+      wakeSlope = vec2( texture2D( uWakeTex, wuv + vec2( t, 0.0 ) ).g, texture2D( uWakeTex, wuv + vec2( 0.0, t ) ).g ) - wk.g;
+      wakeSlope *= slopeK / uWakeTexel;
+      N = normalize( N - vec3( wakeSlope.x, 0.0, wakeSlope.y ) * N.y );
+    }
+  }
 
   // ---- detail normals: two scrolling layers along the wind + a cross layer ----
   // detail fades with distance and at grazing angles (where it would only alias into bright sky streaks)
@@ -269,6 +289,9 @@ void main() {
   sss = smoothstep( 0.0, 1.2, sss ) * 0.8 * ( 1.0 - smoothstep( 0.25, 0.6, down ) ) * altS * altS * ( 1.0 - smoothstep( 90.0, 420.0, dist ) );
   col += sssCol * sss * keyLight * 0.1 * vAtt * mix( 0.6, 1.0, shadow ) * ( 1.0 - uIsMoon * 0.7 );
   col += sssCol * sss * uAmbient * 0.05;
+  // the lip of a wake crest (bow wave, Kelvin arm) is thin water too: a translucent green under its white edge
+  float wakeLip = smoothstep( 0.12, 0.8, wk.g * wakeEdge ) * altS * ( 1.0 - smoothstep( 120.0, 300.0, dist ) );
+  col += sssCol * wakeLip * ( keyLight * 0.07 * mix( 0.6, 1.0, shadow ) * ( 1.0 - uIsMoon * 0.7 ) + uAmbient * 0.05 );
 
   // ---- reflection ----
   // reflection uses a normal whose ripple/short-wave content is faded with range, pixel footprint and camera height:
@@ -415,14 +438,10 @@ void main() {
   }
   shore = max( shore, min( reefBreak, 1.0 ) );
   // wakes
-  float wakeFoam = 0.0, churn = 0.0, splashF = 0.0;
-  vec2 wuv = ( vWorld.xz - uWakeCenter ) / uWakeExtent + 0.5;
-  if ( wuv.x > 0.0 && wuv.y > 0.0 && wuv.x < 1.0 && wuv.y < 1.0 ) {
-    vec4 wk = texture2D( uWakeTex, wuv );
-    float edge = smoothstep( 0.0, 0.06, min( min( wuv.x, wuv.y ), min( 1.0 - wuv.x, 1.0 - wuv.y ) ) );
-    wakeFoam = wk.r * edge; churn = wk.b * edge;
+  float wakeFoam = wk.r * wakeEdge, churn = wk.b * wakeEdge, splashF = 0.0;
+  if ( wakeEdge > 0.0 ) {
     vec4 sp = texture2D( uSplashTex, ( vWorld.xz - uSplashCenter ) / uWakeExtent + 0.5 );
-    splashF = sp.r * edge; churn += sp.b;   // round 6: splash foam kept separate (lacy, see below), no solid disc
+    splashF = sp.r * wakeEdge; churn += sp.b;   // round 6: splash foam kept separate (lacy, see below), no solid disc
   }
   // wake foam density -> lace: the bubble-wall lattice is thresholded by the density, so a dense wake is near-solid
   // white with small holes, a thinning one keeps only the cell walls and its fringe breaks into marbled strands.
@@ -448,15 +467,32 @@ void main() {
   float shoreFoam = clamp( shore * mix( smoothstep( 0.15, 0.75, f1.g * 0.8 + shore * 0.45 ), 0.9, smoothstep( 0.12, 0.5, footprint ) ), 0.0, 1.0 );
   float fbreak = smoothstep( 0.0, 1.0, foamTex * 1.25 - ( 1.0 - min( foamAmt, 1.4 ) ) * 0.9 );
   float foam = clamp( fbreak * min( foamAmt * 1.5, 1.0 ), 0.0, 1.0 );
-  foam = max( foam, clamp( wakeBody, 0.0, 1.0 ) * 0.92 );
+  // the film curve squeezes everything above mid-grey together, so half-covered water still came out near white and
+  // the lace closed into a flat slab by day: the exponent gives the thin parts of the wake back their darkness
+  foam = max( foam, pow( clamp( wakeBody, 0.0, 1.0 ), 1.3 ) * 0.92 );
   // splash foam: broken lace that thins outward as it decays (the continuous wake body printed opaque white discs)
   foam = max( foam, smoothstep( 0.5, 0.95, foamTex * 0.85 + min( splashF, 1.0 ) * 0.5 ) * min( splashF * 1.3, 1.0 ) * 0.85 );
   // filter foam detail at distance so it reads as a soft wash instead of aliasing
   // (whitecaps only: wake foam must not become a pale wash at range)
   foam = mix( foam, clamp( crest * 0.4 * ( 0.6 + foamTex * 0.6 ), 0.0, 0.6 ), smoothstep( 250.0, 1200.0, dist ) );
-  vec3 foamLit = uFoamCol * ( uAmbient * mix( 0.75, 0.4, uIsMoon ) + keyLight * ( 0.35 + 0.4 * NdotL ) * mix( 0.5, 1.0, shadow ) * 0.3 );
+  // foam is part of the surface it floats on: it takes the key light on the swell's normal (lit faces bright, far
+  // faces left to the sky light), the shadows of clouds and ships like the water around it, and it is dimmer down in
+  // the troughs than up on the crests. Lit flat, a wake read as a pale sheet lying over a shaded sea.
+  vec3 foamLit = uFoamCol * ( uAmbient * mix( 0.75, 0.4, uIsMoon ) + keyLight * ( 0.1 + 0.68 * NdotL ) * mix( 0.5, 1.0, shadow ) * mix( 0.7, 1.0, cloudSh ) * 0.3 );
   // under an overcast the dim key light left foam a dull grey: keep it at least as bright as the horizon sky
   foamLit = max( foamLit, uFoamCol * uSkyHorizon * 0.95 * smoothstep( 0.5, 0.9, storm ) * ( 1.0 - uIsMoon * 0.6 ) );
+  foamLit *= ( 1.0 - shipSh * 0.28 ) * clamp( 1.0 + ( crestH - 0.25 ) * 0.9, 0.78, 1.08 );
+  // a wake crest has relief: the face turned to the light is brighter, the face turned away and the steep flanks
+  // are darker, the top catches the sky. Deliberately stronger than the true slope would give: the water body is
+  // lit almost flat and foam, close to white, even more so, which printed the bow wave as a pale band lying on the
+  // sea. Foam is mostly darkened (its lit value already sits at the top of the range), the top of the crest stays white.
+  float wakeRelief = clamp( -dot( wakeSlope, Lh ) * ( 0.4 + 0.6 * length( uLightDir.xz ) ) * 2.4, -0.5, 0.7 )
+                   - min( length( wakeSlope ) * 1.5, 1.0 ) * 0.2 + ( smoothstep( 0.0, 0.9, wk.g * wakeEdge ) - 0.3 ) * 0.3;
+  // only where a wake wave stands (bow wave, Kelvin arm): on flat water, the stern trail and every other foam
+  // (whitecaps, surf) there is no relief to shade
+  float reliefK = smoothstep( 0.03, 0.2, wk.g * wakeEdge + length( wakeSlope ) * 0.5 );
+  foamLit *= mix( 1.0, clamp( 0.8 + wakeRelief * 1.3, 0.42, 1.06 ), reliefK );
+  col *= 1.0 + wakeRelief * 0.5 * reliefK;
   foam = max( foam, shoreFoam );
   col = mix( col, foamLit, foam );
 
@@ -466,6 +502,7 @@ void main() {
     if ( OCEAN_DEBUG == 3 ) col = refl;
     if ( OCEAN_DEBUG == 4 ) col = bodyCol * waterLight;
     if ( OCEAN_DEBUG == 5 ) col = vec3( foam, wakeFoam, crest );
+    if ( OCEAN_DEBUG == 6 ) col = vec3( wakeSlope * 0.5 + 0.5, 0.0 );
   #endif
   // ---- horizon: blend far water into the sky's horizon colour (same value the dome uses at y = 0) so the
   // sea-sky seam is a soft haze gradient, not a bright razor line; keep the sun's glow toward the sun
