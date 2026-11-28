@@ -62,10 +62,12 @@ export const QUALITY_TIERS = {
   // shipLodFarM/shipLodNearM: hull geometry LOD switch distances (m, 250/220 elsewhere, src/ships/shipModel.js) —
   // full-detail hulls (guns, rails, ratlines) stay up further out; godRayDiv: sun-shaft render target divisor
   // (screen size / this value, 4 elsewhere, src/post/godRaysPass.js) — smaller = sharper shafts, more pixels.
+  // shipDetail: hull materials take their detailed program instead of the standard one (src/ships/art/materials.js:
+  // plank relief in true scale within 110 m of the camera).
   ultra:  { swell: 1.6, shadowMapSize: 4096, maxMpx: 8.3, clouds: 1,    cloudDetail: 0.6, vegetation: 1,    oceanSegs: 1.3,  antialias: true, oceanLodR: [380, 2800],
             shadowR: 150, shadowSoft: 2.5, vegStep: 8, vegNear: 760, vegMid: 1900, vegFar: 3600, vegShadowR: 230,
             msaa: 8, smaa: true, ao: true, particles: 1.6, wakeSize: 2048, prCap: 1.5,
-            shipLodFarM: 340, shipLodNearM: 295, shipLodDistM: 1400, shipLodDistBackM: 1260, godRayDiv: 2.5 },
+            shipLodFarM: 340, shipLodNearM: 295, shipLodDistM: 1400, shipLodDistBackM: 1260, godRayDiv: 2.5, shipDetail: true },
 };
 // “Graphics” menu: 3 presets shown instead of 4. Medium merged with Low under “Performance” —
 // clicking “Performance” writes quality:'low'; `medium` stays a valid internal id (compat, never written by the
