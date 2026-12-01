@@ -192,13 +192,19 @@ page après une modification.
 Sous Windows, si PowerShell refuse `npm` (« l'exécution de scripts est désactivée sur ce système »), lancer une
 fois `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou utiliser l'Invite de commandes (`cmd`).
 
-### Construire un fichier unique
+### Construire
 
 ```sh
 npm run build
 ```
 
-Produit `dist/tides-of-fortune.html` (environ 2 Mo), un fichier autonome qui tourne sans serveur.
+Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/` et `data/`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
+
+```sh
+npm run build:single
+```
+
+Produit `dist-single/tides-of-fortune.html` (environ 2,4 Mo), un fichier unique et autonome qui tourne sans serveur, ouvert directement depuis le disque. Seuls les plans des navires du chantier y manquent.
 
 ## Commandes
 

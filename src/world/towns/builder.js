@@ -129,9 +129,16 @@ export class GeoBuilder {
   // gains a little frustum culling at the screen edges. Pixel-identical rendering: a triangle keeps its three
   // vertices intact, only its grouping into meshes changes. cellSize in metres; returns an array of BufferGeometry.
   buildChunks(cellSize = 60) {
+    const it = this.buildChunksSteps(cellSize); let r;
+    do r = it.next(); while (!r.done);
+    return r.value;
+  }
+  // the same, put down every `every` triangles and after each cell's geometry (towns.js: near LOD built per frame)
+  *buildChunksSteps(cellSize = 60, every = 6000) {
     const cells = new Map();
     const tris = this.pos.length / 9;
     for (let i = 0; i < tris; i++) {
+      if (i && i % every === 0) yield;
       const po = i * 9, mo = i * 3;
       const cx = (this.pos[po] + this.pos[po + 3] + this.pos[po + 6]) / 3;
       const cz = (this.pos[po + 2] + this.pos[po + 5] + this.pos[po + 8]) / 3;
@@ -150,6 +157,7 @@ export class GeoBuilder {
       g.setAttribute('aMat', new THREE.Float32BufferAttribute(c.mat, 1));
       g.computeBoundingSphere(); g.computeBoundingBox();
       out.push(g);
+      yield;
     }
     return out;
   }

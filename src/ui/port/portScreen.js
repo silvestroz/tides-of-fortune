@@ -10,9 +10,10 @@ import { GOODS } from '../../data/world.js';
 import { flagSVG } from '../flags.js';
 import { ICONS, RULE } from '../icons.js';
 import { REFIT_ICONS } from '../refitIcons.js';   // refit icons: line drawing / materials / gold at best
-import { AMMO_ART } from '../paintedIcons.js';     // chain shot and grapeshot rows
+import { AMMO_ART, VIGNETTE } from './portIcons.js';   // chain shot and grapeshot rows, places' vignettes (port only)
 import { formatDate } from '../hud.js';
-import { GOOD_ICON, SHIP_SIL, SEAL, GLYPH, VIGNETTE, PORTRAIT } from './art.js';
+import { GOOD_ICON, SHIP_SIL, SEAL, GLYPH, PORTRAIT } from './art.js';
+import { loadShipPlans } from './shipPlans.js';
 import { portraitURL, portraitLazy, portraitKey } from './portrait3d.js';   // characters: medallions painted from the 3D figures
 import { quote, holdUsed, holdCapacity, avgCost, CARGO_CAPACITY, SHIP_PRICES } from '../../game/economy.js';
 import { RANKS, RANK_MERIT, NATIONS, PRIVILEGES } from '../../game/career.js';
@@ -95,6 +96,8 @@ export class PortScreen {
     this.paintSel = null; this._ensignArm = null;   // Colours card: repaint being previewed, flag change (ensign) armed
     this.el.classList.add('show');
     this.render();
+    // shipwright's draughts: fetched on the first port entry, the shipyard card redrawn once they arrive
+    loadShipPlans().then(ok => { if (ok && this.isOpen && this.frame.querySelector('.shipsil:empty')) this.render(); });
   }
   close() { this.isOpen = false; this.el.classList.remove('show'); }
 

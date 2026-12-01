@@ -172,6 +172,9 @@ export class Game {
 
   async start() {
     const shot = this.params.get('shot');
+    // the port screen is fetched on the way to a port (ports.load): tools and showcases drive it synchronously, so
+    // they get it before ready (?lazy: as a player gets it, for tests of the lazy path)
+    if ((shot || navigator.webdriver) && !this.params.has('lazy')) await this.ports?.load?.();
     if (shot) {
       // showcases: warm-ups (sea, ship designs) and rare warm-ups straight away, BEFORE staging, so that no
       // compilation lands inside a showcase that runs in real time from its setup
@@ -188,7 +191,7 @@ export class Game {
     // warm up a few frames before signalling readiness (lets shaders compile / sims settle)
     for (let i = 0; i < 6; i++) this.step(1 / 30);
     this.bootMark('start:steps');
-    this.warmup();   // perf: precompile all scene + FX shaders now (load time), not on first sight / first broadside
+    this.warmup({ boot: true });   // perf: precompile the sea's shaders now (load time); ship designs and duel: title screen (warmupRare)
     this.bootMark('start:warmup');
     this.events.on('state:change', e => { if (e.from === 'menu' && e.to === 'sail') this.warmup(); });
     if (this.params.get('frozen')) this.frozen = true;
@@ -245,7 +248,9 @@ export class Game {
 
   // perf: compile every material in the scene (including frustum-culled objects and FX pools) so no shader
   // program is built mid-game; called at load and when setting sail (screen is faded then).
-  warmup() {
+  // boot: the load-time call — the ship designs' pool and the duellists' contour are left to the title screen
+  // (warmupRare, first in its queue); a later call (setting sail) compiles whatever is still missing
+  warmup({ boot = false } = {}) {
     const m = n => this.bootMark('warmup:' + n);   // duration of each step (game.bootTimes)
     m('begin');
     warmupPortraits(this, { render: false });   // character portraits: the hall paintings know the game; the bust renders in warmupRare
@@ -260,25 +265,13 @@ export class Game {
     this.fx?.warmup?.(); m('fx');
     this.seaLife?.warmup?.(); m('seaLife');      // sea animals (one mesh per species, shown for the compile)
     this.discoveries?.warmup?.(); m('discoveries');   // places and things adrift (one shared material)
-    this.duel?.warmup?.(); m('duel');         // duel: duellists' ink contour program
+    if (!boot) { this.duel?.warmup?.(); m('duel'); }   // duel: duellists' ink contour program (once)
     try { this.renderer.compile(this.scene, this.camera); } catch (e) { console.warn('warmup', e); }
     m('compile');
     // perf: renderer.compile() skips shadow-depth programs (hull/sail customDepthMaterial, crew/staff depth). Keep a
     // hidden pool with one model per ship type; on first warmup show it under the camera for one shadow+colour render
     // so every depth variant compiles at load, then hide it (never disposed -> its programs stay referenced).
-    if (!this._shipWarmPool) {
-      const r = this.renderer, c = this.player?.position || { x: 0, z: 0 };
-      this._shipWarmPool = Object.keys(SHIP_SPECS).filter(t => !SHIP_SPECS[t].base || SHIP_SPECS[t].base === t).map(type => {   // one per base design (variants share programs)
-        try { const m = buildShipModel(type, { faction: 'english', name: 'warmup' }); m.group.position.set(c.x, 0, c.z); this.scene.add(m.group); return m; }
-        catch (e) { console.warn('warmup ship', type, e); return null; }
-      }).filter(Boolean);
-      const prevT = r.getRenderTarget();
-      try { r.shadowMap.needsUpdate = true; r.compile(this.scene, this.camera); r.render(this.scene, this.camera); }
-      catch (e) { console.warn('warmup shadows', e); }
-      r.setRenderTarget(prevT);
-      for (const m of this._shipWarmPool) m.group.visible = false;
-      m('shipPool');
-    }
+    if (!boot) { this._warmShipPool(); m('shipPool'); }
     this.renderer.setRenderTarget(rt0);
     try { this.post?.warm?.(); } catch (e) { console.warn('warmup post', e); } m('post');   // post chain, upscaler included (dynamic resolution)
     // ocean wakes: the cannon-splash splat pass only renders when a ball lands -> its program compiled on the first
@@ -291,12 +284,41 @@ export class Game {
     }
   }
 
+  // the sea's render target (PostFX draws the sea into one; null without post): warm-ups compile against it
+  _warmTarget() { return this.post?.enabled ? (this._warmRT ||= new THREE.WebGLRenderTarget(4, 4)) : null; }
+
+  // perf: renderer.compile() skips shadow-depth programs (hull/sail customDepthMaterial, crew/staff depth). Keep a
+  // hidden pool with one model per ship type; on first warmup show it under the camera for one shadow+colour render
+  // so every depth variant compiles at load, then hide it (never disposed -> its programs stay referenced).
+  _warmShipPool() {
+    if (!this._shipWarmPool) {
+      const r = this.renderer, c = this.player?.position || { x: 0, z: 0 }, rt0 = r.getRenderTarget();
+      r.setRenderTarget(this._warmTarget());
+      this._shipWarmPool = Object.keys(SHIP_SPECS).filter(t => !SHIP_SPECS[t].base || SHIP_SPECS[t].base === t).map(type => {   // one per base design (variants share programs)
+        try { const m = buildShipModel(type, { faction: 'english', name: 'warmup' }); m.group.position.set(c.x, 0, c.z); this.scene.add(m.group); return m; }
+        catch (e) { console.warn('warmup ship', type, e); return null; }
+      }).filter(Boolean);
+      const prevT = r.getRenderTarget();
+      try { r.shadowMap.needsUpdate = true; r.compile(this.scene, this.camera); r.render(this.scene, this.camera); }
+      catch (e) { console.warn('warmup shadows', e); }
+      r.setRenderTarget(prevT);
+      for (const m of this._shipWarmPool) m.group.visible = false;
+      r.setRenderTarget(rt0);
+    }
+  }
+
   // Warm-up of the rare modes off the loading path, one per idle slot (requestIdleCallback) and only while in the
   // menu (title screen, captain creation): at sea, a step (0.1 to 1 s) would be a hitch. Most useful first.
   // warmupRare(true): everything, right now (?shot= showcases, stable captures).
   warmupRare(now = false) {
     const stage = kind => () => this.ports?.stage?.constructor?.warmup?.(this, kind);
     const q = this._rareQ ||= [
+      ['shipPool', () => this._warmShipPool()],            // one model per ship design (shadow programs included)
+      ['duel', () => {                                     // duellists' ink contour (sea's target)
+        const r = this.renderer, rt0 = r.getRenderTarget();
+        r.setRenderTarget(this._warmTarget());
+        try { this.duel?.warmup?.(); } finally { r.setRenderTarget(rt0); }
+      }],
       ['duelDeck', () => {                                 // first boarding: duel deck, dressing, sailors (sea's target)
         const r = this.renderer, rt0 = r.getRenderTarget();
         r.setRenderTarget(this.post?.enabled ? (this._warmRT ||= new THREE.WebGLRenderTarget(4, 4)) : null);

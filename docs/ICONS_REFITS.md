@@ -27,15 +27,15 @@ black shape: recolour them instead (that is what `l0` does).
 Chain shot and grapeshot rows still use the older stroke icons of `icons.js`.
 
 ## The other painted icons
-`src/ui/paintedIcons.js` (about 92 kB) holds four more families made the same way, as plain coloured path data
-(no role classes, no states):
+`src/ui/paintedIcons.js` (about 68 kB) and `src/ui/port/portIcons.js` (about 24 kB, loaded with the port screen only)
+hold four more families made the same way, as plain coloured path data (no role classes, no states):
 
 | Export | Count | Used by | Shown at |
 |---|---|---|---|
 | `GOOD_ART` | 16 | `GOOD_ICON()` in `port/art.js` (market, smuggler, hold) | 22 to 30 px |
 | `TOAST_ART` | 16 | `TOAST_ICONS` in `toasts.js` (messages, banner, journal, hints, shoal alert) | about 18 px |
-| `VIGNETTE_ART` | 5 | `VIGNETTE` in `port/art.js` (beside the port screen titles) | about 55 px |
-| `AMMO_ART` | 2 | chain shot and grapeshot rows of the shipyard | 24 to 30 px |
+| `VIGNETTE_ART` (`portIcons.js`) | 5 | `VIGNETTE` in `port/portIcons.js` (beside the port screen titles) | about 55 px |
+| `AMMO_ART` (`portIcons.js`) | 2 | chain shot and grapeshot rows of the shipyard | 24 to 30 px |
 
 Goods and message icons are small on screen, so they are drawn simplified: ask Recraft for "only 3 to 5 large shapes,
 extra-thick outline, no small details, must read at 16 pixels". Places and refits are larger and keep more detail.

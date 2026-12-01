@@ -1,22 +1,22 @@
 // Hand-drawn SVG art for the port screens: location vignettes, goods glyphs, ship draughts, ornaments.
-// API: VIGNETTE[loc] (svg), GOOD_ICON(good) (svg), SHIP_SIL(type) (svg), SEAL(text) (svg)
-import { SHIP_PLANS } from './shipPlans.js';
-import { GOOD_ART, VIGNETTE_ART } from '../paintedIcons.js';
+// API: GOOD_ICON(good) (svg), SHIP_SIL(type) (svg), SEAL(text) (svg); the places' vignettes: portIcons.js
+import { SHIP_PLAN_SIZE, shipPlan } from './shipPlans.js';
+import { GOOD_ART } from '../paintedIcons.js';
 
 const INK = '#2a1c10';
 
-// --- location vignettes and goods glyphs: painted icons (paintedIcons.js), 32 x 32 -------------------
+// --- goods glyphs: painted icons (paintedIcons.js), 32 x 32 -------------------
 const ART = (cls, body) => `<svg viewBox="0 0 32 32" class="${cls}" aria-hidden="true">${body}</svg>`;
-export const VIGNETTE = Object.fromEntries(Object.entries(VIGNETTE_ART).map(([k, v]) => [k, ART('vig', v)]));
 const GOODS_SVG = Object.fromEntries(Object.entries(GOOD_ART).map(([k, v]) => [k, ART('gico', v)]));
 // unknown good: a plain crate
 const CRATE = ART('gico', `<g stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"><path d="M5 8 H27 V26 H5 Z" fill="#a88a5a"/><path d="M5 8 L27 26 M5 14 H27 M5 20 H27" stroke-width="0.8" fill="none"/></g>`);
 export function GOOD_ICON(g) { return GOODS_SVG[g] || CRATE; }
 
 // --- ship draughts (shipyard card): the type's side elevation, drawn from its 3D model (shipPlans.js) ----------
+// the paths are fetched at port entry (shipPlans.js): until then, an empty frame of the same size
 export function SHIP_SIL(type) {
-  const [w, h, d] = SHIP_PLANS[type] || SHIP_PLANS.brig;
-  return `<svg viewBox="0 0 ${w} ${h}" class="shipsil" aria-hidden="true"><path fill="${INK}" fill-rule="evenodd" d="${d}"/></svg>`;
+  const [w, h] = SHIP_PLAN_SIZE[type] || SHIP_PLAN_SIZE.brig, d = shipPlan(type);
+  return `<svg viewBox="0 0 ${w} ${h}" class="shipsil" aria-hidden="true">${d ? `<path fill="${INK}" fill-rule="evenodd" d="${d}"/>` : ''}</svg>`;
 }
 
 // --- ornaments --------------------------------------------------------------------------------

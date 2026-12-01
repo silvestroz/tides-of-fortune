@@ -14,3 +14,18 @@ export function launchOpts(extra = [], { headed = false } = {}) {
   if (SOFT) return { ...(exe || {}), headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...extra] };
   return { ...(exe || { channel: 'chromium' }), headless: !headed, args: ['--enable-gpu', '--ignore-gpu-blocklist', ...extra] };
 }
+
+// serveDist(port) -> Promise<{ url, server }>: serves dist/ (the split build: page, assets/, data/) over HTTP on
+// 127.0.0.1:port, `/` and `/?…` being the page, as Vercel does (vercel.json rewrite)
+export async function serveDist(port) {
+  const [{ default: http }, { default: fs }, { default: path }] = await Promise.all([import('node:http'), import('node:fs'), import('node:path')]);
+  const root = path.resolve('dist'), TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png' };
+  const server = http.createServer((req, res) => {
+    let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/tides-of-fortune.html';
+    const file = path.join(root, p);
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }); res.end(fs.readFileSync(file));
+  });
+  await new Promise(r => server.listen(port, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${port}/`, server };
+}

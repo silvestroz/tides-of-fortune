@@ -1,7 +1,7 @@
 // End-to-end playtest of the REAL game (no ?shot): drives it with keyboard input + game API calls,
 // logs state after each step and screenshots it to shots/playtest/NN-step.png.
 // Usage: node tools/playtest.mjs [--url http://127.0.0.1:5173/] [--w 1600 --h 900] [--noshots] [--q "quality=low"] [--soft] [--headed]
-// Requires the dev server (npm run dev) unless --url points at a built file (file:///.../dist/tides-of-fortune.html).
+// Requires the dev server (npm run dev) unless --url points at a built file (file:///.../dist-single/tides-of-fortune.html).
 // Real GPU by default (full Chromium in new headless mode, like tools/shot.mjs; the WebGL renderer is printed at start).
 // --soft = software GL (SwiftShader) for machines without a GPU (cloud): ~10x slower. --headed = visible window.
 // results.json is rewritten after every step, so a run that stalls still leaves its partial results.

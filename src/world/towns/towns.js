@@ -4,6 +4,12 @@
 //   new Towns(game, islands);  towns.update(dt, t, force)
 //   towns.list [{ port, lod, near, far, tris }]   near = Group of merged per-chunk meshes (TOWN_CHUNK_M), far = Mesh
 //                                                 (fishing villages included: port.village, src/world/towns/village3d.js)
+//   Near LOD built late (load time): at load each town gets its far mesh only (the same generation runs, the detailed
+//   builder discards its geometry and the moored ships are not built); its near LOD is built from NEAR_BUILD_M,
+//   a little per frame (NEAR_BUILD_MS, the moored ships' geometry through the ship build queue), and at once when the
+//   camera is already closer than NEAR_NOW_M (teleport, load, start). Same town, to the bit: one RNG stream, the
+//   side effects (flags, lanterns, palms, chimneys, piers) recorded by the load pass only. towns.finishNear(r)
+//   builds every town within r of the camera now (tools: finishNear(Infinity)).
 //   towns.setPortFaction(port)   repaints that port's flags (fort, plaza, moored ships) after port.faction changed
 //                                (town conquered: living.assaulted / living.ensure)
 import * as THREE from 'three';
@@ -11,13 +17,23 @@ import { GeoBuilder, M } from './builder.js';
 import { mulberry32 } from '../../core/rng.js';
 import { getDetailTexture, getFlagAtlas, FLAG_INDEX } from '../terrain/textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getShipStaticParts } from '../../ships/shipModel.js';
+import { getShipStaticParts, prepareShipParts, SHIP_SPECS } from '../../ships/shipModel.js';
 import { makeHullMaterial } from '../../ships/art/materials.js';
 import { makeFoamMaterial } from '../../ships/art/extras.js';
 import { HarbourLife } from './harbourLife.js';
 import { buildVillage } from './village3d.js';   // fishing villages
 
-const TOWN_CHUNK_M = 60;   // cell size of the "near" mesh (GeoBuilder.buildChunks(), see builder.js)
+const TOWN_CHUNK_M = 60;
+const NEAR_LOD_M = 1500;      // near LOD shown under this distance (THREE.LOD level)
+const NEAR_BUILD_M = 3200;    // a town's near LOD starts building at this distance from the camera
+const NEAR_NOW_M = 1800;      // ... and is finished at once under this one (camera put down next to the town)
+const NEAR_BUILD_MS = 2;      // time per frame for a near LOD being built
+
+// stands in for the detailed builder while a town is built for its far mesh only: same calls, no geometry
+const NULL_BUILDER = new Proxy({ ground: 0, aoH: 2.5, detail: true, triCount: 0 }, {
+  get(o, k) { return k in o ? o[k] : () => undefined; },
+  set(o, k, v) { o[k] = v; return true; },
+});   // cell size of the "near" mesh (GeoBuilder.buildChunks(), see builder.js)
 const STYLE = {
   spanish: { wall: ['#f2ecdc', '#e3b04e', '#e58f6a', '#d9c7a6', '#a9c4cf', '#e6a98a', '#f4efe2', '#d8a24a', '#c97c5a', '#b8d0c0'], roof: ['#b9582f', '#a84e2c', '#c46a42', '#8e3e22', '#d07a48', '#a8603a'], roofMat: M.TILE, wallMat: M.PLASTER, roofKind: 'hip', pitch: 0.55, trim: '#3f6a5a', trims: ['#3f6a5a', '#6a3a24', '#2f5470', '#7a2a24'] },
   english: { wall: ['#9a5a40', '#a8674a', '#d9cdb6', '#8c4e38', '#cdbf9f', '#b07a52'], roof: ['#4a5260', '#55606e', '#3f4652'], roofMat: M.SLATE, wallMat: M.BRICK, roofKind: 'gable', pitch: 0.75, trim: '#efe8da' },
@@ -109,6 +125,7 @@ export class Towns {
     this.flagMat = flagMaterial();
     this.list = [];
     this.flagData = [];      // { pos:[x,y,z], rotY, scale, flag }
+    this._job = null;        // near LOD being built: { t: list entry, it: generator }
     for (const p of islands.ports) {
       try { this.list.push(this._buildTown(p)); } catch (e) { console.warn('town build failed', p.id, e); }
     }
@@ -153,11 +170,24 @@ export class Towns {
 
   ground(x, z) { return this.islands.shape.height(x, z); }
 
+  // load pass: the far mesh, the side effects (flags, lanterns, palms, chimneys, piers); near LOD left for later
   _buildTown(port) {
+    port._townFaction = port.faction;   // the builders' nation: a town taken later keeps its style (flags excepted)
+    const it = this._townSteps(port, false); let r;
+    do r = it.next(); while (!r.done);
+    return r.value;
+  }
+
+  // the town's generation. near = false: far mesh + side effects (load); near = true: near LOD only, same RNG stream,
+  // yields between pieces (built a little per frame, _stepNear) and while a moored ship's geometry is queued
+  *_townSteps(home, near) {
+    // near pass: the nation the town was built by (home.faction may have changed since), writes kept off the port
+    const port = near ? Object.assign(Object.create(home), { faction: home._townFaction }) : home;
     const rand = mulberry32(port.townSeed || 1);
     const st = STYLE[port.faction] || STYLE.english;
     const pick = (a) => a[Math.floor(rand() * a.length)];
-    const B = new GeoBuilder(true), F = new GeoBuilder(false);
+    const B = near ? new GeoBuilder(true) : NULL_BUILDER, F = near ? NULL_BUILDER : new GeoBuilder(false);
+    this._sideFx = !near;
     const sx = port.seaward.x, sz = port.seaward.z, lx = port.lateral.x, lz = port.lateral.z;
     const q = port.quay, hw = port.extent.hw, depth = port.extent.depth;
     // local frame: a = inland distance from quay, b = lateral
@@ -204,7 +234,8 @@ export class Towns {
       const [hx, hz] = W(-len - 1, b + 3);
       this._lantern(B, hx, 1.72, hz, 3.2);
     }
-    port.piers = piers;
+    if (!near) port.piers = piers;
+    if (near) yield;
 
     // ---- vessels riding at anchor off the piers: merged static hulls + bare masts and furled yards.
     // From the offing the forest of masts is what says "harbour" before any house can be read.
@@ -225,8 +256,16 @@ export class Towns {
       for (const [x, z] of spots) {
         const big = rand() < 0.45;
         const type = big ? pick(['merchantman', 'frigate', 'brig']) : pick(['sloop', 'schooner', 'brig']);
-        const parts = getShipStaticParts(type, port.faction);
         const r = rotFace + Math.PI / 2 + (rand() - 0.5) * 0.7;
+        if (!near) {   // far LOD: bare dark masts + hull silhouette (cheap); the real ship waits for the near LOD
+          const L = SHIP_SPECS[type].length, cs = Math.cos(r), sn = Math.sin(r);
+          F.ground = -40; F.block(x, -1.2, z, L * 0.27, 3.6, L * 0.85, '#3a2618', M.WOOD, r);
+          for (const m of (big ? [0.28, 0.0, -0.27] : [0.15, -0.18])) F.cyl(x + sn * L * m, 2, z + cs * L * m, 0.42, 0.22, L * 0.95, 4, '#5a4028', M.WOOD);
+          continue;
+        }
+        // geometry of the type through the ship build queue (stepShipBuilds, a little per frame), now if _syncNear
+        while (!this._syncNear && !prepareShipParts(type, port.faction)) yield;
+        const parts = getShipStaticParts(type, port.faction);
         // moored hulls sat on the mean surface and read as hovering — sink them to the live ships' waterline
         // (ship.js SINK 0.55 + a little for the swell) with a slight list, and give each a waterline foam skirt
         const mtx = new THREE.Matrix4().makeRotationY(r + Math.PI).premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.cos(r), 0, -Math.sin(r)), Math.sin(x * 12.9 + z * 7.1) * 0.02)   /* not rand(): keep the town's RNG stream (layout) unchanged */).setPosition(x, -0.75, z);
@@ -234,14 +273,11 @@ export class Towns {
         if (parts.foamGeo) { const fg = this._shipCopy(parts.foamGeo, new THREE.Matrix4().makeRotationY(r + Math.PI).setPosition(x, -0.2, z)); (port._mooredFoam ||= []).push(fg); }
         this._furledSails(B, parts.sailGeo, mtx);
         const top = parts.tops[Math.min(1, parts.tops.length - 1)];
-        if (top) { const tp = top.clone().applyMatrix4(mtx); this.flagData.push({ pos: [tp.x, tp.y + 0.6, tp.z], scale: 0.9 + parts.spec.length * 0.02, flag: FLAG_INDEX[port.faction], port: port.id }); }
-        const L = parts.spec.length;
-        // far LOD: bare dark masts + hull silhouette (cheap)
-        const cs = Math.cos(r), sn = Math.sin(r);
-        F.ground = -40; F.block(x, -1.2, z, L * 0.27, 3.6, L * 0.85, '#3a2618', M.WOOD, r);
-        for (const m of (big ? [0.28, 0.0, -0.27] : [0.15, -0.18])) F.cyl(x + sn * L * m, 2, z + cs * L * m, 0.42, 0.22, L * 0.95, 4, '#5a4028', M.WOOD);
+        // pennant: the colours flying today (home.faction), added to the flag mesh with the near LOD (_finishNear)
+        if (top) { const tp = top.clone().applyMatrix4(mtx); (this._nearFlags ||= []).push({ pos: [tp.x, tp.y + 0.6, tp.z], scale: 0.9 + parts.spec.length * 0.02, flag: FLAG_INDEX[home.faction], port: home.id }); }
+        yield;
       }
-      port._mooredHulls = hulls;
+      if (near) port._mooredHulls = hulls;
     }
 
     // ---- street grid & buildings ----
@@ -307,7 +343,7 @@ export class Towns {
         }
       });
       const [fx, fz] = W(depth * 0.72, -plazaB * 0.5);
-      this.flagData.push({ pos: [fx, g(fx, fz) + 22, fz], scale: 1.2, flag: FLAG_INDEX[port.faction], pole: true, port: port.id });
+      if (!near) this.flagData.push({ pos: [fx, g(fx, fz) + 22, fz], scale: 1.2, flag: FLAG_INDEX[port.faction], pole: true, port: port.id });
       B.cyl(fx, g(fx, fz) + 15, fz, 0.12, 0.08, 9, 5, '#3a2a1a', M.WOOD);
       place(cx, cz, 18);
     }
@@ -334,6 +370,7 @@ export class Towns {
     for (let a = 30; a < depth * 0.95; a += 26 + rand() * 6) streetsA.push(a);
     for (let b = -hw; b <= hw; b += 30 + rand() * 8) streetsB.push(b);
     while (built < nH && tries++ < nH * 30) {
+      if (near && tries % 3 === 0) yield;
       let a, b, rot = rotFace;
       if (rand() < 0.6) { a = pick(streetsA) + (rand() < 0.5 ? -8 : 8); b = (rand() - 0.5) * 2 * hw * 0.95; }
       else { b = pick(streetsB) + (rand() < 0.5 ? -8 : 8); a = 25 + rand() * depth * 0.9; rot = rotFace + Math.PI / 2; }
@@ -428,7 +465,7 @@ export class Towns {
             const off = (rand() - 0.5) * w0 * 0.6;
             bb.block(cx + Math.cos(rot) * off, y + wallH, cz - Math.sin(rot) * off, 0.9, d0 * 0.5 * pitch + 2.4, 0.9, '#8a5a44', M.BRICK, rot);
             bb.block(cx + Math.cos(rot) * off, y + wallH + d0 * 0.5 * pitch + 2.4, cz - Math.sin(rot) * off, 1.15, 0.3, 1.15, '#6a5a4a', M.STONE, rot);
-            (port._chimneys ||= []).push([cx + Math.cos(rot) * off, y + wallH + d0 * 0.5 * pitch + 2.8, cz - Math.sin(rot) * off]);
+            if (!near) (port._chimneys ||= []).push([cx + Math.cos(rot) * off, y + wallH + d0 * 0.5 * pitch + 2.8, cz - Math.sin(rot) * off]);
           }
         }
       });
@@ -436,7 +473,8 @@ export class Towns {
     // planted greenery inside the town (instanced by the vegetation system): palms along the waterfront promenade,
     // a ring round the plaza, and palms / shrubs in the gaps between houses and around the town edge
     {
-      const palms = this.plantPalms ||= [], bushes = this.plantBushes ||= [];
+      // near pass: the same draws (RNG stream), recorded by the load pass only
+      const palms = near ? [] : (this.plantPalms ||= []), bushes = near ? [] : (this.plantBushes ||= []);
       const palm = (x, z, s = 1) => { const y = g(x, z); if (y < 0.6) return; palms.push([x, y - 0.2, z, rand() * 6.28, (0.95 + rand() * 0.5) * s, 0, rand(), Math.floor(rand() * 3)]); place(x, z, 2.5); };
       for (let b = -hw * 0.95; b <= hw * 0.95; b += 11 + rand() * 9) { const [x, z] = W(5 + rand() * 4, b); if (free(x, z, 2.2)) palm(x, z); }
       for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2 + 0.2, x = plx + Math.cos(ang) * 18.5, z = plz + Math.sin(ang) * 18.5; if (free(x, z, 1.5)) palm(x, z, 0.9); }
@@ -482,33 +520,91 @@ export class Towns {
         B.gable(nx, ny + 1.0, nz, 0.4, 4.0, 1.1, '#6a6450', M.CLOTH, r, 0); }
     }
     // ---- fort ----
+    if (near) yield;
     this._buildFort(B, F, port, st, rand);
+    this._sideFx = true;
+    if (near) { yield; return yield* this._nearMeshes(port, B); }
 
     // near town: split into TOWN_CHUNK_M cells rather than a single merged mesh (see the comment of buildChunks()
     // in builder.js) — same rendering, but the shadow map can skip the cells outside its box instead of
     // rasterising the whole town as soon as one cell enters it.
-    const chunkGeos = B.buildChunks(TOWN_CHUNK_M), geoF = F.build();
-    const oc = port.townCenter; for (const cg of chunkGeos) cg.translate(-oc.x, 0, -oc.z); geoF.translate(-oc.x, 0, -oc.z);
-    const near = new THREE.Group();
-    for (const cg of chunkGeos) { const cm = new THREE.Mesh(cg, this.material); cm.castShadow = cm.receiveShadow = true; cm.userData.chunk = true; near.add(cm); }
+    const geoF = F.build(), oc = port.townCenter; geoF.translate(-oc.x, 0, -oc.z);
     const far = new THREE.Mesh(geoF, this.material); far.receiveShadow = true;
+    // the far mesh stands at every distance until the near LOD is built (_finishNear)
     const lod = new THREE.LOD();
-    lod.addLevel(near, 0); lod.addLevel(far, 1500);
+    lod.addLevel(far, 0);
     lod.position.set(port.townCenter.x, 0, port.townCenter.z);
     lod.autoUpdate = true;
+    this.game.scene.add(lod);
+    return { port, lod, near: null, far, tris: 0 };
+  }
+
+  // near LOD of a town (end of the near pass): chunked buildings + merged moored hulls and their foam
+  *_nearMeshes(port, B) {
+    const chunkGeos = yield* B.buildChunksSteps(TOWN_CHUNK_M), oc = port.townCenter;
+    for (const cg of chunkGeos) cg.translate(-oc.x, 0, -oc.z);
+    yield;
+    const near = new THREE.Group();
+    for (const cg of chunkGeos) { const cm = new THREE.Mesh(cg, this.material); cm.castShadow = cm.receiveShadow = true; cm.userData.chunk = true; near.add(cm); }
     if (port._mooredHulls?.length) {
       const hg = mergeGeometries(port._mooredHulls, false); port._mooredHulls.forEach(g2 => g2.dispose()); delete port._mooredHulls;
       if (hg) { hg.translate(-oc.x, 0, -oc.z); hg.computeBoundingSphere();
         const hm = new THREE.Mesh(hg, this.hullMat ||= makeHullMaterial()); hm.castShadow = false; hm.receiveShadow = true;   // the merged moored hulls span the harbour (r ~300 m) and drew whole into every shadow map (~90 k tris at Havana) for shadows rarely inside the ±90 m shadow box
         hm.customDepthMaterial = this.hullMat.userData.depth; near.add(hm); }
+      yield;
     }
     if (port._mooredFoam?.length) {
       const fg = mergeGeometries(port._mooredFoam, false); port._mooredFoam.forEach(g2 => g2.dispose()); delete port._mooredFoam;
       if (fg) { fg.translate(-oc.x, 0, -oc.z); fg.computeBoundingSphere();
         const fm = new THREE.Mesh(fg, this.mooredFoamMat ||= makeFoamMaterial()); fm.renderOrder = 2; near.add(fm); }
     }
-    this.game.scene.add(lod);
-    return { port, lod, near, far, tris: B.triCount };
+    return { near, tris: B.triCount };
+  }
+
+  // ---- near LOD built late -------------------------------------------------------------------------------------
+  // one town at a time, nearest first, NEAR_BUILD_MS per frame; at once under NEAR_NOW_M (or all within `force`)
+  _stepNear(force = false) {
+    const cam = this.game.camera?.position; if (!cam) return;
+    const dist = (t) => Math.hypot(t.port.townCenter.x - cam.x, t.port.townCenter.z - cam.z);
+    if (!this._job) {
+      let best = null, bd = NEAR_BUILD_M;
+      for (const t of this.list) if (!t.near && !t.port.village && t.port.townCenter) { const d = dist(t); if (d < bd) { bd = d; best = t; } }
+      if (!best) return;
+      this._job = { t: best, it: this._townSteps(best.port, true) };
+    }
+    const job = this._job, now = force || dist(job.t) < NEAR_NOW_M, t0 = performance.now();
+    this._syncNear = now; this._sideFx = false;   // near pass: flags, lanterns... were recorded at load
+    try {
+      let r;
+      do r = job.it.next(); while (!r.done && (now || performance.now() - t0 < NEAR_BUILD_MS));
+      if (r.done) { this._job = null; this._finishNear(job.t, r.value); }
+    } catch (e) { console.warn('town near LOD failed', job.t.port.id, e); this._job = null; job.t.near = new THREE.Group(); }
+    finally { this._syncNear = false; this._sideFx = true; }
+    // another town close enough to need its near LOD now (rare: two towns in reach of a put-down camera)
+    if (now && !this._job) for (const t of this.list) if (!t.near && !t.port.village && t.port.townCenter && dist(t) < NEAR_NOW_M) { this._stepNear(true); break; }
+  }
+
+  // every town within r of the camera gets its near LOD now (tools, captures)
+  finishNear(r = NEAR_BUILD_M) {
+    const cam = this.game.camera?.position; if (!cam) return;
+    for (;;) {
+      if (this._job) { this._stepNear(true); continue; }
+      const t = this.list.find(t => !t.near && !t.port.village && t.port.townCenter && Math.hypot(t.port.townCenter.x - cam.x, t.port.townCenter.z - cam.z) < r);
+      if (!t) return;
+      this._job = { t, it: this._townSteps(t.port, true) }; this._stepNear(true);
+    }
+  }
+
+  _finishNear(t, { near, tris }) {
+    const { lod, far } = t;
+    lod.removeLevel(0); lod.addLevel(near, 0); lod.addLevel(far, NEAR_LOD_M);
+    t.near = near; t.tris = tris;
+    // the moored ships' pennants join the flag mesh (rebuilt: one draw call for every flag of every town)
+    if (this._nearFlags?.length) {
+      this.flagData.push(...this._nearFlags); this._nearFlags = null;
+      if (this.flagMesh) { this.game.scene.remove(this.flagMesh); this.flagMesh.geometry.dispose(); this.flagMesh = null; }
+      this._buildFlags();
+    }
   }
 
   // transformed copy of a cached ship hull geometry (non-indexed, attribute set kept for the hull material)
@@ -553,7 +649,7 @@ export class Towns {
     B.cyl(x, y, z, 0.1, 0.08, h, 5, '#2a2018', M.IRON);
     B.block(x, y + h, z, 0.55, 0.7, 0.55, '#ffd890', M.LAMP);
     B.spire(x, y + h + 0.7, z, 0.45, 0.4, 4, '#2a2018', M.IRON);
-    (this.lampPos ||= []).push([x, y + h + 0.35, z]);
+    if (this._sideFx !== false) (this.lampPos ||= []).push([x, y + h + 0.35, z]);
   }
 
   _buildFort(B, F, port, st, rand) {
@@ -640,7 +736,7 @@ export class Towns {
     // flag on tower
     const [tx, tz] = L(8, -10);
     B.cyl(tx, y + 18, tz, 0.16, 0.1, 12, 5, '#3a2a1a', M.WOOD);
-    this.flagData.push({ pos: [tx, y + 29.5, tz], scale: 2.2, flag: FLAG_INDEX[port.faction], port: port.id });
+    if (this._sideFx !== false) this.flagData.push({ pos: [tx, y + 29.5, tz], scale: 2.2, flag: FLAG_INDEX[port.faction], port: port.id });
     this._lantern(B, ...L(-R + 3, R - 3).flatMap((v, i) => i === 0 ? [v, y + wallH] : [v]), 2.2);
   }
 
@@ -696,7 +792,8 @@ export class Towns {
     return n;
   }
 
-  update(dt, t) {
+  update(dt, t, force) {
+    this._stepNear(force);
     this.flagMat.userData.uniforms.uTime.value = t;
     const tod = this.game.sky?.timeOfDay ?? 12;
     const night = tod < 6.3 || tod > 18.6 ? 1 : tod < 7 ? (7 - tod) / 0.7 : tod > 17.8 ? (tod - 17.8) / 0.8 : 0;

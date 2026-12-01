@@ -3,7 +3,10 @@
 // API (game.ports):
 //   enter(port, tab?)   open the port screen (also on 'port:enter' from the HUD)
 //   leave()             close, emit 'port:leave' {port} + 'state:change' {from:'port', to:'sail'}, place ship at harborPoint
-//   isOpen, port, screen (PortScreen), career (Career)
+//   isOpen, port, screen (PortScreen), stage (PortStage), career (Career)
+//   load() -> promise   the port screen and its 3D sets are not in the main bundle (~150 kB): fetched when the ship
+//                       comes within PRELOAD_M of a port, or by enter() (which then waits for them); null until then.
+//                       Under automation (navigator.webdriver) and in showcases, game.start() loads them before ready.
 //   attitude(port) -> { label, cls:'warm'|'fair'|'cold'|'hostile', rep }   rep(nation)
 //   locked(port, tab) -> reason string | null   (hostile ports bar the governor/shipyard/market)
 //   buy/sell/hire/standRound/repair/upgrade/buyShip/buyMarque  game actions used by the UI
@@ -11,7 +14,6 @@
 //   pardonInfo() · pardon()   (hoist: in any port; pardon: a port of the captain's nation or of a nation at
 //   peace with it). Emits 'player:flag' { flag, faction } when the flag changes.
 // Events: emits 'port:leave', 'state:change', 'notify', 'port:arrest' {port}; listens 'port:enter'.
-import { PortScreen } from '../../ui/port/portScreen.js';
 import { isKey } from '../../core/keys.js';
 import { Career, privileges, NATIONS } from '../career.js';
 import { buy, sell, ensureMarket, bestRoutes, SHIP_PRICES, quote, holdCapacity } from '../economy.js';
@@ -23,7 +25,6 @@ import { mulberry32 } from '../../core/rng.js';
 import { wearRefit } from '../../data/hullWear.js';   // a yard repair repaints the hull
 import { shipType, fmtInt, theName, ofName, nationAdj, nationPeople, a } from '../../core/i18n.js';
 import { installSaveHooks, saveGame, applyUpgrades, NO_UPGRADES } from '../save.js';
-import { PortStage } from './stage/stage.js';
 import { PAINT, FLAG, playerPaint, paintOf, paintLook, samePaint, repaintCost, pardonCost, dayNum } from '../../data/shipColours.js';   // the Colours card
 
 export const AMMO_PRICES = { chain: 600, grape: 450 };
@@ -36,14 +37,16 @@ const UPGRADES = [
   { id: 'canvas', name: 'Fine canvas', desc: 'close weave, +6% speed per refit', base: 1000, max: 2 },
   { id: 'berths', name: 'Extra hammocks', desc: 'in the ’tween decks, +10% berths per refit', base: 600, max: 2 },
 ];
+const PRELOAD_M = 3000;   // the port screen and sets start downloading this close to a port
+
 export class PortSystem {
   constructor(game) {
     this.game = game;
     this.career = game.career = new Career(game);
     game.addSystem(this.career);
     this.isOpen = false; this.port = null;
-    this.stage = new PortStage(game);
-    this.screen = new PortScreen(game, this);
+    this.stage = null; this.screen = null;   // load(): fetched on the way in
+    this._loading = null; this._nextLook = 0;
     game.portKeyHandled = true;
     // we handle F ourselves (HUD defers via portKeyHandled)
     addEventListener('keydown', e => this._key(e), true);   // capture: runs before the HUD's Esc/F
@@ -67,8 +70,23 @@ export class PortSystem {
     }
   }
 
+  // the port screen and its 3D sets, fetched once (a failed download is tried again at the next call)
+  load() {
+    return this._loading ||= Promise.all([import('../../ui/port/portScreen.js'), import('./stage/stage.js')]).then(([ui, st]) => {
+      this.stage ||= new st.PortStage(this.game);
+      this.screen ||= new ui.PortScreen(this.game, this);
+    }).catch(e => { this._loading = null; throw e; });
+  }
+
   enter(port, tab, opts = {}) {
     const g = this.game;
+    if (!this.screen) {   // not downloaded yet (came in fast, or straight from a load): wait for it, once
+      if (this._waiting) return;
+      this._waiting = true;
+      this.load().then(() => { this._waiting = false; if (!this.isOpen) this.enter(port, tab, opts); })
+        .catch(e => { this._waiting = false; console.warn('port screen load failed', e); g.events.emit('notify', { text: 'The harbour cannot be reached: check the connection and try again.', kind: 'bad' }); });
+      return;
+    }
     // hostile ports: who meets you on the quay (lot 7b: instead of a plain arrest, offer to sneak into town)
     const hostile = this.attitude(port).cls === 'hostile' && !port.haven;
     let fate = opts.fate || null;   // 'disguise' | 'sparse' | 'arrest' | 'sneaked' (infiltration succeeded)
@@ -160,7 +178,14 @@ export class PortSystem {
     sc.fadeThrough(apply);
   }
 
-  update() {}
+  // fetch the port screen ahead of time when the ship nears a port (checked once a second)
+  update() {
+    const g = this.game, now = performance.now();
+    if (this._loading || now < this._nextLook || !g.player || g.mode !== 'sail') return;   // not under the title menu
+    this._nextLook = now + 1000;
+    const np = g.islands?.nearestPort?.(g.player.position.x, g.player.position.z);
+    if (np && np.dist < PRELOAD_M) this.load().catch(() => {});
+  }
 
   // ---------------- queries ----------------
   rep(n) { return getReputation(this.game, n); }

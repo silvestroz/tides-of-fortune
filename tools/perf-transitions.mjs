@@ -7,10 +7,9 @@
 // (each new program = one compilation at first render, 10 to 60 ms on a real GPU under Windows/ANGLE).
 import { chromium } from 'playwright';
 import { execSync } from 'node:child_process';
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BASE, launchOpts } from './_env.mjs';
+import { BASE, launchOpts, serveDist } from './_env.mjs';
 import { summarize } from './_cpuprofile.mjs';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -20,10 +19,7 @@ const W = +opt('--w', 960), H = +opt('--h', 540), PROF = opt('--profile', '');
 let url = BASE, server = null;
 if (useDist) {
   if (!args.includes('--nobuild')) execSync('npm run build', { stdio: 'ignore' });
-  const file = path.resolve('dist/tides-of-fortune.html');
-  server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(fs.readFileSync(file)); });
-  await new Promise(r => server.listen(5198, '127.0.0.1', r));
-  url = 'http://127.0.0.1:5198/';
+  ({ url, server } = await serveDist(5198));
 }
 // --cpu2d: 2D canvas rasterised by the CPU (in software rendering, the "accelerated" canvas goes through SwiftShader
 // and inflates everything that paints textures; the CPU gives an order of magnitude closer to a real machine)

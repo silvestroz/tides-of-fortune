@@ -611,4 +611,4 @@ function bank({ kit: k, port, game }) {
 }
 
 export const BUILDERS = { tavern, market, shipyard, governor, bank };
-export { frame, painting };   // the tavern duel (src/game/duel/duelStages.js) hangs the governor's frames and paintings
+export { frame, painting };   // the tavern duel (src/game/duel/duelSets.js) hangs the governor's frames and paintings
