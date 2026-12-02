@@ -1,5 +1,6 @@
 // Game — the root object: renderer, scene, camera rig, world (sky, ocean, islands), ships and every game system.
-// Runs the frame loop (step → lateUpdate → render), the shader warm-ups and the showcase scenes (?shot=).
+// Runs the frame loop (step → lateUpdate → render), the shader warm-ups, the idle preload of the code fetched on
+// demand (preloadCode) and the showcase scenes (?shot=).
 // `mode` is one of 'sail' | 'port' | 'duel' | 'map' | 'menu' | 'land' | 'sneak'. Debug handle: window.__game.
 import * as THREE from 'three';
 import { Events } from './events.js';
@@ -331,8 +332,26 @@ export class Game {
     const run = () => { const it = q.shift(); if (!it) return; this._bt = performance.now(); try { it[1](); } catch (e) { console.warn('warmup', it[0], e); } this.bootMark('warmup:' + it[0]); };
     if (now) { while (q.length) run(); return; }
     const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 3000 }) : f => setTimeout(f, 120);
-    const next = () => { if (!q.length) return; if (this.mode !== 'menu') { setTimeout(next, 2000); return; } idle(() => { if (this.mode === 'menu') run(); next(); }); };
+    const next = () => {
+      if (!q.length) { this.preloadCode(); return; }
+      if (this.mode !== 'menu') { this.preloadCode(); setTimeout(next, 2000); return; }   // title left: the code all the same
+      idle(() => { if (this.mode === 'menu') run(); next(); });
+    };
     next();
+  }
+
+  // The code fetched on demand (port screen and sets, town assault and sneaking views, duel sets), in one idle slot
+  // once the title's warm-ups are done or the title is left (not in ?shot=: loaded already). Its files are named after
+  // their content: a release published during the session removes the ones this page would fetch later, so fetched
+  // early, the port and the town modes keep working. A fetch that fails anyway: src/ui/newVersion.js.
+  preloadCode() {
+    if (this._codeAsked) return;
+    this._codeAsked = true;
+    const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 4000 }) : f => setTimeout(f, 200);
+    idle(() => {
+      for (const get of [() => this.ports?.code?.(), () => this.landBattle?.preload?.(), () => this.sneak?.preload?.(), () => this.duel?.loadSets?.()])
+        Promise.resolve().then(get).catch(e => { if (!this.newVersion?.failed(e, { background: true })) console.warn('preload', e); });
+    });
   }
 
   // three disposes a shader program as soon as no material uses it — every port, duel or land battle

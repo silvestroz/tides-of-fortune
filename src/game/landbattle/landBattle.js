@@ -7,12 +7,15 @@
 //     landing further off (no fire from the fort, a longer march);
 //   - at the pirate haven: “V Organise an attack” → choice of a nearby enemy town, reinforcement of
 //     freebooters (LAND.haven.bonus × crew), voyage and landing.
-// API: offer(port) · start(port, { approach:'sea'|'land', allies }) · forceEnd(winner) · screenOf(x, z)
-//      active · sim · view · port · speed (time multiplier, debugging)
+// API: offer(port) · start(port, { approach:'sea'|'land', allies }) -> promise<bool> (false: the battlefield could
+//      not be built, the game is back at sea as before) · preload() (the view's code) · forceEnd(winner) ·
+//      screenOf(x, z) · active · sim · view · port · speed (time multiplier, debugging)
 // Events: 'landbattle:start' { port, approach }, 'landbattle:end' { port, result, choice }, 'state:change'
 //   { from:'sail', to:'land' } then { from:'land', to:'sail' }. Game mode 'land' during the battle.
-// Loading: the battlefield (view.js, imported on first use) is built when the battle starts, under the loading
-// screen (src/ui/townLoader.js), and released when it ends: nothing of it exists at sea.
+// Loading: the battlefield (view.js, fetched in idle time after the title, src/core/game.js preloadCode) is built
+// when the battle starts, under the loading screen (src/ui/townLoader.js), and released when it ends: nothing of it
+// exists at sea. If its code cannot be fetched (a release published since the page opened), start() puts everything
+// back (the fort's fire included) and game.newVersion asks for a reload.
 // Save: nothing mid-battle; the aftermath goes through state.gold/crew, state.towns (living.assaulted) and
 //   state.landBattles { won, lost } (missing from old saves: recreated on the fly).
 import { LandSim, T } from './sim.js';
@@ -143,15 +146,19 @@ export class LandBattle {
     const guns = p.guns ?? 16, f = 0.7 + Math.random() * 0.6;
     const hullF = Math.min(0.45, garrison * LAND.sea.hullPerGarrison / 100 / (1 + guns / 30) * f);
     const lost = Math.min(Math.max(0, p.crew - 8), Math.round(garrison * LAND.sea.crewPerGarrison * f));
+    this._fired = { hull: p.hull, lost };   // undone if the battle cannot start
     p.hull = Math.max(p.hullMax * 0.12, p.hull - p.hullMax * hullF); p.crew -= lost; g.state.crew = p.crew;
     g.audio?.play?.('cannon', { volume: 1.2 });
     this._seaNote = `The fort of ${port.name} has fired on you: hull −${Math.round(hullF * 100)}%, ${lost} men lost.`;
   }
 
+  // the battlefield's code (view.js), fetched once
+  preload() { return this._viewCode ||= import('./view.js').catch(e => { this._viewCode = null; throw e; }); }
+
   // ------------------------------------------------------------------ bataille
   async start(port, { approach = 'land', allies = 0 } = {}) {
     const g = this.game, lv = g.living, p = g.player;
-    if (this.active || !port) return;
+    if (this.active || !port) return false;
     const town = lv?.town(port) || { garrison: 50 };
     const crew = p?.crew ?? g.state.crew ?? 40;
     this.guard = Math.max(2, Math.round(crew * LAND.shipGuard));
@@ -165,11 +172,18 @@ export class LandBattle {
     const L = openTownLoader(g, { mode: approach === 'sea' ? 'sea' : 'land', title: port.name });
     g.frozen = true; g.renderOverride = () => {};   // nothing drawn behind the loading screen
     this._scope = townScope(g);
-    await L.step();
-    const { LandView } = await import('./view.js');
-    const pf = p?.faction || 'pirate', ships = [p?.type || 'brig', ...(g.state.fleet || []).map(f => f.type)];
-    this.view = await new LandView(g).build(this.sim, { coat: NATION_COATS[port.faction] || '#555', playerCoat: NATION_COATS[pf] || NATION_COATS.pirate, seed, nation: port.faction, playerFaction: pf, ships }, L.step);
-    await L.compile(this.view.scene, this.view.camera);
+    try {
+      await L.step();
+      const { LandView } = await this.preload();
+      const pf = p?.faction || 'pirate', ships = [p?.type || 'brig', ...(g.state.fleet || []).map(f => f.type)];
+      this.view = await new LandView(g).build(this.sim, { coat: NATION_COATS[port.faction] || '#555', playerCoat: NATION_COATS[pf] || NATION_COATS.pirate, seed, nation: port.faction, playerFaction: pf, ships }, L.step);
+      await L.compile(this.view.scene, this.view.camera);
+    } catch (e) {
+      this._abort(L);
+      if (g.newVersion?.failed(e)) return false;
+      throw e;
+    }
+    this._fired = null;
     g.mode = 'land'; g.frozen = true;
     g.hud?.show?.(false);
     g.events.emit('state:change', { from: this._prevMode || 'sail', to: 'land' });
@@ -183,6 +197,19 @@ export class LandBattle {
     this._seaNote = null;
     g.events.emit('notify', { text: msg, kind: 'info' });
     this._toast(msg);
+    return true;
+  }
+
+  // the battlefield could not be built: back at sea as before the attack (the fort's fire undone)
+  _abort(L) {
+    const g = this.game, p = g.player, f = this._fired;
+    L.close();
+    this._scope?.end(); this._scope = null;
+    this.view?.dispose?.(); this.view = null;
+    this.active = false; this.sim = null; this.sel.clear(); this._promptK = null; this._seaNote = null; this._fired = null;
+    if (g.renderOverride) g.renderOverride = null;
+    g.mode = this._prevMode || 'sail'; g.frozen = !!this._prevFrozen;
+    if (p && f) { p.hull = f.hull; p.crew += f.lost; g.state.crew = p.crew; }
   }
 
   // samples the island's relief behind the town: x = the port's lateral axis, z = depth inland
