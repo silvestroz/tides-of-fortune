@@ -108,6 +108,13 @@
 .cel-small .cel-title { font-size: 1.12em; }
 .cel-small .cel-sub { font-size: max(0.92em, 13px); margin-top: 0.05em; }
 
+/* reduced motion (system setting): everything appears in place, nothing pops, stamps, slams or sweeps; the fade-out
+   stays (the flying coins are left out by celebrations.js) */
+@media (prefers-reduced-motion: reduce) {
+  .cel *, .cel *::before, .cel *::after { animation: none !important; }
+  .cel:not(.out) { animation: tofFade 0.3s ease both; }
+}
+
 /* the toasts step down under the medallion meanwhile */
 #hud .toasts { transition: opacity 0.4s, transform 0.35s ease; }
 #hud.cel-small-on .toasts { transform: translateY(4.1em); }

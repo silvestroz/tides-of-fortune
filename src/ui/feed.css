@@ -91,6 +91,12 @@
 .photo-flash { position: fixed; inset: 0; z-index: 70; pointer-events: none; background: #fffaf0; opacity: 0; }
 .photo-flash.on { animation: photoFlash 0.26s ease-out both; }
 @keyframes photoFlash { from { opacity: 0.85; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {   /* a soft flash, the slip slides no more */
+  .photo-flash.on { animation-name: photoFlashSoft; }
+  .photo-slip, .photo-slip.out { animation-name: tofFade; }
+  .photo-slip.out { animation-direction: reverse; }
+}
+@keyframes photoFlashSoft { from { opacity: 0.25; } to { opacity: 0; } }
 .photo-slip { position: absolute; right: 1em; bottom: 12.5em; width: 17.5em; padding: 0.7em 0.8em 0.8em; z-index: 40; color: var(--ink);
   border-radius: 0.2em; box-shadow: inset 0 0 1em rgba(110,66,18,0.45), 0 0 0 1px rgba(110,74,20,0.6), 0 0.5em 1.4em rgba(0,0,0,0.5);
   animation: photoSlipIn 0.5s cubic-bezier(.2,.9,.3,1.15) both; }

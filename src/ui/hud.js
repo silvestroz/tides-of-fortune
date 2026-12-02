@@ -34,6 +34,7 @@ import { flagSVG, factionColor } from './flags.js';
 import { relation } from '../combat/factions.js';
 import { threatOf } from '../data/seaZones.js';   // sea tiers: threat pill
 import { isAssist } from '../data/assist.js';   // “Assisted” mode: “Auto” broadsides, “Cease fire” reminder
+import { reducedMotion } from '../core/motion.js';
 import { MONTHS, fmtInt, fmtNum, shipDesc, shipType, theShip, ofShip, pointOfSail } from '../core/i18n.js';
 
 const AMMO_NAMES = { round: 'Round shot', chain: 'Chain shot', grape: 'Grapeshot' };
@@ -209,7 +210,7 @@ export class HUD {
       }, 650);
     }
     a.n++; a.dmg += d.damage || 0; a.parts[d.part || 'hull'] = (a.parts[d.part || 'hull'] || 0) + 1;
-    if (d.target === p) this.el.animate?.([{ transform: 'translate(0,0)' }, { transform: 'translate(3px,-2px)' }, { transform: 'translate(-2px,2px)' }, { transform: 'translate(0,0)' }], { duration: 260 });
+    if (d.target === p && !reducedMotion()) this.el.animate?.([{ transform: 'translate(0,0)' }, { transform: 'translate(3px,-2px)' }, { transform: 'translate(-2px,2px)' }, { transform: 'translate(0,0)' }], { duration: 260 });
   }
 
   _key(e) {

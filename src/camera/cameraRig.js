@@ -22,6 +22,7 @@
 // Camera never dips below ocean.getHeight + clearance. Uses real (unscaled) time for smoothing so time compression doesn't jerk it.
 import * as THREE from 'three';
 import { wrapAngle } from '../core/constants.js';
+import { reducedMotion } from '../core/motion.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const MODES = ['chase', 'broadside', 'tactical'];
@@ -297,7 +298,7 @@ export class CameraRig {
     let sx = 0, sy = 0, sr = 0;
     if (this._shake > 0.001 && realDt > 0) {
       this._shakeT += realDt;
-      const a = this._shake * this._shake, t = this._shakeT;
+      const a = this._shake * this._shake * (reducedMotion() ? 0.15 : 1), t = this._shakeT;   // reduced motion: a tremor
       sx = (Math.sin(t * 37.1) + Math.sin(t * 23.7 + 1.3)) * 0.35 * a;
       sy = (Math.sin(t * 41.3 + 2.1) + Math.sin(t * 29.1)) * 0.3 * a;
       sr = Math.sin(t * 31.7 + 0.7) * 0.012 * a;

@@ -28,6 +28,7 @@ import { buildShipModel } from '../../ships/shipModel.js';
 import { FACTIONS } from '../../core/constants.js';
 import { nationName, ofName } from '../../core/i18n.js';
 import { mulberry32 } from '../../core/rng.js';
+import { reducedMotion } from '../../core/motion.js';
 import './duel.css';
 import { deckSampler } from './deckSampler.js';   // deck height without ray casting
 import { precompile, canPrecompile } from '../../core/precompile.js';
@@ -794,7 +795,7 @@ export class DuelSystem {
     if (cam.position.y < wy + 1.2) cam.position.y = wy + 1.2;
     // shake (real time)
     if (real > 0) { this._shake = Math.max(0, this._shake - real * 2.2); this._shakeT += real * 38; }
-    const sA = this._shake * this._shake * 0.09;
+    const sA = this._shake * this._shake * 0.09 * (reducedMotion() ? 0.15 : 1);   // reduced motion: a tremor
     cam.position.x += Math.sin(this._shakeT * 1.13) * sA; cam.position.y += Math.sin(this._shakeT * 1.71 + 1) * sA; cam.position.z += Math.sin(this._shakeT * 0.91 + 2) * sA;
     cam.up.set(0, 1, 0);
     cam.lookAt(cs.look);

@@ -40,6 +40,7 @@
 // import chain), transform / opacity animations; layout is read once per celebration (anchors, coin targets).
 import { TOAST_ICONS } from './toasts.js';
 import { fmtInt } from '../core/i18n.js';
+import { reducedMotion } from '../core/motion.js';
 import { GOODS } from '../data/world.js';
 
 // on-screen times in seconds: entry, hold (plus reading time for the caption, capped), exit; gap between two
@@ -305,7 +306,7 @@ export class Celebrations {
     const dst = c.ctx === 'port' ? g.ports?.screen?.el?.querySelector('.pg') : c.ctx === 'sea' ? this.hudEl?.querySelector('.res-band .res.gold i') : null;
     const src = c.el.querySelector('.cel-ico, .cel-seal');
     const rs = src?.getBoundingClientRect(), rd = dst?.getBoundingClientRect();
-    if (!rs || !rd || !rd.width || !src.animate) return;
+    if (!rs || !rd || !rd.width || !src.animate || reducedMotion()) return;   // reduced motion: no flying coins
     const n = Math.max(6, Math.min(14, typeof c.gold === 'number' ? Math.round(c.gold / 250) : 10));
     const box = document.createElement('div'); box.className = 'cel-coins'; this.el.appendChild(box);
     const x0 = rs.left + rs.width / 2, y0 = rs.top + rs.height / 2, x1 = rd.left + rd.width / 2, y1 = rd.top + rd.height / 2;
