@@ -30,8 +30,8 @@ export const LEGAL = {
       'Your saved game, your settings, your badges and your roll of honour are kept in your own browser (its local storage). They are never sent anywhere. Clearing this site’s data in your browser deletes them.',
     ] },
     { id: 'stats', title: 'Visit statistics', paras: [
-      'To see how the game is played and what to improve, the site counts visits with Vercel Web Analytics, which sets no cookie. For each page viewed, Vercel records the page, the site you came from, your country and region, the type of device, its system and the browser. It tells visits apart by a code worked out from the request and discarded after 24 hours, and does not tie the statistics to your IP address (Vercel’s notice: https://vercel.com/docs/analytics/privacy-policy).',
-      'The game adds a few anonymous milestones, each counted as a page at most once per visit: loading time (in brackets), the first steps of a new game, the game mode, a game resumed, a mission failed, a promotion, a prize, a duel won or lost, a defeat, retirement, smoothness (graphics level and frame rate, in brackets), time played (15, 30 or 60 minutes) and errors (without their content). Nothing you type, no name and no saved game is ever sent.',
+      'To see how the game is played and what to improve, the site counts visits with Vercel Web Analytics, which sets no cookie. For each page viewed, Vercel records the page address, the site you came from, your country, region and city, the type of device, its system and the browser. It tells visits apart by a code worked out from the request and discarded after 24 hours, and does not tie the statistics to your IP address (Vercel’s notice: https://vercel.com/docs/analytics/privacy-policy).',
+      'The game adds a few anonymous milestones, each counted as a page at most once per visit: loading time (in brackets) or a failed loading, the first steps of a new game, the game mode, a game resumed, a mission failed, a promotion, a prize, a duel won or lost, a defeat (shipwreck, prison or marooning), retirement, smoothness (graphics level and frame rate, in brackets), time played (15, 30 or 60 minutes) and errors (without their content). Nothing you type, no name and no saved game is ever sent.',
       'You can turn this off at any time: Options → Statistics → Off, and it stays off on your next visits. Nothing is counted when your browser sends Do Not Track or Global Privacy Control. Only the first page of your very first visit is counted before you can choose. This light measurement rests on our legitimate interest in improving the game.',
     ] },
     { id: 'feed', title: 'Pictures for the captain’s feed', paras: [
@@ -69,6 +69,7 @@ export function legalPage() {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${esc(LEGAL.title)} · Tides of Fortune</title>
+<link rel="icon" href="data:," />
 <style>
 ${face('IM Fell English SC', 'normal', 400, 'im-fell-english-sc-latin-400-normal')}
 ${face('Spectral', 'normal', 400, 'spectral-latin-400-normal')}
