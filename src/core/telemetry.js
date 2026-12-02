@@ -102,14 +102,15 @@ export class Telemetry {
     if (this.on) { this._hookErrors(); this._sampler(); }
   }
 
-  // frame durations at sea (tab visible): histogram in whole ms, read once for the smoothness mark
+  // frame durations at sea (tab visible): histogram in whole ms, read once for the smoothness mark; the refreshes that
+  // draw nothing behind the journal or the pause menu (game.stillFrame) are not frames
   _sampler() {
     if (this._sampling || !this.game) return;
     this._sampling = true;
     let last = 0;
     const f = now => {
       if (!this.on) { this._sampling = false; return; }
-      if (last && this.game.mode === 'sail' && document.visibilityState === 'visible') { const ms = now - last; if (ms < 1000) this.hist[Math.min(200, Math.round(ms))]++; }
+      if (last && this.game.mode === 'sail' && !this.game.stillFrame && document.visibilityState === 'visible') { const ms = now - last; if (ms < 1000) this.hist[Math.min(200, Math.round(ms))]++; }
       last = now; requestAnimationFrame(f);
     };
     requestAnimationFrame(f);
