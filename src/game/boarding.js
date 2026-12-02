@@ -33,7 +33,7 @@ import { SPECIALISTS } from '../data/fortune.js';
 import { itemName } from './fortune.js';
 import { isAssist } from '../data/assist.js';   // “Assisted” mode: boarding carried without a duel
 
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const escHtml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export const CAPTIVITY = { prisonDays: [45, 90], prisonGold: 0.6, prisonCrew: 0.35, maroonGold: 0.8, maroonCrew: 12, maroonDays: 12 };
 // After a shipwreck or captivity, the player may leave on a lugger — the fastest and handiest ship, which crosses
@@ -177,8 +177,8 @@ export class Boarding {
     const how = res.reason === 'pressed' ? 'Backed against the mast, he threw down his sword.' : res.reason === 'assist' ? 'Your men have carried the deck; her captain hands you his sword.' : 'Her captain lies bleeding on his own deck.';
     this._pause(true);
     this.screen.innerHTML = `<div class="board-sheet capture">
-      <h2>${esc((s => s[0].toUpperCase() + s.slice(1))(theShip(enemy)))} is taken!</h2>
-      <div class="sub">${how} The ${shipDesc(enemy.faction, enemy.type)} strikes her colours to ${esc(player?.name ? theName(player.name) : 'your ship')}.</div>
+      <h2>${escHtml((s => s[0].toUpperCase() + s.slice(1))(theShip(enemy)))} is taken!</h2>
+      <div class="sub">${how} The ${shipDesc(enemy.faction, enemy.type)} strikes her colours to ${escHtml(player?.name ? theName(player.name) : 'your ship')}.</div>
       <div class="rule"></div>
       <div class="cols">
         <div><h3>Plunder</h3><table>
@@ -187,7 +187,7 @@ export class Boarding {
         <div><h3>Men</h3><table>
           <tr><td>Sailors joining us</td><td class="n">${recruits}</td></tr>
           <tr><td>Prisoners freed from her hold</td><td class="n">${sp.prisoners}</td></tr>
-          <tr><td>Her captain</td><td class="n">${esc(this.captainFor(enemy).name)}</td></tr>
+          <tr><td>Her captain</td><td class="n">${escHtml(this.captainFor(enemy).name)}</td></tr>
         </table></div>
       </div>
       ${this._findsHtml(enemy)}
@@ -349,11 +349,11 @@ export class Boarding {
       : `Once the ransom is paid, ${player.name ? theName(player.name) : 'your ship'} is handed back to you, plundered and half dismasted${near ? `, at anchor off ${near.name}` : ''}.${fast ? ' You may also leave her with the squadron and slip away on a lugger, the fastest of ships, discreet until her first gunshot.' : ''}`;
     this.screen.innerHTML = `<div class="board-sheet">
       <h2>${pirate ? 'Marooned on an island!' : 'Prisoner!'}</h2>
-      <div class="sub">${esc(lede)}</div>
+      <div class="sub">${escHtml(lede)}</div>
       <div class="rule"></div>
       <table>${rows}</table>
       <div class="rule"></div>
-      <div class="sub">${esc(outro)}</div>
+      <div class="sub">${escHtml(outro)}</div>
       <div class="choices">${fast ? '<button data-c="fast">Slip away on a lugger</button>' : ''}<button data-c="ok">${pirate ? 'Put to sea again' : 'Regain your freedom'}</button>${jail ? `<button data-c="escape" title="Infiltration: reach the quay unseen">Attempt an escape</button>` : ''}</div>
       ${jail ? `<div class="sub">${g.fortune?.fx?.lockpick ? `Your ${g.fortune.fx.lockpick >= 2 ? 'lockpicking kit' : 'skeleton key'} was not found when they searched you.` : 'A failed escape lengthens the sentence.'}</div>` : ''}
     </div>`;
@@ -499,8 +499,8 @@ export class Boarding {
         <tr><td>Ashore</td><td class="n">a month</td></tr>
       </table>
       <div class="rule"></div>
-      <div class="sub">${near ? `At ${esc(near.name)}, you gather a tired hull and a skeleton crew.` : 'You gather a tired hull and a skeleton crew.'}</div>
-      ${fast ? `<div class="sub">Or else slip away on a lugger, the fastest of ships: she crosses the reefs, outruns the hunters and stays discreet until her first gunshot. ${esc(player.name ? theName(player.name, true) : 'Your ship')}, refloated, will wait with the squadron.</div>` : ''}
+      <div class="sub">${near ? `At ${escHtml(near.name)}, you gather a tired hull and a skeleton crew.` : 'You gather a tired hull and a skeleton crew.'}</div>
+      ${fast ? `<div class="sub">Or else slip away on a lugger, the fastest of ships: she crosses the reefs, outruns the hunters and stays discreet until her first gunshot. ${escHtml(player.name ? theName(player.name, true) : 'Your ship')}, refloated, will wait with the squadron.</div>` : ''}
       <div class="choices">${fast ? '<button data-c="fast">Slip away on a lugger</button>' : ''}<button data-c="ok">${fast ? 'Refloat your ship' : 'Put to sea again'}</button></div>
     </div>`;
     this.screen.classList.add('on');
