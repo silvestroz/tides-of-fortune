@@ -69,7 +69,8 @@ de la bataille à terre, cartes du duel `.da-card`, touches `.prompt .key`.
 ## Technical rules
 - Three.js r186 (`import * as THREE from 'three'`, addons from `three/addons/...`). No external asset files,
   no network fetches at runtime: everything procedural (geometry, canvas textures, shaders, WebAudio).
-  Google Fonts link in index.html is the only exception.
+  The three typefaces (`public/fonts/`, `src/ui/fonts.css`) are the only files beside the code, served by the site
+  itself (no third party).
 - Performance budget: 60 fps on a mid-range laptop GPU at 1080p. Share materials/geometries, use
   InstancedMesh for repeated props, merge static geometry, LOD distant objects. Keep draw calls < 400.
 - Conventions in `src/core/constants.js` (metres, Y up, heading 0 = north = -Z clockwise).

@@ -95,8 +95,9 @@ ville hostile.
 - **Une seule page, rien à installer.** Le jeu entier tient dans un fichier HTML d'environ 2 Mo (700 ko
   compressé). Il tourne dans le navigateur avec WebGL 2, sans module, sans serveur et sans compte.
 - **Aucun fichier de ressources.** Navires, voiles et gréement, îles, villes, personnages, textures, shaders,
-  musique et bruitages sont tous générés par le code au chargement. La seule ressource externe est la feuille de
-  polices de Google Fonts.
+  musique et bruitages sont tous générés par le code au chargement. Les seuls fichiers à côté du code sont les trois
+  polices, servies par le site lui-même (`public/fonts/`, incorporées au fichier unique hors ligne) : rien n'est
+  chargé chez un tiers.
 - **Peu de briques.** [three.js](https://threejs.org) r186 pour le rendu 3D et [Vite](https://vite.dev) 8 pour la
   construction, des modules JavaScript simples, aucun framework. Environ 150 fichiers JavaScript et 34 000 lignes
   de code.
@@ -198,13 +199,13 @@ fois `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou utiliser l'Invite
 npm run build
 ```
 
-Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/` et `data/`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
+Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/`, `data/` et `fonts/`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
 
 ```sh
 npm run build:single
 ```
 
-Produit `dist-single/tides-of-fortune.html` (environ 2,4 Mo), un fichier unique et autonome qui tourne sans serveur, ouvert directement depuis le disque. Seuls les plans des navires du chantier y manquent.
+Produit `dist-single/tides-of-fortune.html` (environ 3 Mo, polices comprises), un fichier unique et autonome qui tourne sans serveur, ouvert directement depuis le disque. Seuls les plans des navires du chantier y manquent.
 
 ## Commandes
 
@@ -289,7 +290,7 @@ Les tests scénarisés (`node tools/test-*.mjs`) et les outils de capture utilis
 
 - Polices : [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) et IM Fell English SC d'Igino
   Marini, [Spectral](https://fonts.google.com/specimen/Spectral) de Production Type, toutes sous licence SIL Open
-  Font License, servies par Google Fonts.
+  Font License, servies par le site lui-même (`public/fonts/`, licences à côté des fichiers).
 - [three.js](https://threejs.org) pour le rendu 3D, [Vite](https://vite.dev) pour la construction, la Web Audio API
   pour le son.
 

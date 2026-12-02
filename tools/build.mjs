@@ -3,9 +3,11 @@
 //                                   the land battle, the sneaking and the showcases are fetched when needed; hashed names,
 //                                   cached for good, vercel.json) + data/ (ship plans, fetched at the first port)
 //                                   + feed/ (captain's feed: feed.json and its pictures, fetched by the title screen,
-//                                   src/ui/feed.js) + .well-known/
-//   node tools/build.mjs --single   dist-single/tides-of-fortune.html: one self-contained file that runs offline
-// Then checks that the only external reference left is Google Fonts.
+//                                   src/ui/feed.js) + fonts/ (the game's fonts, src/ui/fonts.css, and their licences)
+//                                   + .well-known/
+//   node tools/build.mjs --single   dist-single/tides-of-fortune.html: one self-contained file that runs offline (the
+//                                   fonts embedded in it)
+// Then checks that the page references nothing outside the site.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 const single = process.argv.includes('--single'), dir = single ? 'dist-single' : 'dist';
@@ -18,18 +20,22 @@ if (single) {
   let h = fs.readFileSync(out, 'utf8');
   const i = h.indexOf('<script type="module"'), j = i < 0 ? -1 : h.indexOf('</script>', i), k = h.lastIndexOf('</body>');
   // plain slicing, never String.replace: the bundle is full of `$'` / `$&` sequences that replace() would expand
-  if (i >= 0 && j > i && k > j) { const tag = h.slice(i, j + 9); h = h.slice(0, i) + h.slice(j + 9, k) + tag + '\n' + h.slice(k); fs.writeFileSync(out, h); }
+  if (i >= 0 && j > i && k > j) { const tag = h.slice(i, j + 9); h = h.slice(0, i) + h.slice(j + 9, k) + tag + '\n' + h.slice(k); }
+  // the fonts (public/fonts/) embedded where the stylesheet names them, their preloads dropped: no request at all
+  h = h.replace(/<link rel="preload" href="[^"]*fonts\/[^"]*" as="font"[^>]*>\s*/g, '')
+    .replace(/url\((?:\.{1,2}\/)?fonts\/([\w.-]+\.woff2)\)/g, (m, f) => `url(data:font/woff2;base64,${fs.readFileSync(`public/fonts/${f}`).toString('base64')})`);
+  fs.writeFileSync(out, h);
 }
 // kept beside the page: assets/ (split build), data/ and feed/ (files fetched on demand: of no use offline, so not in
-// dist-single) and .well-known/ (site verification)
-const keep = new Set(['tides-of-fortune.html', ...(single ? [] : ['assets', 'data', 'feed', '.well-known'])]);
+// dist-single), fonts/ (embedded in dist-single) and .well-known/ (site verification)
+const keep = new Set(['tides-of-fortune.html', ...(single ? [] : ['assets', 'data', 'feed', 'fonts', '.well-known'])]);
 for (const f of fs.readdirSync(dir)) if (!keep.has(f)) fs.rmSync(`${dir}/${f}`, { recursive: true, force: true });
 // link-preview picture (og:image in index.html): published beside the game, never loaded by it
 if (!single) fs.copyFileSync('docs/share/og-image.jpg', 'dist/og-image.jpg');
 const html = fs.readFileSync(out, 'utf8');
-const ext = [...html.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+/g)].map(m => m[0]).filter(u => !/fonts\.(googleapis|gstatic)\.com/.test(u));
-// local files: none in the single file; only assets/ in the split build
-const rel = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)=["'](?!https?:|data:)([^"']+)/g)].filter(m => single || !/^\.\/assets\//.test(m[1])).map(m => m[0]);
+const ext = [...html.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+/g)].map(m => m[0]);
+// local files: none in the single file; only assets/ and the fonts' preloads (fonts/) in the split build
+const rel = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)=["'](?!https?:|data:)([^"']+)/g)].filter(m => single || !/^\.\/(assets|fonts)\//.test(m[1])).map(m => m[0]);
 const kb = (f) => (fs.statSync(f).size / 1024).toFixed(0);
 if (single) console.log(`${out}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB`);
 else { const a = fs.readdirSync('dist/assets').map(f => `${f} ${kb('dist/assets/' + f)} kB`); console.log(`${out}: ${kb(out)} kB\n  ` + a.join('\n  ')); }

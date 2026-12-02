@@ -2,9 +2,12 @@ import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // `npm run build` (published, Vercel) → dist/: tides-of-fortune.html + assets/ (the game's code, split: the port screen,
-// the land battle, the sneaking and the showcases are separate files fetched when needed) + data/ (ship plans).
+// the land battle, the sneaking and the showcases are separate files fetched when needed) + data/ (ship plans)
+// + fonts/ (public/fonts).
 // `npm run build:single` (`--mode single`) → dist-single/tides-of-fortune.html: everything in one self-contained file
-// that runs offline (only the Google Fonts stylesheet is fetched externally). See tools/build.mjs.
+// that runs offline, fonts included: nothing is fetched from outside. See tools/build.mjs.
+
+
 export default defineConfig(({ command, mode }) => {
   const single = mode === 'single';
   return {
