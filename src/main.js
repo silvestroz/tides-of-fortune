@@ -17,20 +17,32 @@ const hideBoot = () => {
   boot.classList.add('done');
   setTimeout(() => boot.remove(), 800);
 };
-const fail = e => {
+const fail = (e, text = 'Loading failed. Reload the page.') => {
   console.error(e); window.__error = String(e && e.stack || e); try { tel.fail(e); } catch { /* statistics never block the game */ }
-  if (boot) { boot.classList.add('fail'); const m = boot.querySelector('.msg'); if (m) m.textContent = 'Loading failed. Reload the page.'; }
+  if (boot) { boot.classList.add('fail'); const m = boot.querySelector('.msg'); if (m) m.textContent = text; }
 };
+// no WebGL 2 (hardware acceleration turned off, a blocklisted driver, a virtual machine, a remote desktop): reloading
+// would not help, so say what will. The test context is released at once.
+const NO_WEBGL2 = 'Your browser cannot start 3D graphics (WebGL 2). Turn on hardware acceleration in its settings, update your graphics driver, or try Chrome, Edge or Firefox.';
+function hasWebGL2() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch { return false; }
+}
+
 
 // let the browser paint the loading screen before the (synchronous, heavy) construction of the world; the fallback
 // timer covers a tab opened in the background (requestAnimationFrame isn't served there)
 const painted = new Promise(r => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 150); });
 painted.then(async () => {
+  if (!hasWebGL2()) { fail(new Error('WebGL 2 unavailable'), NO_WEBGL2); return; }
   // the islands' relief bakes in parallel (Web Workers) before the synchronous construction of the game
   try { const pre = await prebakeTerrain(parseInt(new URLSearchParams(location.search).get('seed') || '1717', 10)); globalThis.__tofPrebake = pre; window.__prebake = pre && { ms: pre.ms, workers: pre.workers }; }
   catch (e) { console.warn('prebake', e); }
   let game = null;
-  try { game = new Game(document.getElementById('app'), document.getElementById('ui')); window.__game = game; } catch (e) { fail(e); return; }
+  try { game = new Game(document.getElementById('app'), document.getElementById('ui')); window.__game = game; } catch (e) { fail(e, hasWebGL2() ? undefined : NO_WEBGL2); return; }
   try { installLeaveGuard(game); } catch (e) { console.warn('leaveGuard', e); }
   try { tel.attach(game); } catch { /* idem */ }
   game.start().then(() => { hideBoot(); try { tel.ready(game); } catch { /* idem */ } }).catch(fail);
