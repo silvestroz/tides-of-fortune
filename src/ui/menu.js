@@ -25,6 +25,7 @@ import { nationPeople, ofName, fmtInt, withNick, plainName } from '../core/i18n.
 import { GAME_MODES } from '../data/assist.js';   // “Assisted” game mode
 import { readHallOfFame } from '../game/retirement.js';   // “Honours”: roll of honour
 import { badgeCellHtml } from './badgeArt.js';             // “Honours”: badge medallions
+import { legalSheetHtml, bindLegal } from './legal.js';     // “Legal notice & privacy”
 
 // character creation: the line under each flag gives the starting port and the wars of the chosen epoch
 const NATIONS = [
@@ -162,7 +163,9 @@ export class Menu {
     else if (s === 'honours') html = this._honours();
     else if (s === 'feed') html = this.game.feed?.galleryHtml() || '';
     else if (s === 'share') html = this.game.feed?.shareHtml() || '';
+    else if (s === 'legal') html = legalSheetHtml();
     this.scr.innerHTML = html;
+    if (s === 'legal') bindLegal(this.scr, this.game);
     this.game.feed?.bind(s, this.scr);
     if (s === 'title') this.game.feed?.request();   // the captain's feed: asked for once, in idle time
     if (s === 'captain') this._syncChoices();
@@ -193,7 +196,7 @@ export class Menu {
         <button class="mi" data-act="firststeps">First steps</button>
         <button class="mi" data-act="honours">Honours</button>
       </div>
-      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage</span></div>
+      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage · <button class="lnk" data-act="legal">Legal notice &amp; privacy</button></span></div>
       ${this.game.feed?.panelHtml() || ''}`;
   }
 
@@ -235,7 +238,7 @@ export class Menu {
       <div class="srow"><span class="sl">Tips</span><span class="seg hints-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-hints="${v}" class="${(st.hints !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
       <div class="srow hints-reset-row"><span class="sl"></span><button class="btn ghost" data-act="hints-reset"${this.game.state?.tutorials ? '' : ' disabled'}>Show the tips again</button></div>
       <div class="srow"><span class="sl">Statistics</span><span class="seg stats-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-stats="${v}" class="${(st.stats !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
-      <div class="lede opt-note">Counted by Vercel, with no account and no cookie, to improve the game: visits, milestones reached, smoothness. When off, nothing is counted any more.</div>
+      <div class="lede opt-note">Counted by Vercel, with no account and no cookie, to improve the game: visits, milestones reached, smoothness. When off, nothing is counted any more. <button class="lnk" data-act="legal">Privacy details</button></div>
       <div class="actions"><button class="btn ghost" data-act="back">Back</button><button class="btn" data-act="back">Done</button></div>
     </div></div>`;
   }
@@ -379,7 +382,7 @@ export class Menu {
     const act = b.dataset.act;
     a?.play?.('ui:select');
     if (act === 'new') this._go('captain');
-    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours' || act === 'feed' || act === 'share') this._go(act);
+    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours' || act === 'feed' || act === 'share' || act === 'legal') this._go(act);
     else if (act === 'feed-open') {   // a thumbnail, on the title or in the gallery: the picture enlarged
       if (this.screen !== 'feed') this._go('feed');
       this.game.feed?.open(+b.dataset.i || 0);

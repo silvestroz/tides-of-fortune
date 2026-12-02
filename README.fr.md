@@ -199,7 +199,7 @@ fois `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou utiliser l'Invite
 npm run build
 ```
 
-Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/`, `data/` et `fonts/`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
+Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/`, `data/`, `fonts/` et `legal.html`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
 
 ```sh
 npm run build:single
@@ -254,7 +254,8 @@ caméra ; l'infiltration avec W A S D, Maj pour courir et Espace pour crocheter 
   signalement de bug.
 - **Statistiques** : en production, le jeu compte quelques étapes anonymes (durée du chargement, premiers pas,
   fluidité, erreurs) sous forme de pages vues dans Vercel Web Analytics. Rien n'est envoyé avec Do Not Track ou
-  Global Privacy Control, et Options → Statistics les coupe.
+  Global Privacy Control, et Options → Statistics les coupe. Le pied de l'écran titre ouvre les mentions légales et
+  la confidentialité, aussi publiées en page `legal.html` à côté du jeu (texte : `src/data/legal.js`).
 
 ## Paramètres d'URL
 

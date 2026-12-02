@@ -4,7 +4,7 @@
 //                                   cached for good, vercel.json) + data/ (ship plans, fetched at the first port)
 //                                   + feed/ (captain's feed: feed.json and its pictures, fetched by the title screen,
 //                                   src/ui/feed.js) + fonts/ (the game's fonts, src/ui/fonts.css, and their licences)
-//                                   + .well-known/
+//                                   + legal.html (legal notice and privacy, from src/data/legal.js) + .well-known/
 //   node tools/build.mjs --single   dist-single/tides-of-fortune.html: one self-contained file that runs offline (the
 //                                   fonts embedded in it)
 // Then checks that the page references nothing outside the site.
@@ -21,9 +21,11 @@ if (single) {
   const i = h.indexOf('<script type="module"'), j = i < 0 ? -1 : h.indexOf('</script>', i), k = h.lastIndexOf('</body>');
   // plain slicing, never String.replace: the bundle is full of `$'` / `$&` sequences that replace() would expand
   if (i >= 0 && j > i && k > j) { const tag = h.slice(i, j + 9); h = h.slice(0, i) + h.slice(j + 9, k) + tag + '\n' + h.slice(k); }
-  // the fonts (public/fonts/) embedded where the stylesheet names them, their preloads dropped: no request at all
+  // the fonts (public/fonts/) embedded where the stylesheet names them, their preloads dropped: no request at all;
+  // and the failed loading screen's link to legal.html, which is not beside this file
   h = h.replace(/<link rel="preload" href="[^"]*fonts\/[^"]*" as="font"[^>]*>\s*/g, '')
-    .replace(/url\((?:\.{1,2}\/)?fonts\/([\w.-]+\.woff2)\)/g, (m, f) => `url(data:font/woff2;base64,${fs.readFileSync(`public/fonts/${f}`).toString('base64')})`);
+    .replace(/url\((?:\.{1,2}\/)?fonts\/([\w.-]+\.woff2)\)/g, (m, f) => `url(data:font/woff2;base64,${fs.readFileSync(`public/fonts/${f}`).toString('base64')})`)
+    .replace(/<a class="legal"[^>]*>[\s\S]*?<\/a>/g, '');
   fs.writeFileSync(out, h);
 }
 // kept beside the page: assets/ (split build), data/ and feed/ (files fetched on demand: of no use offline, so not in
@@ -32,6 +34,9 @@ const keep = new Set(['tides-of-fortune.html', ...(single ? [] : ['assets', 'dat
 for (const f of fs.readdirSync(dir)) if (!keep.has(f)) fs.rmSync(`${dir}/${f}`, { recursive: true, force: true });
 // link-preview picture (og:image in index.html): published beside the game, never loaded by it
 if (!single) fs.copyFileSync('docs/share/og-image.jpg', 'dist/og-image.jpg');
+// legal notice and privacy: a plain page beside the game, readable even when the game cannot start (same text as
+// the title screen's sheet)
+if (!single) { const { legalPage } = await import('../src/data/legal.js'); fs.writeFileSync('dist/legal.html', legalPage()); }
 const html = fs.readFileSync(out, 'utf8');
 const ext = [...html.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+/g)].map(m => m[0]);
 // local files: none in the single file; only assets/ and the fonts' preloads (fonts/) in the split build

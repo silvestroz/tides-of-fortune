@@ -187,7 +187,7 @@ On Windows, if PowerShell refuses to run `npm` (“running scripts is disabled o
 npm run build
 ```
 
-This writes the published version to `dist/`, to serve from a web server (Vercel here): `tides-of-fortune.html`, `assets/`, `data/` and `fonts/`. The code is split: the port screen, the town assaults, the sneaking and the ship plans are only downloaded when the game needs them.
+This writes the published version to `dist/`, to serve from a web server (Vercel here): `tides-of-fortune.html`, `assets/`, `data/`, `fonts/` and `legal.html`. The code is split: the port screen, the town assaults, the sneaking and the ship plans are only downloaded when the game needs them.
 
 ```sh
 npm run build:single
@@ -242,7 +242,8 @@ a doorway, behind barrels or in a haystack, and K to knock out a guard from behi
   rate, screen refresh rate and rendering cost; Shift+F3 copies those details, to paste in a bug report.
 - **Statistics**: in production, the game counts a few anonymous milestones (loading time, first steps, frame
   rate, errors) as page views through Vercel Web Analytics. Nothing is sent with Do Not Track or Global Privacy Control,
-  and Options → Statistics turns it off.
+  and Options → Statistics turns it off. The title screen's footer opens the legal notice and privacy sheet, also
+  published as `legal.html` beside the game (text: `src/data/legal.js`).
 
 ## URL parameters
 

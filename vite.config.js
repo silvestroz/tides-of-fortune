@@ -3,10 +3,22 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // `npm run build` (published, Vercel) → dist/: tides-of-fortune.html + assets/ (the game's code, split: the port screen,
 // the land battle, the sneaking and the showcases are separate files fetched when needed) + data/ (ship plans)
-// + fonts/ (public/fonts).
+// + fonts/ (public/fonts) + legal.html.
 // `npm run build:single` (`--mode single`) → dist-single/tides-of-fortune.html: everything in one self-contained file
 // that runs offline, fonts included: nothing is fetched from outside. See tools/build.mjs.
 
+// dev server: legal.html (legal notice and privacy), which tools/build.mjs writes beside the built game, made on the
+// fly from its source, src/data/legal.js
+const legalPage = () => ({
+  name: 'tof-legal-page',
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      if ((req.url || '').split('?')[0] !== '/legal.html') return next();
+      try { const m = await server.ssrLoadModule('/src/data/legal.js'); res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(m.legalPage()); }
+      catch (e) { next(e); }
+    });
+  },
+});
 
 export default defineConfig(({ command, mode }) => {
   const single = mode === 'single';
@@ -25,6 +37,6 @@ export default defineConfig(({ command, mode }) => {
       // returning player's browser keeps it (assets/ is cached for good, vercel.json)
       ...(single ? {} : { rollupOptions: { output: { manualChunks: (id) => (id.includes('/node_modules/three/') ? 'three' : undefined) } } }),
     },
-    plugins: single ? [viteSingleFile({ removeViteModuleLoader: true })] : [],
+    plugins: [legalPage(), ...(single ? [viteSingleFile({ removeViteModuleLoader: true })] : [])],
   };
 });

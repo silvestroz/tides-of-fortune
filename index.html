@@ -19,6 +19,7 @@
   <link rel="preload" href="/fonts/im-fell-english-sc-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/spectral-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/src/ui/fonts.css" />
+  <link rel="stylesheet" href="/src/ui/legal.css" />
   <link rel="stylesheet" href="/src/ui/hud.css" />
   <link rel="stylesheet" href="/src/ui/celebrations.css" />
   <style>
@@ -59,6 +60,9 @@
     #boot .msg i:nth-child(2) { animation-delay: .2s; }
     #boot .msg i:nth-child(3) { animation-delay: .4s; }
     #boot.fail .msg { color: #f0b9a0; font-style: normal; }
+    /* legal notice and privacy (legal.html, a plain page beside the game): shown when the game cannot start */
+    #boot .legal { display: none; margin-top: 1.4em; font: italic 400 1em/1.3 Spectral, Georgia, serif; color: #e8d39a; }
+    #boot.fail .legal { display: inline-block; }
     /* a small ship rocking on one line of swell, above the message: two HTML elements moved by transform only, so
        they keep moving while the main thread is busy */
     #boot .ship { position: relative; width: 5.6em; height: 6.2em; margin: 2.2em auto 0; }
@@ -155,6 +159,8 @@
         <div class="swell"><div><svg viewBox="0 0 400 30" preserveAspectRatio="none"><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12 V30 H0Z" fill="#10222f"/><path d="M0 12 Q25 2 50 12 T100 12 T150 12 T200 12 T250 12 T300 12 T350 12 T400 12" fill="none" stroke="#a9cdd6" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div></div>
       </div>
       <div class="msg">Hoisting the sails<i>.</i><i>.</i><i>.</i></div>
+      <a class="legal" href="legal.html">Legal notice &amp; privacy</a>
+      <noscript><style>#boot .legal { display: inline-block; }</style></noscript>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>
