@@ -39,7 +39,7 @@ function parse(raw) {
   try { const d = JSON.parse(raw); return d && typeof d === 'object' && d.state && typeof d.state === 'object' && !Array.isArray(d.state) ? d : null; }
   catch { return null; }
 }
-function readRaw(s = store()) { try { return s ? s.getItem(KEY) : null; } catch { return null; } }
+function readRaw() { try { return store()?.getItem(KEY) ?? null; } catch { return null; } }
 const stampOf = d => (d ? { tab: d.tab, at: d.at } : null);
 // a save written by another tab after the one this tab knows
 const newerElsewhere = d => !!d?.tab && d.tab !== TAB && !(known && d.tab === known.tab && d.at === known.at) && (d.at || 0) > (known?.at || 0);
