@@ -46,6 +46,7 @@ export class HoldScreen {
     withGuns(this.manifest, g.player.guns ?? 0, g.player.spec?.guns ?? g.player.guns ?? 0);
     this.row = 0;
     this.isOpen = true; this._prevFrozen = g.frozen; g.frozen = true; g.mode = 'map';
+    g.stillView?.('hold', 'still');   // one picture of the frozen world behind the sheet
     g.hud?.show?.(false);
     this.render();
     this.el.classList.add('on');
@@ -58,6 +59,7 @@ export class HoldScreen {
     const g = this.game;
     this.isOpen = false; this.manifest = null;
     g.frozen = this._prevFrozen && g.params.get('frozen') ? true : false; g.mode = 'sail';
+    g.stillView?.('hold', null);
     g.hud?.show?.(true);
     this.el.classList.remove('on');
     g.audio?.play?.('ui:back');

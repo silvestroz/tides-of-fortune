@@ -32,6 +32,8 @@
 // Otherwise (supersampling, full-screen modes with their own render, FSR off) the canvas itself is sized at `scale`,
 // as before. dynres.fsr tells which; dynres.renderSize() = { w, h } actually rendered.
 // On a change it calls renderer.setPixelRatio + post.resize, so every post-processing target follows.
+// dynres.idle(nowMs) instead of frame() on a refresh that draws nothing (a still screen, Game.stillView): not a frame,
+// the window starts again with the next drawn one (as after a stall), no decision meanwhile.
 import { QUALITY } from './constants.js';
 const CHECK_MS = 1000, STEPS = [0.7, 0.8, 0.9, 1, 1.25, 1.5, 1.75, 2];
 const FAST_HZ = 75, FAST_FLOOR = 0.8, STALL_MS = 250;
@@ -119,6 +121,11 @@ export class DynRes {
     g.renderer.setSize(innerWidth, innerHeight);
     if (g.post?.setRenderSize) { const r = this.renderSize(); g.post.setRenderSize(fsr ? r.w : null, r.h); }
     else g.post?.resize?.(innerWidth, innerHeight);
+  }
+
+  idle(now) {
+    this._last = 0; this._win.length = 0; this._good = 0;
+    if (this._check) this._check = now + CHECK_MS;
   }
 
   frame(now) {

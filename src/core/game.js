@@ -1,6 +1,10 @@
 // Game — the root object: renderer, scene, camera rig, world (sky, ocean, islands), ships and every game system.
 // Runs the frame loop (step → lateUpdate → render), the shader warm-ups and the showcase scenes (?shot=).
 // `mode` is one of 'sail' | 'port' | 'duel' | 'map' | 'menu' | 'land' | 'sneak'. Debug handle: window.__game.
+// stillView(owner, kind): a screen over the frozen world says how much of the 3D view still shows ('hidden': none, the
+// chart; 'still': all of it, unchanging, behind the Ledger, the hold, the journal, the pause menu; null: closed). The
+// loop then draws nothing ('hidden'), or one picture and nothing more until the canvas size or the settings change,
+// a picture (P) is asked for or something else draws on the canvas; game.stillFrame tells that nothing was drawn.
 import * as THREE from 'three';
 import { Events } from './events.js';
 import { Input } from './input.js';
@@ -82,6 +86,9 @@ export class Game {
     const keepBuffer = kb === '0' ? false : !!navigator.webdriver || this.params.has('shot') || kb === '1';
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: QUALITY.antialias || this.params.get('post') === '0', powerPreference: 'high-performance', preserveDrawingBuffer: keepBuffer });
     this.pacer = new FramePacer({ mode: this.settings.fps || 'auto', calibrate: !navigator.webdriver });   // refresh rate, even dt, cadence (settings.fps)
+    this._still = new Map(); this._stillDrawn = ''; this.stillFrame = false;   // screens over a still world (stillView)
+    this.events.on('settings:change', () => { this._stillDrawn = ''; });   // quality, post: the still picture is drawn again
+    r.domElement.addEventListener('webglcontextrestored', () => { this._stillDrawn = ''; });   // so is it after a GPU reset
     this.events.on('settings:change', ({ patch }) => { if (patch.fps) this.pacer.mode = patch.fps; });
     this.dynres = new DynRes(this);   // pixel ratio: tier cap (1.0 unless 'high') + dynamic scale, ?dynres=0 / ?pr=N
     r.setPixelRatio(this.dynres.scale);
@@ -89,7 +96,7 @@ export class Game {
     // disposed; those of a first render, right after that render (renderer.render)
     this._pinned = 0; this._pinLen = 0;
     { const rc = r.compile.bind(r); r.compile = (...a) => { const m = rc(...a); this._pinPrograms(); return m; }; }
-    { const rr = r.render.bind(r); r.render = (sc, cam) => { rr(sc, cam); if (r.info.programs && r.info.programs.length !== this._pinLen) this._pinPrograms(); }; }   // and after every render that created some
+    { const rr = r.render.bind(r); r.render = (sc, cam) => { rr(sc, cam); if (r.info.programs && r.info.programs.length !== this._pinLen) this._pinPrograms(); if (!this._inFrame && !r.getRenderTarget()) this._stillDrawn = ''; }; }   // and after every render that created some; a draw on the canvas outside frame() spoils a still picture
     r.setSize(innerWidth, innerHeight);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -221,19 +228,42 @@ export class Game {
   frame(ts) {
     this.clock.update();
     let dt = this.clock.getDelta();
-    if (ts !== undefined) { dt = this.pacer.tick(ts); if (dt < 0) return; }
+    // a still screen whose picture is on the canvas (stillView): the refresh draws nothing, and neither the pacer
+    // nor the dynamic resolution count it as a frame
+    const sk = this._stillKey(), still = sk === 'hidden' || (sk !== '' && sk === this._stillDrawn);
+    if (ts !== undefined) { this.pacer.idle = still; dt = this.pacer.tick(ts); if (dt < 0) return; }
     dt = Math.min(dt, 1 / 20);
     if (this.frozen) dt = 0;
     this.step(dt * this.timeScale);
     // perf: resolution changes happen BEFORE rendering: a resize after the render cleared the canvas, and a frame
     // presented (or captured) right then showed an all-black 3D view (the intermittent black combat screenshots)
     const now = ts ?? performance.now();
-    this.dynres.frame(now);
+    if (still) this.dynres.idle(now); else this.dynres.frame(now);
     this.photo.frame();   // P pressed: a picture is pending
-    if (this.renderOverride) this.renderOverride(dt); else this.post.render(dt);   // renderOverride: full-screen modes (port stages, duel sets, land battle, sneaking)
+    this.stillFrame = still && !this.photo.pending;
+    if (!this.stillFrame) {
+      this._inFrame = true;
+      try { if (this.renderOverride) this.renderOverride(dt); else this.post.render(dt); }   // renderOverride: full-screen modes (port stages, duel sets, land battle, sneaking)
+      finally { this._inFrame = false; }
+      this._stillDrawn = this._stillKey();
+    }
     if (this.photo.pending) this.photo.grab();   // same task as the render: the drawing buffer still holds this frame
     this.input.endFrame();
     this.perfOverlay.frame(now);
+  }
+
+  // a screen over the frozen world holds the view (owner: any key; kind 'hidden' | 'still', null when it closes)
+  stillView(owner, kind) {
+    if ((this._still.get(owner) || null) === (kind || null)) return;
+    if (kind) this._still.set(owner, kind); else this._still.delete(owner);
+    this._stillDrawn = '';
+  }
+  // '' when the view is live; 'hidden' when a screen covers it; otherwise the canvas size a still picture is good for
+  _stillKey() {
+    if (!this._still.size || !this.frozen || this.renderOverride) return '';
+    for (const k of this._still.values()) if (k === 'hidden') return 'hidden';
+    const c = this.renderer.domElement;
+    return c.width + 'x' + c.height;
   }
 
   step(dt) {
@@ -346,6 +376,7 @@ export class Game {
   }
 
   resize() {
+    this._stillDrawn = '';   // the canvas is cleared: a still screen draws its picture again
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
