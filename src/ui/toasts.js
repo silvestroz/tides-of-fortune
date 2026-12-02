@@ -184,12 +184,13 @@ class Journal {
   toggle() { this.isOpen ? this.close() : this.open(); }
   open() {
     const g = this.game; this.isOpen = true; this._prevFrozen = g.frozen; g.frozen = true;
+    g.stillView?.('journal', 'still');   // one picture of the frozen world behind the sheet
     this.render(); this.el.classList.add('on'); g.hud?.show?.(false); g.audio?.play?.('ui:page');
     g.events?.emit('ui:pause', { paused: true });
   }
   close() {
     if (!this.isOpen) return; const g = this.game; this.isOpen = false;
-    g.frozen = this._prevFrozen ?? false; this.el.classList.remove('on'); g.hud?.show?.(true); g.audio?.play?.('ui:page');
+    g.frozen = this._prevFrozen ?? false; g.stillView?.('journal', null); this.el.classList.remove('on'); g.hud?.show?.(true); g.audio?.play?.('ui:page');
     g.events?.emit('ui:pause', { paused: false });
   }
   render() {

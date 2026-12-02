@@ -12,6 +12,7 @@
 // is 1 (transom), and it adds the triangles the builders push into idxDist (the far skin, the decks, the bulwarks and
 // the quarter galleries drawn through a few of their stations and rows; the outer face alone of each gunport, stern
 // window and frieze panel, see distFace()).
+// build() / buildSteps() make the geometry once: they end by emptying the builder (release()).
 // The ship builders are generators (buildHullSteps, buildRigSteps, buildSteps(), paintSkinSteps): each `yield` is a point
 // where the build may be put down until the next frame (shipModel.js stepShipBuilds). Inside their loops,
 // `if (gb.due()) yield;` puts it down only once the frame's build time is spent (buildClock.end, set by stepShipBuilds;
@@ -53,11 +54,15 @@ const ROPE_W_MAX = 0.049;
 
 export class GeoBuilder {
   constructor() {
-    this._lineU = 0; this._lineV = 0; this.curPiv = [-1, 0]; this.piv = [];
-    this.pos = []; this.nor = []; this.uv = []; this.col = []; this.surf = []; this.brk = []; this.idx = [];
-    this.lodTag = []; this.curLod = 0;
-    this.distTag = []; this.curDist = 0; this.idxDist = [];
+    this._lineU = 0; this._lineV = 0; this.curPiv = [-1, 0];
+    this._arrays();
+    this.curLod = 0; this.curDist = 0;
     this.paintTag = new Map();   // Color -> grain tag (PAINT_TAG)
+  }
+  // the vertex attributes, LOD tags and indices, empty
+  _arrays() {
+    this.pos = []; this.nor = []; this.uv = []; this.col = []; this.surf = []; this.brk = []; this.piv = [];
+    this.lodTag = []; this.distTag = []; this.idx = []; this.idxDist = [];
   }
   get count() { return this.pos.length / 3; }
   // true once the frame's build time is spent (see buildClock): `if (gb.due()) yield;`
@@ -169,6 +174,14 @@ export class GeoBuilder {
 
   build() { return drain(this.buildSteps()); }
 
+  // empties the builder: its arrays are the whole weight of a build (~10 MB of JS numbers for a hull), and closures of
+  // the ship builders (info.skinSteps, the helpers of buildHullSteps) keep the builder itself alive as long as its
+  // geometry is cached. buildSteps() calls it once the typed arrays are made: a builder builds one geometry.
+  release() {
+    this._arrays();
+    this.paintTag.clear();
+  }
+
   // build() as a generator (one typed array or index pass per step); its return value is the geometry
   *buildSteps() {
     const g = new THREE.BufferGeometry();
@@ -211,6 +224,7 @@ export class GeoBuilder {
     }
     g.userData.distIndex = dist.slice(0, nd); yield;
     g.computeBoundingSphere(); g.computeBoundingBox();
+    this.release();
     return g;
   }
 }

@@ -12,6 +12,9 @@
 //   pacer.probing    true while 'auto' tries a faster cadence (the dynamic resolution waits)
 //   pacer.hold       set by the dynamic resolution while it can still lower the scale for a fast screen: 'auto'
 //                    does not divide the cadence meanwhile (resolution first, cadence second)
+//   pacer.idle       set by Game.frame while a still screen draws nothing (Game.stillView): the refresh rate is still
+//                    read, but those refreshes count neither as on time nor as late and no cadence decision is taken
+//                    before EVAL_MS of drawn frames
 //   pacer.resetProbe()  allow the tries again (called by DynRes when the resolution changes)
 // Steps:
 //   - refresh period: read every 250 ms from the rAF intervals of the last 2 s (skipped refreshes included).
@@ -50,7 +53,7 @@ export class FramePacer {
     this._cal = calibrate ? CALIBRATE : 0;   // refreshes left of the opening measure
     this.refreshMs = 1000 / 60; this.hz = 60;
     this.div = 1;
-    this.hold = false; this._held = false;
+    this.hold = false; this._held = false; this.idle = false;
     this._raw = new Float64Array(RING); this._at = new Float64Array(RING); this._n = 0;   // ring of raw rAF intervals and their timestamps
     this._known = false;                // a period has been read (until then refreshMs is the 60 Hz default)
     this._cand = 0; this._candN = 0;    // another period being confirmed, readings in a row that agreed on it
@@ -78,15 +81,17 @@ export class FramePacer {
     }
     if (ts >= this._measureAt) this._measure(ts);
     if (this.hold) this._held = true;
-    this._chooseDiv(ts);
+    if (this.idle) {   // nothing drawn: the statistics wait for drawn frames (a try under way is judged on them too)
+      this._late = this._shown = 0; this._evalAt = ts + EVAL_MS;
+      if (!this._probe) this._probeAt = Math.max(this._probeAt, ts + EVAL_MS);
+    } else this._chooseDiv(ts);
 
     const P = this.refreshMs, since = ts - this._lastShown;
     if (this.div > 1 && since < (this.div - 0.5) * P) return -1;   // not yet: keep the previous image
     this._lastShown = ts;
     if (since > 250) { this._carry = 0; return Math.min(since, 50) / 1000; }   // tab hidden, breakpoint: no catch-up
     // statistics for 'auto'
-    this._shown++;
-    if (since > (this.div + 0.5) * P) this._late++;
+    if (!this.idle) { this._shown++; if (since > (this.div + 0.5) * P) this._late++; }
     // even step: a whole number of refreshes when close to one
     const n = Math.round(since / P);
     let ms = since;

@@ -2,9 +2,10 @@
 // messages are top-left, the sea bar bottom-centre; lifted above that bar when a narrow window brings it under the
 // corner). Shows smoothed fps, frame ms, draw calls, triangles, programs, screen
 // refresh rate and presented cadence (game.pacer), pixel ratio and its ceiling (game.dynres), rendered size, quality
-// tier and GPU name. Shift+F3 copies the same text plus browser and screen details and the state of the player's ship
-// (mode, controller, sails, speed and its factors, aground, repairs) to the clipboard, so a player can paste it in a
-// bug report. Hidden by default; when hidden the per-frame hook returns immediately (no DOM, no info reads).
+// tier and GPU name; “still picture” when nothing is drawn behind a still screen (game.stillFrame: calls 0).
+// Shift+F3 copies the same text plus browser and screen details and the state of the player's ship (mode, controller,
+// sails, speed and its factors, aground, repairs) to the clipboard, so a player can paste it in a bug report.
+// Hidden by default; when hidden the per-frame hook returns immediately (no DOM, no info reads).
 // API: new PerfOverlay(game, parent); overlay.frame(nowMs) after rendering; overlay.visible; overlay.report() -> text.
 // renderer.info is read after the frame; info.autoReset stays on, so the numbers are the last render() call's
 // unless the overlay switches autoReset off while shown (it does, and resets per frame itself).
@@ -104,7 +105,7 @@ export class PerfOverlay {
       this.el.textContent =
         `${(1000 / this._ms).toFixed(0).padStart(3)} fps  ${this._ms.toFixed(1)} ms\n` +
         (pc ? `screen ${pc.hz} Hz  ${pc.div > 1 ? '1 image / ' + pc.div : 'every refresh'}  ${g.settings?.fps || 'auto'}\n` : '') +
-        `calls ${r.calls}  tris ${t}\n` +
+        `calls ${r.calls}  tris ${t}${g.stillFrame ? '  still picture' : ''}\n` +
         `programs ${info.programs?.length ?? 0}\n` +
         `scale ${pr.toFixed(2)}${dr ? (dr.enabled ? ` (dyn, cap ${dr.cap.toFixed(2)})` : ' (fixed)') : ''}${dr?.fsr ? ' FSR' : ''}  ${g.quality || ''}\n` +
         `${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}  ${this._gpu().replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 48)}\n` +

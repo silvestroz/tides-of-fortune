@@ -42,8 +42,9 @@ export class Kit {
 
   // ------------- resources -------------
   _track(o) { this._res.add(o); return o; }
+  // a texture of the kit's (disposed with it, like everything it makes: the governor's paintings, a set's glitter)
   _ctex(c, rep = true) {
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const t = this._track(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     if (rep) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       // procedural normal map from the painted luminance (joints and grain read in relief under the key light)
@@ -372,7 +373,7 @@ export class Kit {
       ctx.fillStyle = '#c9a24a'; ctx.fillRect(0, 0, S, 6);
       ctx.beginPath(); ctx.moveTo(0, S * 1.5); ctx.lineTo(0, S * 1.5 - 30); ctx.lineTo(S / 2, S * 1.5 - 10); ctx.lineTo(S, S * 1.5 - 30); ctx.lineTo(S, S * 1.5); ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.globalCompositeOperation = 'destination-out'; ctx.fill();
     }, 192);
-    const t = this._track(this._ctex(c, false));
+    const t = this._ctex(c, false);
     const geo = new THREE.PlaneGeometry(w, h, 6, 8);
     const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 4) * 0.04);
     geo.computeVertexNormals();
@@ -383,7 +384,7 @@ export class Kit {
 
   skyDome(top, mid, bottom, parent) {
     const c = canvas(8, (ctx, S, H) => { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(0.5, mid); g.addColorStop(0.62, bottom); g.addColorStop(1, bottom); ctx.fillStyle = g; ctx.fillRect(0, 0, S, H); }, 256);
-    const t = this._track(this._ctex(c, false));
+    const t = this._ctex(c, false);
     const m = this.mesh(new THREE.SphereGeometry(400, 24, 16), this.basic('#ffffff', { map: t, side: THREE.BackSide, fog: false }), 0, 0, 0, parent);
     return m;
   }

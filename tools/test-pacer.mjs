@@ -150,7 +150,10 @@ globalThis.document = { hidden: false };
 const screen = (w, h, dpr) => { globalThis.innerWidth = w; globalThis.innerHeight = h; globalThis.window = { devicePixelRatio: dpr }; };
 screen(1920, 1080, 1);
 
-function runBoth({ hz, cpuMs, gpuMs, seconds = 60, mode = 'auto', query = '', stallAt = 0, jitter = 0.3, quality = 'high' }) {
+// idle: [from, to] (ms of display time) a still screen (Game.stillView): every refresh steps the game but draws
+// nothing (0.3 ms of work), pacer.idle is set and the dynamic resolution gets idle() instead of frame(), as Game.frame
+// does; watchIdle(t, pacer, dr) is called on each of those refreshes
+function runBoth({ hz, cpuMs, gpuMs, seconds = 60, mode = 'auto', query = '', stallAt = 0, jitter = 0.3, quality = 'high', idle = null, watchIdle = null }) {
   const scr = display({ hz, jitter }), pacer = new FramePacer({ mode });
   const game = { params: new URLSearchParams(query), quality, pacer, renderer: { setPixelRatio() {}, setSize() {} }, post: null };
   const dr = new DynRes(game), startScale = dr.scale;
@@ -159,6 +162,8 @@ function runBoth({ hz, cpuMs, gpuMs, seconds = 60, mode = 'auto', query = '', st
   while (scr.t < 1000 + seconds * 1000) {
     const t = scr.t;
     if (stallAt && t > stallAt && t < stallAt + 10000) { scr.t += 1017; pacer.tick(scr.t); dr.frame(scr.t); ts = scr.next(0.2, false); continue; }   // window covered: 1 frame/s
+    if (idle && t > idle[0] && t < idle[1]) { pacer.idle = true; const d = pacer.tick(ts); if (d >= 0) dr.idle(t); watchIdle?.(t, pacer, dr); ts = scr.next(0.3, false); continue; }
+    pacer.idle = false;
     const dt = pacer.tick(ts);
     let work = 0.2;
     if (dt >= 0) {
@@ -194,6 +199,14 @@ const info = r => `scale ${r.dr.scale} div ${r.pacer.div} fps ${r.fps.toFixed(0)
   check('60 Hz, room to spare: native scale', r.dr.scale >= 1 && r.pacer.div === 1 && r.minScale >= 1, info(r)); }
 { const r = runBoth({ hz: 60, cpuMs: 3, gpuMs: 6, stallAt: 20000, seconds: 31 });
   check('60 Hz, window covered for 10 s (1 frame/s): the scale does not drop', r.minScale >= 1, `min scale ${r.minScale}`); }
+// a still screen (chart, Ledger…) for 60 s: nothing drawn, cheap refreshes; neither a faster cadence (a try would
+// succeed on those) nor a larger scale (they look like spare time) is taken from them
+for (const [hz, gpuMs, what] of [[144, 10, '144 Hz, slow GPU (half rate)'], [144, 6.5, '144 Hz, GPU just short (smaller render)'], [60, 15, '60 Hz, GPU just short (one step down)']]) {
+  let before = null, during = { div: new Set(), scale: new Set() };
+  const r = runBoth({ hz, cpuMs: 2, gpuMs, seconds: 130, idle: [61000, 121000],
+    watchIdle: (t, p, dr) => { before ||= { div: p.div, scale: dr.scale }; during.div.add(p.div); during.scale.add(dr.scale); } });
+  check(`${what}, 60 s behind a still screen: cadence and scale kept, the same after`, during.div.size === 1 && during.scale.size === 1 && r.pacer.div === before.div && r.dr.scale === before.scale,
+    `before div ${before.div} scale ${before.scale}, during div ${[...during.div]} scale ${[...during.scale]}, after ${info(r)}`); }
 
 // ---- the same pair under the measured jitter ----
 const infoJ = r => `hz read ${r.hzSeen.join('/')} scale ${r.scale.toFixed(2)} (${r.minScale} to ${r.maxScale}) div ${r.pacer.div} (max ${r.maxDiv}) fps ${r.fps.toFixed(0)}`;

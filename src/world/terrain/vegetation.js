@@ -70,6 +70,7 @@ function getClusterTexture() {
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const _c = new THREE.Color(), _dir = new THREE.Vector3();
+let _plantDepth = null;   // shadow depth material of the instanced plants (Vegetation._mk)
 
 // ---------- geometry builders ----------
 function colorize(g, fn) {
@@ -543,7 +544,15 @@ export class Vegetation {
     const m = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
     m.count = 0; m.frustumCulled = false;
     m.castShadow = shadow; m.receiveShadow = true;
+    // shadow pass: three draws every caster without an alpha-tested map with one shared depth material, plants and
+    // town walls alike, and that material's program had to be worked out again at each switch between instanced and
+    // plain meshes; the plants get their own (the same material, so the same program and the same shadows)
+    if (shadow && !(mat.map && mat.alphaTest > 0)) m.customDepthMaterial = (_plantDepth ||= new THREE.MeshDepthMaterial());
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // the colour buffer setColorAt() would make on the first instance, made now: a mesh never filled (no plant in
+    // reach yet) is drawn with the same program variant as its filled siblings of the same material, which spares
+    // three a program change (its parameters worked out again) at every switch between them, several times a frame
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3).fill(1), 3);
     this.game.scene.add(m);
     return m;
   }

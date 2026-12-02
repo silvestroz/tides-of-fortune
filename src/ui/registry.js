@@ -46,6 +46,7 @@ export class Registry {
   open() {
     const g = this.game;
     this.isOpen = true; this._prevFrozen = g.frozen; g.frozen = true; g.mode = 'map';
+    g.stillView?.('ledger', 'still');   // one picture of the frozen world behind the sheet
     g.hud?.show?.(false);
     this.el.innerHTML = this._html();
     this.el.classList.add('on');
@@ -63,6 +64,7 @@ export class Registry {
     this.isOpen = false;
     g.lords?.markSeen?.();   // the movement marks start again from this look
     g.frozen = this._prevFrozen && g.params.get('frozen') ? true : false; g.mode = 'sail';
+    g.stillView?.('ledger', null);
     g.hud?.show?.(true);
     this.el.classList.remove('on');
     g.audio?.play?.('ui:back');

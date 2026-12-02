@@ -17,7 +17,7 @@ const ROLE = { neutral: 'mate', pleased: 'mate:pleased', worried: 'mate:worried'
 
 export class MateGuide {
   constructor(game, hudEl, onAct) {
-    this.game = game; this.faces = {}; this.nation = null; this._html = ''; this.visible = false;
+    this.game = game; this.faces = {}; this.nation = null; this._sig = ''; this._img = null; this.visible = false;
     if (typeof document === 'undefined' || !hudEl) return;
     const el = this.el = document.createElement('div');
     el.className = 'mate-guide tof-parch interactive off';
@@ -39,32 +39,33 @@ export class MateGuide {
     return this.faces[mood] || this.faces.neutral || null;
   }
 
-  // returns true when the panel's content changed (the caller re-measures it)
+  // returns true when the panel's content changed (the caller re-measures it). Called every step: a short signature of
+  // the view is compared first, the HTML (the portrait is a long data URL) is built only when it changes.
   show(v) {
     if (!this.el) return false;
+    const img = this.face(v.mood);
+    const sig = `${v.mood}|${v.order || ''}|${v.acts || ''}|${v.text}|${(v.todo || []).map(([t, ok]) => (ok ? '+' : '-') + t).join('|')}`;   // what the HTML is made of
+    if (sig === this._sig && img === this._img) return false;
+    this._sig = sig; this._img = img;
     const todo = v.todo?.length ? `<ul class="mg-todo">${v.todo.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}"><i></i><span>${t}</span></li>`).join('')}</ul>` : '';
     const acts = v.acts === 'offer'
       ? `<div class="mg-acts"><button class="btn" data-pro="start">${MATE.offer.start}</button><button class="btn ghost" data-pro="skip">${MATE.offer.skip}</button></div>`
       : v.acts === 'skip' ? `<button class="mg-skip" data-pro="skip">${MATE.skip}</button>` : '';
-    const img = this.face(v.mood);
     const html = `<div class="mg-face" data-mood="${v.mood || 'neutral'}">${PORTRAIT('mate', SEED, { img })}</div>
       <div class="mg-body"><div class="mg-head"><span class="mg-name">${MATE.name}</span><span class="mg-role">${MATE.role}</span>${v.order ? `<span class="mg-order">${v.order}</span>` : ''}</div>
       <div class="mg-txt">${v.text}</div>${todo}${acts}</div>`;
     const cls = `mate-guide tof-parch interactive ${v.mode || 'order'}`;
-    if (html !== this._html) {
-      const fresh = !this.visible || this.el.dataset.step !== (v.step || '');
-      this._html = html; this.el.innerHTML = html;
-      this.el.className = cls + (this._held ? ' held' : '');
-      if (fresh) { void this.el.offsetWidth; this.el.classList.add('in'); }
-      this.el.dataset.step = v.step || '';
-      this.visible = true;
-      return true;
-    }
-    return false;
+    const fresh = !this.visible || this.el.dataset.step !== (v.step || '');
+    this.el.innerHTML = html;
+    this.el.className = cls + (this._held ? ' held' : '');
+    if (fresh) { void this.el.offsetWidth; this.el.classList.add('in'); }
+    this.el.dataset.step = v.step || '';
+    this.visible = true;
+    return true;
   }
   hide() {
     if (!this.el || !this.visible) return;
-    this.visible = false; this._html = '';
+    this.visible = false; this._sig = ''; this._img = null;
     this.el.className = 'mate-guide tof-parch interactive off'; delete this.el.dataset.step;
   }
   // returns true when it changed

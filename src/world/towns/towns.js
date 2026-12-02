@@ -1,6 +1,7 @@
 // Procedural colonial port towns + forts. Near LOD split into a grid of merged chunks per town (TOWN_CHUNK_M, so the
 // shadow pass can cull most of a large town instead of drawing it whole) + one cheap single far mesh,
-// one shared painterly material (aMat ids, see builder.js), waving faction flags (shared shader), lanterns lit at night.
+// one shared painterly material (aMat ids, see builder.js; towns.boatMaterial = its copy for the instanced harbour
+// boats, same uniforms), waving faction flags (shared shader), lanterns lit at night.
 //   new Towns(game, islands);  towns.update(dt, t, force)
 //   towns.list [{ port, lod, near, far, tris }]   near = Group of merged per-chunk meshes (TOWN_CHUNK_M), far = Mesh
 //                                                 (fishing villages included: port.village, src/world/towns/village3d.js)
@@ -42,9 +43,9 @@ const STYLE = {
   pirate:  { wall: ['#8a6a4a', '#7a5a3c', '#9c7c58', '#6e5038'], roof: ['#a08a5a', '#8c7448', '#6a5a40'], roofMat: M.THATCH, wallMat: M.WOOD, roofKind: 'gable', pitch: 0.7, trim: '#3a2a1a' },
 };
 
-function townMaterial() {
+// u: the uniforms, shared by the town material and its copy for instanced meshes (Towns.boatMaterial)
+function townMaterial(u = { uDetail: { value: getDetailTexture() }, uNight: { value: 0 } }) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-  const u = { uDetail: { value: getDetailTexture() }, uNight: { value: 0 } };
   mat.userData.uniforms = u;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -122,6 +123,9 @@ export class Towns {
   constructor(game, islands) {
     this.game = game; this.islands = islands;
     this.material = townMaterial();
+    // the harbour boats are instanced, another program variant: drawn with the town material itself, three worked
+    // its program out again at every switch between them and the town meshes; a copy on the same uniforms instead
+    this.boatMaterial = townMaterial(this.material.userData.uniforms);
     this.flagMat = flagMaterial();
     this.list = [];
     this.flagData = [];      // { pos:[x,y,z], rotY, scale, flag }

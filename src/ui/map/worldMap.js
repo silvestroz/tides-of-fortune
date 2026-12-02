@@ -135,6 +135,7 @@ export class WorldMap {
     this._prev = { frozen: g.frozen, mode: g.mode };
     g.frozen = true;
     g.mode = 'map';
+    g.stillView?.('chart', 'hidden');   // the chart covers the 3D view: nothing is drawn under it
     g.events.emit('state:change', { from: this._prev.mode, to: 'map' });
     g.events.emit('ui:pause', { paused: true });
     g.audio?.play?.('ui:page');
@@ -151,6 +152,7 @@ export class WorldMap {
     const g = this.game;
     this.isOpen = false;
     this.el.classList.remove('on');
+    g.stillView?.('chart', null);
     g.frozen = this._prev?.frozen ?? false;
     g.mode = this._prev?.mode && this._prev.mode !== 'map' ? this._prev.mode : 'sail';
     g.events.emit('state:change', { from: 'map', to: g.mode });

@@ -114,6 +114,7 @@ export class Menu {
     this.isOpen = false; this.screen = null;
     this.el.classList.remove('show', 'dim');
     if (this._paused) { g.frozen = this._prevFrozen ?? false; this._paused = false; g.events.emit('ui:pause', { paused: false }); }
+    g.stillView?.('pause', null);
     this.hud.show(true);
   }
 
@@ -151,6 +152,7 @@ export class Menu {
   _render() {
     const s = this.screen;
     this._paused = s === 'pause' || (this._paused && this.stack[0] === 'pause');
+    this.game.stillView?.('pause', this._paused ? 'still' : null);   // one picture of the frozen world behind the menu
     this.el.classList.add('show');
     this.el.classList.toggle('dim', this.stack[0] === 'pause' || s !== 'title');
     let html = '';
