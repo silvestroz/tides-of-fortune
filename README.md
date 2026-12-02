@@ -189,6 +189,8 @@ npm run build
 
 This writes the published version to `dist/`, to serve from a web server (Vercel here): `tides-of-fortune.html`, `assets/`, `data/`, `fonts/` and `legal.html`. The code is split: the port screen, the town assaults, the sneaking and the ship plans are only downloaded when the game needs them.
 
+The site sends a Content-Security-Policy (`vercel.json`) that allows the page's inline scripts by their hash only. The build checks it and stops if an inline `<script>` of `index.html` was changed or added without it; then run `npm run csp`, which rebuilds and writes the new hashes into `vercel.json` (commit it with the page).
+
 ```sh
 npm run build:single
 ```

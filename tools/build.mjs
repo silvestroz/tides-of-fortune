@@ -7,10 +7,14 @@
 //                                   + legal.html (legal notice and privacy, from src/data/legal.js) + .well-known/
 //   node tools/build.mjs --single   dist-single/tides-of-fortune.html: one self-contained file that runs offline (the
 //                                   fonts embedded in it)
-// Then checks that the page references nothing outside the site.
+//   node tools/build.mjs --csp      (npm run csp) the published build, then vercel.json's Content-Security-Policy
+//                                   rewritten to allow exactly the inline scripts of the built pages (tools/csp.mjs)
+// Then checks that the page references nothing outside the site, and (published build) that vercel.json's
+// Content-Security-Policy allows every inline script of the built pages: fails otherwise, printing the fix.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
-const single = process.argv.includes('--single'), dir = single ? 'dist-single' : 'dist';
+import { checkCsp, withHashes, inlineScriptHashes } from './csp.mjs';
+const single = process.argv.includes('--single'), dir = single ? 'dist-single' : 'dist', fixCsp = !single && process.argv.includes('--csp');
 execSync(`npx vite build${single ? ' --mode single' : ''}`, { stdio: 'inherit' });
 const src = `${dir}/index.html`, out = `${dir}/tides-of-fortune.html`;
 fs.renameSync(src, out);
@@ -49,3 +53,21 @@ if (!single && fs.existsSync('dist/feed')) {
   console.log(`dist/feed: ${files.length} files, ${fkb.toFixed(0)} KB (captain's feed)`);
 }
 if (ext.length || rel.length) { console.error('external refs left:', ext, rel); process.exit(1); }
+// Content-Security-Policy (vercel.json): every inline script of the published pages allowed by its hash
+if (!single) {
+  const pages = fs.readdirSync('dist').filter(f => f.endsWith('.html')).map(f => fs.readFileSync(`dist/${f}`, 'utf8'));
+  let vj = fs.readFileSync('vercel.json', 'utf8'), r = checkCsp(pages, vj);
+  if (fixCsp && (r.missing.length || r.stale.length)) {
+    vj = withHashes(vj, [...new Set(pages.flatMap(inlineScriptHashes))]);
+    fs.writeFileSync('vercel.json', vj);
+    console.log(`vercel.json: script-src now allows ${r.missing.length ? 'the new' : 'only the current'} inline scripts (${r.missing.length} added, ${r.stale.length} removed). Commit it with the page.`);
+    r = checkCsp(pages, vj);
+  }
+  if (!r.csp || r.missing.length) {
+    console.error(!r.csp ? 'vercel.json has no Content-Security-Policy for "/(.*)".'
+      : `vercel.json's Content-Security-Policy does not allow ${r.missing.length} inline script(s) of the built page (${r.missing.join(' ')}): the browser would refuse to run them.\nFix: npm run csp   (rebuilds, then writes the hashes into vercel.json; commit vercel.json)`);
+    process.exit(1);
+  }
+  if (r.stale.length) console.warn(`vercel.json allows ${r.stale.length} inline script hash(es) no page uses any more: npm run csp removes them.`);
+  else console.log('vercel.json: the Content-Security-Policy allows every inline script of the built pages.');
+}
