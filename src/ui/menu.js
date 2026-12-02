@@ -201,7 +201,7 @@ export class Menu {
     return `<div class="sheet-wrap"><div class="sheet tof-parch captain-sheet" style="width:52em">
       <h2>Articles of command</h2>
       <div class="lede">Record your name, your flag and your talents, captain.</div>
-      ${RULE}
+      <div class="sheet-body">${RULE}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4em">
         <div class="field"><label for="cap-name">Captain’s name</label><input id="cap-name" type="text" maxlength="28" value="${sh.name.replace(/"/g, '&quot;')}" spellcheck="false" autocomplete="off"/></div>
         <div class="field"><label for="ship-name">Ship’s name</label><input id="ship-name" type="text" maxlength="24" value="${sh.shipName.replace(/"/g, '&quot;')}" spellcheck="false" autocomplete="off"/></div>
@@ -212,8 +212,8 @@ export class Menu {
       <div class="field"><span class="flabel">Difficulty</span><div class="choices n4">${DIFFS.map(d => choice('difficulty', d)).join('')}</div></div>
       <div class="field"><span class="flabel">Game mode</span><div class="choices mode-choices">${GAME_MODES.map(m => choice('mode', m)).join('')}</div></div>
       <div class="field"><span class="flabel">Special talent</span><div class="choices n5">
-        ${SKILLS.map(k => choice('skill', k, (ICONS[k[0]] || '').replace('<svg ', '<svg class="skill" '))).join('')}</div></div>
-      <div class="actions"><button class="btn ghost" data-act="back">Back</button><button class="btn" data-act="start">Set sail</button></div>
+        ${SKILLS.map(k => choice('skill', k, (ICONS[k[0]] || '').replace('<svg ', '<svg class="skill" '))).join('')}</div></div></div>
+      <div class="actions"><button class="btn ghost" data-act="back">Back</button><span class="enter-hint">Press <b>Enter</b> to set sail</span><button class="btn" data-act="start">Set sail</button></div>
     </div></div>`;
   }
 
@@ -221,7 +221,7 @@ export class Menu {
     const st = ensureSettings(this.game);
     const sl = (k, label, min = 0, max = 1, stp = 0.01) => `<div class="srow"><span class="sl">${label}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${stp}" value="${st[k]}"/><span class="sv" data-v="${k}"></span></div>`;
     return `<div class="sheet-wrap"><div class="sheet tof-parch options-sheet">
-      <h2>Options</h2><div class="lede">Trim the ship to your liking.</div>${RULE}
+      <h2>Options</h2><div class="lede">Trim the ship to your liking.</div><div class="sheet-body">${RULE}
       ${sl('master', 'Master volume')}${sl('music', 'Music')}${sl('sfx', 'Effects')}
       ${sl('mouseSensitivity', 'Mouse', 0.2, 2, 0.05)}
       <div class="srow"><span class="sl">Graphics</span><span class="seg">${QUALITY_UI_ORDER.map(q => `<button data-q="${q}" class="${QUALITY_UI_GROUP[st.quality] === q ? 'sel' : ''}">${QUALITY_UI_LABELS[q]}</button>`).join('')}</span></div>
@@ -234,7 +234,7 @@ export class Menu {
       <div class="srow"><span class="sl">Tips</span><span class="seg hints-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-hints="${v}" class="${(st.hints !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
       <div class="srow hints-reset-row"><span class="sl"></span><button class="btn ghost" data-act="hints-reset"${this.game.state?.tutorials ? '' : ' disabled'}>Show the tips again</button></div>
       <div class="srow"><span class="sl">Statistics</span><span class="seg stats-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-stats="${v}" class="${(st.stats !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
-      <div class="lede opt-note">Counted by Vercel, with no account and no cookie, to improve the game: visits, milestones reached, smoothness. When off, nothing is counted any more.</div>
+      <div class="lede opt-note">Counted by Vercel, with no account and no cookie, to improve the game: visits, milestones reached, smoothness. When off, nothing is counted any more.</div></div>
       <div class="actions"><button class="btn ghost" data-act="back">Back</button><button class="btn" data-act="back">Done</button></div>
     </div></div>`;
   }
@@ -242,7 +242,7 @@ export class Menu {
   _controls() {
     const row = (keys, what) => `<span class="k">${keys.map(k => /^(Key|Digit)/.test(k) ? kc(k) : `<span class="kc">${k}</span>`).join('')}</span><span class="what">${what}</span>`;
     return `<div class="sheet-wrap"><div class="sheet tof-parch controls-sheet">
-      <h2>Ship’s orders</h2><div class="lede">How to handle her, captain.</div>${RULE}
+      <h2>Ship’s orders</h2><div class="lede">How to handle her, captain.</div><div class="sheet-body">${RULE}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 2em">
       <div class="keys">
         ${row(['KeyW', 'KeyS'], 'Make or shorten sail')}${row(['KeyA', 'KeyD'], 'Put the helm over')}
@@ -272,7 +272,7 @@ export class Menu {
       </div><div class="keys">
         ${row(['T'], 'All companies')}${row(['Digit1', 'Digit6'], 'One company')}${row(['H'], 'Halt')}
         ${row(['Space'], 'Pause')}${row(['R', 'R'], 'Sound the retreat')}
-      </div></div>
+      </div></div></div>
       <div class="actions"><span></span><button class="btn" data-act="back">Understood</button></div>
     </div></div>`;
   }
@@ -300,8 +300,8 @@ export class Menu {
     const grid = bd ? `<h3>Badges (${c.earned}/${c.total})</h3><div class="lede opt-note">Earned over all your careers · ${c.gold} gold, ${c.silver} silver, ${c.bronze} bronze. Wear a title from the Ledger (L) at sea.</div>
       <div class="bdg-grid">${bd.list().map(b => badgeCellHtml(b)).join('')}</div>` : '';
     return `<div class="sheet-wrap"><div class="sheet tof-parch honours-sheet">
-      <h2>Honours</h2><div class="lede">What remains of your careers, captain.</div>${RULE}
-      <h3>Roll of honour</h3>${roll}${grid}
+      <h2>Honours</h2><div class="lede">What remains of your careers, captain.</div><div class="sheet-body">${RULE}
+      <h3>Roll of honour</h3>${roll}${grid}</div>
       <div class="actions"><span></span><button class="btn" data-act="back">Back</button></div>
     </div></div>`;
   }

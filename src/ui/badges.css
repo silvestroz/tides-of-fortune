@@ -45,7 +45,7 @@
 .board-sheet .bdg-strip .bdg-cell { flex: 0 1 11.6em; }
 
 /* title menu: Honours */
-.honours-sheet { width: min(58em, 96vw); max-height: 92vh; overflow: auto; }
+.honours-sheet { width: min(58em, 96vw); }
 .honours-sheet ol.hof { margin: 0.2em 0 0.6em; padding-left: 1.6em; }
 .honours-sheet ol.hof li { display: flex; gap: 0.8em; padding: 0.1em 0; }
 .honours-sheet ol.hof li span { flex: 1; min-width: 0; }
