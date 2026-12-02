@@ -788,3 +788,8 @@
 .leave-sheet .btn { white-space: nowrap; }
 .leave-sheet .leave-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .leave-sheet .actions { justify-content: center; }
+/* “New game” while a voyage is saved (menu.js): the safe choice is the default (Enter) */
+.newgame-sheet { width: 30em; text-align: center; }
+.newgame-sheet .btn { white-space: nowrap; }
+.newgame-sheet .ng-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
+.newgame-sheet .actions { justify-content: center; }

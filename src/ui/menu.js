@@ -6,6 +6,7 @@
 //   | 'feed' (“Captain's feed”: the gallery of the players' pictures) | 'share' (how to send a picture: from the title,
 //   or over the pause menu from the picture's slip in game). Their markup and listeners come from game.feed
 //   (src/ui/feed.js), which also fills the feed panel of the title.
+//   | 'newgame' (“New game” while a voyage is saved: confirm first, the new career will replace that save)
 // New Game → captain sheet → "Set Sail": writes game.state.{name, nationality, difficulty, skill, shipName, epoch},
 //   starting reputation, epoch (game.living.startEpoch: date, diplomacy, ships — src/data/creation.js), respawns the
 //   player ship under the chosen flag in front of the nation's start port (startPortFor / startPose), emits
@@ -25,7 +26,7 @@ import { nationPeople, ofName, fmtInt, withNick } from '../core/i18n.js';
 import { GAME_MODES } from '../data/assist.js';   // “Assisted” game mode
 import { readHallOfFame } from '../game/retirement.js';   // “Honours”: roll of honour
 import { badgeCellHtml } from './badgeArt.js';             // “Honours”: badge medallions
-import { isCareer, saveRefusalText } from '../game/save.js';   // “Save” only in a career, and says why not
+import { saveState, saveInfo, isCareer, saveRefusalText } from '../game/save.js';   // “Save” only in a career, and says why not; “New game” over a save confirms
 
 // character creation: the line under each flag gives the starting port and the wars of the chosen epoch
 const NATIONS = [
@@ -160,6 +161,7 @@ export class Menu {
     else if (s === 'pause') html = this._pause();
     else if (s === 'firststeps') html = this._firstSteps();
     else if (s === 'honours') html = this._honours();
+    else if (s === 'newgame') html = this._newGame();
     else if (s === 'feed') html = this.game.feed?.galleryHtml() || '';
     else if (s === 'share') html = this.game.feed?.shareHtml() || '';
     this.scr.innerHTML = html;
@@ -307,6 +309,18 @@ export class Menu {
     </div></div>`;
   }
 
+  // “New game” over a saved voyage: there is one save only, the new career will write over it
+  _newGame() {
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const i = saveInfo() || {}, d = i.date, M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const what = [i.name, d && Number.isFinite(d.year) ? `${d.day} ${M[(d.month || 1) - 1] || ''} ${d.year}` : '', i.port].filter(Boolean).map(esc).join(' · ');
+    return `<div class="sheet-wrap"><div class="sheet tof-parch newgame-sheet">
+      <h2>A new voyage?</h2><div class="lede">${what || 'Your saved voyage'}</div>${RULE}
+      <p class="ng-txt">This will replace your saved voyage. There is only one save: it cannot be recovered.</p>
+      <div class="actions"><button class="btn seal" data-act="new-confirm">Start a new voyage</button><button class="btn" data-act="back" data-enter>Keep my voyage</button></div>
+    </div></div>`;
+  }
+
   _pause() {
     return `<div class="sheet-wrap"><div class="sheet tof-parch" style="width:24em;text-align:center">
       <h2>Ship at rest</h2><div class="lede">${this.game.state?.name || 'Captain'} · ${this.game.player?.name || ''}</div>${RULE}
@@ -327,7 +341,7 @@ export class Menu {
     const items = [...this.scr.querySelectorAll('.mi:not(:disabled)')];
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       if (this.screen === 'captain') { this._start(); e.preventDefault(); return; }
-      const f = this.scr.querySelector('.mi.focus') || this.scr.querySelector('.btn:not(.ghost)');
+      const f = this.scr.querySelector('.mi.focus') || this.scr.querySelector('[data-enter]') || this.scr.querySelector('.btn:not(.ghost)');
       f?.click(); e.preventDefault(); return;
     }
     const dir = (e.code === 'ArrowDown' || e.code === 'KeyS') ? 1 : (e.code === 'ArrowUp' || e.code === 'KeyW') ? -1 : 0;
@@ -379,7 +393,8 @@ export class Menu {
     if (b.dataset.q) { saveSettings(this.game, { quality: b.dataset.q }); this.scr.querySelectorAll('.seg button[data-q]').forEach(x => x.classList.toggle('sel', x === b)); a?.play?.('ui:select'); return; }
     const act = b.dataset.act;
     a?.play?.('ui:select');
-    if (act === 'new') this._go('captain');
+    if (act === 'new') this._go(saveState() === 'ok' ? 'newgame' : 'captain');
+    else if (act === 'new-confirm') { this.stack.pop(); this._go('captain'); }
     else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours' || act === 'feed' || act === 'share') this._go(act);
     else if (act === 'feed-open') {   // a thumbnail, on the title or in the gallery: the picture enlarged
       if (this.screen !== 'feed') this._go('feed');
