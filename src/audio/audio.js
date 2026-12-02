@@ -3,7 +3,8 @@
 // API: audio.play(name, { position, volume }), audio.setVolumes({ master, music, sfx })
 // Extended API:
 //   audio.setVolumes({ master, music, sfx })  (0..1; also follows game.settings via 'settings:change')
-//   audio.start()          create/resume the AudioContext (called automatically on first pointer/key gesture)
+//   audio.start()          create/resume the AudioContext (called automatically on first pointer/key gesture); the
+//                          context sleeps (suspend) while nothing can be heard (master at 0, or music and effects at 0)
 //   audio.ctx              the AudioContext (null until started)
 //   audio.combat           0..1 smoothed combat intensity (drives the drums)
 //   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap', 'lookout' (the masthead's call),
@@ -68,7 +69,7 @@ export class Audio {
 
   // ---------------- lifecycle ----------------
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state === 'suspended' && !this._silent()) this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     let ctx;
     try { ctx = this.ctx = new AC({ latencyHint: 'interactive' }); } catch { return; }
@@ -114,6 +115,17 @@ export class Audio {
     this.master.gain.setTargetAtTime(curve(s.master) * 0.9, t, 0.05);
     this.musicBus.gain.setTargetAtTime(curve(s.music) * 0.55, t, 0.05);
     this.sfx.gain.setTargetAtTime(curve(s.sfx), t, 0.05);
+    this._sleep();
+  }
+  // nothing can be heard: the master volume at 0, or music and effects both at 0
+  _silent() { const s = this.settings, off = v => v != null && +v <= 0; return off(s.master) || (off(s.music) && off(s.sfx)); }
+  // the graph (two reverbs, looping ambiences, the music) runs on even when nothing can be heard: the context sleeps
+  // then (once the fade to silence is over) and wakes when a volume comes back up. A hidden tab keeps its music.
+  _sleep() {
+    const ctx = this.ctx; if (!ctx) return;
+    clearTimeout(this._sleepT);
+    if (!this._silent()) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
+    this._sleepT = setTimeout(() => { if (this._silent() && ctx.state === 'running') ctx.suspend().catch(() => {}); }, 400);
   }
   _duck(v) { if (this.ctx) this.duck.gain.setTargetAtTime(v, this.ctx.currentTime, 0.25); }
 
