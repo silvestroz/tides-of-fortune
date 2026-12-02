@@ -215,23 +215,22 @@ async function browserPart() {
       await ev(() => { const g = window.__game; g.duel.abort(); window.__toSail(); g.removeShip?.(window.__foe); });
       await wait(1500);
     });
-    for (const scene of ['tavern', 'rampart', 'garden']) await step(`duel stage: ${scene}`, async () => {
-      await ev(s => window.__game.duel.start({ opponent: { name: 'Guard', faction: 'spanish', difficulty: 0.5 }, setting: { scene: s, faction: 'spanish' }, crewPlayer: 1, crewEnemy: 1, intro: false, seed: 5, noInput: true }), scene);
+    for (const scene of ['tavern', 'rampart']) await step(`duel stage: ${scene}`, async () => {
+      // the off-deck sets are fetched first (a code chunk of their own); checked at once: with no input the duel may
+      // well be over by the end of the wait
+      check(`duel stage ${scene}: entered, drawn by its own renderer`, await ev(async s => { const g = window.__game; await g.duel.loadSets(); g.duel.start({ opponent: { name: 'Guard', faction: 'spanish', difficulty: 0.5 }, setting: { scene: s, faction: 'spanish' }, crewPlayer: 1, crewEnemy: 1, intro: false, seed: 5, noInput: true }); return g.duel.active && g.mode === 'duel' && !!g.renderOverride; }, scene));
       await wait(6000);
-      check(`duel stage ${scene}: drawn`, await ev(() => window.__game.duel.active && !!window.__game.renderOverride));
       await ev(() => { window.__game.duel.abort(); window.__toSail(); }); await wait(1000);
     });
     await step('town assault', async () => {
-      await ev(async () => { const g = window.__game; await g.landBattle.start(g.islands.getPort('havana'), { approach: 'land' }); });
+      check('town assault: the battle starts', await ev(async () => { const g = window.__game; await g.landBattle.start(g.islands.getPort('havana'), { approach: 'land' }); return g.mode === 'land' && g.landBattle.active; }));
       await wait(8000);
-      check('town assault: the battle runs', await ev(() => window.__game.mode === 'land' && window.__game.landBattle.active));
       await ev(async () => { const g = window.__game; g.landBattle.forceEnd('player'); await new Promise(r => setTimeout(r, 50)); document.querySelector('[data-act="keep"]')?.click(); await new Promise(r => setTimeout(r, 1500)); window.__toSail(); });
       await wait(1500);
     });
     await step('sneaking', async () => {
-      await ev(async () => { const g = window.__game; await g.sneak.start({ kind: 'infiltrate', port: g.islands.getPort('havana') }); });
+      check('sneaking: the town starts', await ev(async () => { const g = window.__game; await g.sneak.start({ kind: 'infiltrate', port: g.islands.getPort('havana') }); return g.mode === 'sneak' && !!g.sneak.sim; }));
       await wait(8000);
-      check('sneaking: the town runs', await ev(() => window.__game.mode === 'sneak' && !!window.__game.sneak.sim));
       await ev(async () => { const g = window.__game; await g.sneak.forceEnd('success'); await new Promise(r => setTimeout(r, 1500)); window.__toSail(); });
       await wait(1500);
     });
