@@ -25,6 +25,7 @@ import { nationPeople, ofName, fmtInt, withNick } from '../core/i18n.js';
 import { GAME_MODES } from '../data/assist.js';   // “Assisted” game mode
 import { readHallOfFame } from '../game/retirement.js';   // “Honours”: roll of honour
 import { badgeCellHtml } from './badgeArt.js';             // “Honours”: badge medallions
+import { isCareer, saveRefusalText } from '../game/save.js';   // “Save” only in a career, and says why not
 
 // character creation: the line under each flag gives the starting port and the wars of the chosen epoch
 const NATIONS = [
@@ -311,7 +312,7 @@ export class Menu {
       <h2>Ship at rest</h2><div class="lede">${this.game.state?.name || 'Captain'} · ${this.game.player?.name || ''}</div>${RULE}
       <div class="pause-menu">
         <button class="mi" data-act="resume">Resume</button>
-        <button class="mi" data-act="save">Save</button>
+        ${isCareer(this.game) ? '<button class="mi" data-act="save">Save</button>' : ''}
         <button class="mi" data-act="firststeps">First steps</button>
         <button class="mi" data-act="settings">Options</button>
         <button class="mi" data-act="controls">Controls</button>
@@ -396,7 +397,7 @@ export class Menu {
     else if (act === 'save') {
       const busy = this.game.duel?.active || this.game.boarding?.active || this.game.mode !== 'sail';
       const ok = !busy && this.game.ports?.save?.();
-      this.game.events.emit('notify', { text: ok ? 'Game saved.' : 'Cannot save now (at sea, away from close combat).', kind: ok ? 'good' : 'bad' });
+      this.game.events.emit('notify', { text: ok ? 'Game saved.' : busy ? 'Cannot save now (at sea, away from close combat).' : saveRefusalText(this.game.saveRefusal), kind: ok ? 'good' : 'bad' });
       if (ok) b.textContent = 'Saved ✓';
     }
     else if (act === 'quit') {
