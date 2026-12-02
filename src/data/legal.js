@@ -2,7 +2,6 @@
 // (src/ui/legal.js, also reached from Options → Statistics) and of the static page legal.html written beside the game
 // by tools/build.mjs (served by the dev server too, vite.config.js), readable even when the game cannot start (the
 // failed loading screen links to it). Pure data and helpers, importable in node.
-// The {{…}} placeholders are left for the makers to fill in.
 // Facts to keep true when the game changes: what the statistics send (src/core/telemetry.js, src/data/telemetry.js),
 // what the captain's feed receives (mailBody() of src/data/feed.js), the fonts served by the site (src/ui/fonts.css).
 // API:
@@ -20,8 +19,8 @@ export const LEGAL = {
   contact: MAIL,
   sections: [
     { id: 'publisher', title: 'Publisher', paras: [
-      'Tides of Fortune (tides-of-fortune.fr) is published by {{PUBLISHER_NAME}}, who is also the director of publication.',
-      `Contact: {{PUBLISHER_CONTACT}}. For anything about the game: ${MAIL}.`,
+      'Tides of Fortune (tides-of-fortune.fr) is published by Adrien Pétillot, a private individual, on a non-professional basis. He is also the director of publication.',
+      `Contact: ${MAIL}. As French law allows non-professional publishers (LCEN, article 6-III-2), his postal details are held by the host and are not published.`,
     ] },
     { id: 'host', title: 'Hosting', paras: [
       'The site is hosted by Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, United States: https://vercel.com',
@@ -37,7 +36,7 @@ export const LEGAL = {
     { id: 'feed', title: 'Pictures for the captain’s feed', paras: [
       `When you email a picture to ${MAIL}, we receive your email address, your captain’s name and nickname, the ship and in-game date if you leave them in the mail, your caption and the picture.`,
       'We use them only to choose pictures and show them in the captain’s feed of the game, with your captain’s name, nickname and caption, as you agree to by sending the mail. Your email address is never shown or passed on. A published picture is re-encoded, which strips its hidden data (place, camera, author).',
-      'Mails are kept {{FEED_RETENTION}}.',
+      'Mails are kept for no more than three months after the picture is published or turned down. A published picture stays in the feed until you ask for it to be taken down.',
       `To have your picture taken down or your mail deleted, write to ${MAIL}: it is done on request, no reason needed. You may also ask what we hold about you, or have it corrected, and you can complain to the CNIL, the French data protection authority: https://www.cnil.fr`,
     ] },
     { id: 'none', title: 'Fonts, advertising, cookies', paras: [
