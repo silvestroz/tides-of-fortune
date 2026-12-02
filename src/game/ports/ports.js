@@ -4,9 +4,11 @@
 //   enter(port, tab?)   open the port screen (also on 'port:enter' from the HUD)
 //   leave()             close, emit 'port:leave' {port} + 'state:change' {from:'port', to:'sail'}, place ship at harborPoint
 //   isOpen, port, screen (PortScreen), stage (PortStage), career (Career)
-//   load() -> promise   the port screen and its 3D sets are not in the main bundle (~150 kB): fetched when the ship
-//                       comes within PRELOAD_M of a port, or by enter() (which then waits for them); null until then.
+//   load() -> promise   the port screen and its 3D sets are not in the main bundle (~150 kB): their code is fetched in
+//                       idle time after the title's warm-ups (code(), game.preloadCode); load() builds them when the ship
+//                       comes within PRELOAD_M of a port, or in enter() (which then waits for them); null until then.
 //                       Under automation (navigator.webdriver) and in showcases, game.start() loads them before ready.
+//   code() -> promise   the two modules only (fetched once)
 //   attitude(port) -> { label, cls:'warm'|'fair'|'cold'|'hostile', rep }   rep(nation)
 //   locked(port, tab) -> reason string | null   (hostile ports bar the governor/shipyard/market)
 //   buy/sell/hire/standRound/repair/upgrade/buyShip/buyMarque  game actions used by the UI
@@ -70,9 +72,14 @@ export class PortSystem {
     }
   }
 
-  // the port screen and its 3D sets, fetched once (a failed download is tried again at the next call)
+  // the port screen's code and its 3D sets, fetched once. Chromium does not fetch a failed module again while the page
+  // lives (a release published meanwhile has removed the file): enter() then asks for a reload (game.newVersion) and
+  // the fetch on the way to a port (update) is not tried again
+  code() {
+    return this._code ||= Promise.all([import('../../ui/port/portScreen.js'), import('./stage/stage.js')]).catch(e => { this._code = null; this._codeFailed = true; throw e; });
+  }
   load() {
-    return this._loading ||= Promise.all([import('../../ui/port/portScreen.js'), import('./stage/stage.js')]).then(([ui, st]) => {
+    return this._loading ||= this.code().then(([ui, st]) => {
       this.stage ||= new st.PortStage(this.game);
       this.screen ||= new ui.PortScreen(this.game, this);
     }).catch(e => { this._loading = null; throw e; });
@@ -84,7 +91,11 @@ export class PortSystem {
       if (this._waiting) return;
       this._waiting = true;
       this.load().then(() => { this._waiting = false; if (!this.isOpen) this.enter(port, tab, opts); })
-        .catch(e => { this._waiting = false; console.warn('port screen load failed', e); g.events.emit('notify', { text: 'The harbour cannot be reached: check the connection and try again.', kind: 'bad' }); });
+        .catch(e => {
+          this._waiting = false;
+          if (g.newVersion?.failed(e)) return;   // its code is gone (a new release) or the connection is: the sheet says which
+          console.warn('port screen load failed', e); g.events.emit('notify', { text: 'The harbour cannot be opened.', kind: 'bad' });
+        });
       return;
     }
     // hostile ports: who meets you on the quay (lot 7b: instead of a plain arrest, offer to sneak into town)
@@ -181,7 +192,7 @@ export class PortSystem {
   // fetch the port screen ahead of time when the ship nears a port (checked once a second)
   update() {
     const g = this.game, now = performance.now();
-    if (this._loading || now < this._nextLook || !g.player || g.mode !== 'sail') return;   // not under the title menu
+    if (this._loading || this._codeFailed || now < this._nextLook || !g.player || g.mode !== 'sail') return;   // not under the title menu; not again after a failed fetch
     this._nextLook = now + 1000;
     const np = g.islands?.nearestPort?.(g.player.position.x, g.player.position.z);
     if (np && np.dist < PRELOAD_M) this.load().catch(() => {});

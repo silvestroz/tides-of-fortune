@@ -98,7 +98,7 @@ check('swap back: the brig is flagship again in her colours', sw2.type === 'brig
 const ld = await ev(async () => {
   const g = __game, S = await import('/src/game/save.js');
   g.ports.leave();
-  S.saveGame(g, 'test');
+  localStorage.setItem('tof.save.v1', JSON.stringify(S.saveData(g)));   // a showcase never saves: the save is written by hand
   g.state.paint = null; g.player.model.setPaint(null);
   const ok = S.loadGame(g);
   return { ok, paint: g.state.paint, flag: g.state.flag, fleet: g.state.fleet.map(f => f.paint?.hull || null) };
@@ -163,9 +163,10 @@ const pr1 = await ev(() => { const g = __game, d = g.state.date, c = g.combat; r
 check('pardon: confirm, gold, −30 with the Brethren, three days, English colours again', /Confirm/.test(parm) && pr0.gold - pr1.gold === pr0.info.cost && Math.round(pr1.pirate - pr0.pirate) === -30 && pr1.day - pr0.day >= 3 && pr1.flag === 'nation' && pr1.faction === 'english' && pr1.model === 'english', JSON.stringify({ pr0: { gold: pr0.gold, pirate: pr0.pirate, day: pr0.day }, pr1 }));
 // save/load keeps the flag (the black, then back)
 const fl = await ev(async () => { const g = __game, S = await import('/src/game/save.js'); g.ports.leave();
-  g.state.flag = 'pirate'; g.state.flagSince = 0; g.player.faction = 'pirate'; S.saveGame(g, 'test'); g.state.flag = 'nation'; S.loadGame(g);
+  const save = () => localStorage.setItem('tof.save.v1', JSON.stringify(S.saveData(g)));   // a showcase never saves itself
+  g.state.flag = 'pirate'; g.state.flagSince = 0; g.player.faction = 'pirate'; save(); g.state.flag = 'nation'; S.loadGame(g);
   const a = { flag: g.state.flag, faction: g.player.faction };
-  g.state.flag = 'nation'; delete g.state.flagSince; g.player.faction = 'english'; S.saveGame(g, 'test'); S.loadGame(g);
+  g.state.flag = 'nation'; delete g.state.flagSince; g.player.faction = 'english'; save(); S.loadGame(g);
   return { a, b: { flag: g.state.flag, faction: g.player.faction } }; });
 check('save/load restores the flag', fl.a.flag === 'pirate' && fl.a.faction === 'pirate' && fl.b.flag === 'nation' && fl.b.faction === 'english', JSON.stringify(fl));
 // a new hull from the yard is painted in the captain's present colours, and the slipway shows her in them

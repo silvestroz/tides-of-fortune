@@ -4,6 +4,7 @@ import { Game } from './core/game.js';
 import { prebakeTerrain } from './world/terrain/prebake.js';   // island relief baked in Web Workers
 import { startTelemetry } from './core/telemetry.js';            // usage statistics: Vercel audience, anonymous game statistics
 import { blockContextMenu, installLeaveGuard } from './ui/leaveGuard.js';   // leave guard: right click, browser Back
+import { installNewVersion } from './ui/newVersion.js';   // code fetched on demand gone after a release: save, ask for a reload
 
 blockContextMenu();   // from the loading screen on
 
@@ -32,6 +33,7 @@ painted.then(async () => {
   let game = null;
   try { game = new Game(document.getElementById('app'), document.getElementById('ui')); window.__game = game; } catch (e) { fail(e); return; }
   try { installLeaveGuard(game); } catch (e) { console.warn('leaveGuard', e); }
+  try { installNewVersion(game); } catch (e) { console.warn('newVersion', e); }
   try { tel.attach(game); } catch { /* idem */ }
   game.start().then(() => { hideBoot(); try { tel.ready(game); } catch { /* idem */ } }).catch(fail);
 });

@@ -275,6 +275,9 @@
 .mi:hover:not(:disabled)::after, .mi.focus:not(:disabled)::after { transform: scaleX(1); }
 .mi:disabled { color: rgba(220,200,160,0.5); cursor: default; }
 .mi .note { display: block; font-family: var(--txt); font-style: italic; font-size: 0.55em; letter-spacing: 0.02em; margin-top: -0.05em; color: rgba(230,214,176,0.75); }
+/* title: storage blocked or a save that cannot be read (src/game/save.js) */
+.main-menu .menu-warn { margin: 0.9em 0 0 1.1em; padding: 0.45em 0.75em; font-family: var(--txt); font-style: italic; font-size: max(0.95em, 13px);
+  line-height: 1.35; color: #f3e4bd; background: rgba(20,12,6,0.66); border-left: 2px solid #c9a24a; border-radius: 0.15em; }
 .menu-foot { position: absolute; left: 0; right: 0; bottom: 1.6em; display: flex; justify-content: space-between; padding: 0 2.2em;
   font-style: italic; font-size: 1em; color: rgba(236,220,176,0.85); text-shadow: 0 0.06em 0.2em rgba(0,0,0,0.9); }
 
@@ -785,3 +788,16 @@
 .leave-sheet .btn { white-space: nowrap; }
 .leave-sheet .leave-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .leave-sheet .actions { justify-content: center; }
+/* “New game” while a voyage is saved (menu.js): the safe choice is the default (Enter) */
+.newgame-sheet { width: 30em; text-align: center; }
+.newgame-sheet .btn { white-space: nowrap; }
+.newgame-sheet .ng-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
+.newgame-sheet .actions { justify-content: center; }
+/* “A new version of the game is out” (src/ui/newVersion.js): above every layer, the leave sheet included */
+.update-layer { position: absolute; inset: 0; z-index: 61; display: none; }
+.update-layer.show { display: block; animation: tofFade 0.3s ease both; }
+.update-layer .shade { position: absolute; inset: 0; background: radial-gradient(90% 80% at 50% 50%, rgba(8,10,14,0.5), rgba(4,4,6,0.86)); }
+.update-sheet { width: 30em; text-align: center; }
+.update-sheet .btn { white-space: nowrap; }
+.update-sheet .nv-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
+.update-sheet .actions { justify-content: center; }

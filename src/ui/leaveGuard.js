@@ -19,6 +19,7 @@
 // ?guard=1 forces it, ?guard=0 turns it off (`guardEnabled`, tested by tools/test-leave.mjs).
 // API: game.leaveGuard = { enabled, isOpen, leaving, open(), close(), reload(url?), external(url), allow() }
 import { RULE } from './icons.js';
+import { canWrite } from '../game/save.js';   // a career whose save can be written (not a showcase, storage usable…)
 
 const TEXT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const NO_SAVE_MODES = new Set(['menu', 'land', 'sneak']);
@@ -58,7 +59,7 @@ export function installLeaveGuard(game) {
   const inGame = () => !!game.player && !!game.mode && game.mode !== 'menu';
   const canSave = () => {
     const p = game.player;
-    return !!game.ports?.save && !game.duel?.active && !game.boarding?.active && !!p?.alive && !p.sinking && !NO_SAVE_MODES.has(game.mode);
+    return canWrite(game) && !!game.ports?.save && !game.duel?.active && !game.boarding?.active && !!p?.alive && !p.sinking && !NO_SAVE_MODES.has(game.mode);
   };
 
   // current entry = base entry; reloaded on the guard: the old base, below, is stale

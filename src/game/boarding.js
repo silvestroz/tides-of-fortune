@@ -412,6 +412,7 @@ export class Boarding {
       // failure: retaken, the sentence is lengthened (SNEAK.failMul, failDays)
       removeEventListener('keydown', this._keyH);
       this.screen.classList.remove('on');
+      const back = ok => { if (ok === false) { this.screen.classList.add('on'); addEventListener('keydown', this._keyH); } };   // the town could not be built: back to the cell
       g.sneak.start({ kind: 'escape', port: jail, onEnd: (r) => {
         const S = SNEAK_TUNING;
         if (r.outcome === 'success') {
@@ -423,7 +424,7 @@ export class Boarding {
           escapeNote = `Caught again, you serve a longer sentence: ${d} days in the cells. ${fmtInt(goldLost)} gold lost.`;
           done({ days: d });
         }
-      } });
+      } }).then(back, e => { back(false); throw e; });
     };
     this._keyH = e => { if (e.code === 'Enter' || e.code === 'Space') done(fast ? { fast: true } : {}); };
     addEventListener('keydown', this._keyH);

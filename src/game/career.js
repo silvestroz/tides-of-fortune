@@ -5,6 +5,7 @@
 //   upgrades {guns, hull, hold}, missions [..], letters {nation: true}, lands [{port, acres}], log [...].
 // API:
 //   new Career(game)   (system: update(dt) advances the calendar while sailing)
+//   career.ensure()    the fields above, created when missing (at construction; save.js loadGame for a damaged save)
 //   career.rankOf(nation) -> { idx, title, next, need }   RANKS titles
 //   career.promote(nation) -> title|null  (call at a governor; checks reputation thresholds)
 //   career.divide()     divide the plunder: pays crew their share, morale reset; returns gold paid
@@ -83,21 +84,10 @@ const DIM = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export class Career {
   constructor(game) {
     this.game = game;
-    const s = game.state;
-    Object.assign(s, {
-      morale: s.morale ?? 72, age: s.age ?? 24, daysAtSea: s.daysAtSea ?? 0, unpaidDays: s.unpaidDays ?? 0,
-      plunder: s.plunder ?? 0, upgrades: s.upgrades || { guns: 0, hull: 0, hold: 0 }, missions: s.missions || [],
-      letters: s.letters || {}, lands: s.lands || [], log: s.log || [], cargo: s.cargo || {}, fleet: s.fleet || [],
-      ledger: s.ledger || { cost: {}, profit: 0, spent: 0, earned: 0 }, rank: s.rank || {}, reputation: s.reputation || {},
-      markets: s.markets || {}, missionSeq: s.missionSeq || 1, captures: s.captures || 0,
-      merit: s.merit || {}, savings: s.savings || 0, voyages: s.voyages || 0, taverns: s.taverns || {},
-    });
-    for (const n of NATIONS) s.merit[n] ??= RANK_MERIT[s.rank?.[n] || 0] || 0;   // old saves: rank already held counts as merit
-    for (const n of NATIONS) { s.rank[n] ??= 0; if (s.merit[n] < (RANK_MERIT[s.rank[n]] || 0)) s.merit[n] = RANK_MERIT[s.rank[n]]; s.reputation[n] ??= (n === (s.nationality || 'english') ? 10 : 0); }
+    this.ensure();
     this._acc = 0; this._tod = null;
     this.mutinyUI = typeof document !== 'undefined' ? new MutinyScreen(game, this) : null;
     game.family ??= new Family(game);   // visits, letters and gifts after the wedding (lot 7c follow-up)
-    s.ageF ??= 0;   // accumulated fraction of a year of life
     if (game.sky) game.sky.dayLengthSeconds = REAL_SECONDS_PER_DAY;   // one clock for sky and calendar
     const ev = game.events;
     ev.on('ship:sunk', ({ ship } = {}) => this._onKill(ship, 'sunk'));
@@ -119,6 +109,22 @@ export class Career {
       for (const m of st.missions || []) if (m.status === 'active' && m.deadline && !m.ready) m.deadline += MISSIONS.oldBonus ?? 2;
       st.missionDelays = 2;
     });
+  }
+
+  // the career's fields of game.state, created when missing: a new game's default state, or a save that lacks them
+  ensure() {
+    const s = this.game.state;
+    Object.assign(s, {
+      morale: s.morale ?? 72, age: s.age ?? 24, daysAtSea: s.daysAtSea ?? 0, unpaidDays: s.unpaidDays ?? 0,
+      plunder: s.plunder ?? 0, upgrades: s.upgrades || { guns: 0, hull: 0, hold: 0 }, missions: s.missions || [],
+      letters: s.letters || {}, lands: s.lands || [], log: s.log || [], cargo: s.cargo || {}, fleet: s.fleet || [],
+      ledger: s.ledger || { cost: {}, profit: 0, spent: 0, earned: 0 }, rank: s.rank || {}, reputation: s.reputation || {},
+      markets: s.markets || {}, missionSeq: s.missionSeq || 1, captures: s.captures || 0,
+      merit: s.merit || {}, savings: s.savings || 0, voyages: s.voyages || 0, taverns: s.taverns || {},
+    });
+    for (const n of NATIONS) s.merit[n] ??= RANK_MERIT[s.rank?.[n] || 0] || 0;   // old saves: rank already held counts as merit
+    for (const n of NATIONS) { s.rank[n] ??= 0; if (s.merit[n] < (RANK_MERIT[s.rank[n]] || 0)) s.merit[n] = RANK_MERIT[s.rank[n]]; s.reputation[n] ??= (n === (s.nationality || 'english') ? 10 : 0); }
+    s.ageF ??= 0;   // accumulated fraction of a year of life
   }
 
   get missions() { return this.game.state.missions; }
