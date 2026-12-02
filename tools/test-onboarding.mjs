@@ -276,7 +276,7 @@ await shot('06-conseil-combat');
 
 // ================================================================ old save without `tutorials`
 await ev(() => {
-  const g = window.__game; g.ports.save?.();
+  const g = window.__game; g.ports.save?.(); g.careerLive = false;   // the page is replaced next: no save over the edited one when it is hidden
   const d = JSON.parse(localStorage.getItem('tof.save.v1'));
   delete d.state.tutorials; d.state.rank = { english: 2, spanish: 0, french: 0, dutch: 0 }; d.state.captures = 6;
   localStorage.setItem('tof.save.v1', JSON.stringify(d));
@@ -287,7 +287,7 @@ await sim(0.5);
 await adv(10);
 s = await hs();
 check('old save (veteran) loads: tutorials created, no goals, basics pre-marked', s.goal === null && !s.goalOn && s.seen.sail && s.seen.port && !s.seen.fleet && s.cur !== 'sail', JSON.stringify(s.seen));
-await ev(() => { const g = window.__game; g.ports.save?.(); const d = JSON.parse(localStorage.getItem('tof.save.v1')); delete d.state.tutorials; d.state.rank = {}; d.state.captures = 0; d.state.voyages = 0; localStorage.setItem('tof.save.v1', JSON.stringify(d)); });
+await ev(() => { const g = window.__game; g.ports.save?.(); g.careerLive = false; const d = JSON.parse(localStorage.getItem('tof.save.v1')); delete d.state.tutorials; d.state.rank = {}; d.state.captures = 0; d.state.voyages = 0; localStorage.setItem('tof.save.v1', JSON.stringify(d)); });
 await boot();
 await ev(() => document.querySelector('.menu-layer [data-act="continue"]').click());
 // no traffic: a weakened pirate passing within 450 m would bring out the « abordage » hint (prio 5) first

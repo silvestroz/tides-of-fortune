@@ -23,7 +23,7 @@ const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? 'OK   ' : 'FAIL '
 const tick = (n = 3) => page.evaluate(n => { const g = window.__game; for (let i = 0; i < n; i++) g.step(1 / 30); if (g.renderOverride) g.renderOverride(1 / 30); else g.post.render(1 / 30); }, n);
 const shot = async name => { if (!SHOTS) return; await tick(2); await page.screenshot({ path: `${SHOTS}/${name}.png`, timeout: 0 }); console.log('  capture ' + name); };
 await page.evaluate(() => window.__game.renderer.setAnimationLoop(null));
-await page.evaluate(() => { const g = window.__game; g.hud.menu.close(); g.mode = 'sail'; g.frozen = false; g.combat.setTrafficTarget(3);
+await page.evaluate(() => { const g = window.__game; g.hud.menu.close(); g.mode = 'sail'; g.frozen = false; g.careerLive = true; g.combat.setTrafficTarget(3);
   for (const s of [...g.ships]) if (s !== g.player && Math.hypot(s.position.x - g.player.position.x, s.position.z - g.player.position.z) > 800) g.combat._despawn(s); });
 await tick(5);
 

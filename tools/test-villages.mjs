@@ -29,7 +29,7 @@ page.on('pageerror', e => errors.push('[pageerror] ' + e.message));
 const chk = (c, msg) => { console.log(c ? 'ok  ' : 'FAIL', msg); if (!c) bad.push(msg); };
 await page.goto(BASE + '?quality=low&dynres=0', { timeout: 180000 });
 await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
-await page.evaluate(() => { localStorage.removeItem('tof.save.v1'); const g = window.__game; g.renderer.setAnimationLoop(null); g.hud?.menu?.close(); g.mode = 'sail'; g.frozen = false; g.combat.setTrafficTarget(0); for (const s of [...g.ships]) if (s !== g.player) g.combat._despawn(s); });
+await page.evaluate(() => { localStorage.removeItem('tof.save.v1'); const g = window.__game; g.renderer.setAnimationLoop(null); g.hud?.menu?.close(); g.mode = 'sail'; g.frozen = false; g.careerLive = true; g.combat.setTrafficTarget(0); for (const s of [...g.ships]) if (s !== g.player) g.combat._despawn(s); });
 
 const geo = await page.evaluate(() => {
   const g = window.__game, isl = g.islands, out = [];
