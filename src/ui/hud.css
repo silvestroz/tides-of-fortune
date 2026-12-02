@@ -340,7 +340,7 @@
 
 /* controls panel */
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 0.45em 1em; align-items: center; align-content: start; margin: 0.4em 0; }
-.controls-sheet { width: min(56em, 94vw); max-height: 92vh; overflow-y: auto; padding: 1.6em 2.4em 1.4em; }
+.controls-sheet { width: min(56em, 94vw); padding: 1.6em 2.4em 1.4em; }
 .controls-sheet .keys .what { line-height: 1.25; }
 .keys .k { display: flex; gap: 0.25em; justify-content: flex-end; }
 .kc { font-family: var(--sc); display: inline-grid; place-items: center; min-width: 1.8em; height: 1.75em; padding: 0 0.4em; font-size: 0.92em;
@@ -356,6 +356,38 @@
 .captain-sheet .lede { margin-bottom: 0.5em; }
 .captain-sheet .rule { margin: 0.1em auto 0.3em; }
 .captain-sheet .field { margin: 0.5em 0; }
+/* menu sheets (captain, options, controls, honours): never taller than the window. Their body (rule and fields) scrolls
+   between the title and the row of buttons, which stays in view. The margins at the body's two ends are dropped: they
+   used to collapse into the larger margins of the lede and of the buttons, so nothing moves when the sheet fits. The
+   bottom padding (taken back by the margin) holds the last line's descenders, which made a 2 px scroll at 13 px */
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 0.6em 0.25em; margin: 0 -0.6em -0.25em;
+  scrollbar-color: rgba(110,66,18,0.75) rgba(70,42,14,0.12); }
+.sheet-wrap .sheet .sheet-body > :first-child { margin-top: 0; }
+.sheet-wrap .sheet .sheet-body > :last-child { margin-bottom: 0; }
+/* the window's height less each sheet's title, buttons and padding (11.6 em, 10.7 em, 9.9 em, 13.2 em) and a margin */
+.captain-sheet .sheet-body { max-height: calc(100vh - 13em); }
+.options-sheet .sheet-body { max-height: calc(100vh - 12em); }
+.controls-sheet .sheet-body { max-height: calc(100vh - 11.2em); }
+.honours-sheet .sheet-body { max-height: calc(100vh - 14.5em); }
+/* short windows (1366×768 with the browser's bars, 1080p at 150 %): a tighter captain sheet, so that it fits or
+   nearly does */
+@media (max-height: 700px) {
+  .captain-sheet { padding-top: 1.1em; padding-bottom: 1em; }
+  .captain-sheet h2 { font-size: 1.65em; }
+  .captain-sheet .lede { margin: 0.1em 0 0.25em; }
+  .captain-sheet .rule { height: 0.8em; margin: 0 auto 0.15em; }
+  .captain-sheet .field { margin: 0.32em 0; }
+  .captain-sheet .field > label, .captain-sheet .field > .flabel { margin-bottom: 0.2em; }
+  .captain-sheet .field input[type=text] { font-size: 1.3em; }
+  .captain-sheet .choice { padding: 0.3em 0.4em 0.28em; }
+  .captain-sheet .choice svg.flag { width: 3.2em; height: 2.1em; margin: 0 auto 0.15em; }
+  .captain-sheet .choice svg.skill { width: 1.65em; height: 1.65em; margin: 0 auto 0.1em; }
+  .captain-sheet .actions { margin-top: 0.8em; }
+  .captain-sheet .sheet-body { max-height: calc(100vh - 10.8em); }
+}
+/* the captain sheet's buttons: “Press Enter to set sail” between them */
+.captain-sheet .actions .enter-hint { font-family: var(--txt); font-style: italic; font-size: max(0.92em, 12px); color: var(--ink-soft); text-align: center; }
+.captain-sheet .actions .enter-hint b { font-style: normal; font-weight: 600; }
 
 /* pause */
 .pause-menu { display: flex; flex-direction: column; align-items: center; gap: 0.1em; margin-top: 0.4em; }
@@ -484,6 +516,9 @@
 #hud .hint { bottom: 0.55em; font-size: 0.85em; opacity: 0.8; }
 #hud .hint .kc { font-size: 0.85em; min-width: 1.5em; height: 1.45em; }
 @media (max-aspect-ratio: 16/10) { #hud .hint { display: none; } }
+/* windows under ~1480 px wide (1366×768, 1280×720, 1024×600…): the key help and the mission reminder would run into
+   the helm bar; they rise above it */
+@media (max-width: 1480px) { #hud .hint { bottom: 6.4em; } #hud .mission-brief { bottom: 8.3em; } }
 
 /* ---------- toasts ---------- */
 #hud .log { display: none; }
@@ -507,7 +542,11 @@
 /* set on the prompts, not on #hud: a custom property on #hud is inherited by the whole HUD, and changing it restyled all
    of it (30-40 ms in software rendering, forced inside a frame by the minimap's text); --bh is set on them likewise */
 #hud.banner-on .prompt { --prompt-top: calc(3.6em + var(--bh, 3.4em)); }
-@media (max-aspect-ratio: 3/2) { .banner { top: 7.9em; max-width: min(46em, 86vw); } #hud.banner-on .prompt { --prompt-top: calc(8.5em + var(--bh, 3.4em)); } }
+@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .banner { top: 7.9em; max-width: min(46em, 86vw); } #hud.banner-on .prompt { --prompt-top: calc(8.5em + var(--bh, 3.4em)); } }
+/* a centred prompt that would reach the resource band (narrow window, long port name or mission): both prompts step
+   under the band (hud.js _fitPrompts) */
+#hud .prompt.low { --prompt-top: 8.5em; }
+#hud.banner-on .prompt.low { --prompt-top: calc(8.5em + var(--bh, 3.4em)); }
 .banner.off { opacity: 0; transform: translate(-50%, -0.8em) scale(0.96); }
 .banner.on { opacity: 1; animation: bannerIn 0.7s cubic-bezier(.2,.9,.3,1.15) both; }
 @keyframes bannerIn { from { opacity: 0; transform: translate(-50%, -1em) scaleX(0.6); } }
@@ -801,3 +840,10 @@
 .update-sheet .btn { white-space: nowrap; }
 .update-sheet .nv-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .update-sheet .actions { justify-content: center; }
+/* graphics lost (src/ui/contextLoss.js): above the menus and the leave sheet; the 3D view behind it is blank */
+.ctx-layer { position: absolute; inset: 0; z-index: 65; display: none; }
+.ctx-layer.show { display: block; animation: tofFade 0.3s ease both; }
+.ctx-layer .shade { position: absolute; inset: 0; background: radial-gradient(90% 80% at 50% 50%, rgba(8,10,14,0.6), rgba(4,4,6,0.9)); }
+.ctx-sheet { width: min(30em, 92vw); text-align: center; }
+.ctx-sheet .ctx-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
+.ctx-sheet .actions { justify-content: center; }

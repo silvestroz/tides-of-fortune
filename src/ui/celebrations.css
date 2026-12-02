@@ -17,7 +17,10 @@
 .cel.at-sea.low { top: 9.5em; }
 .cel-large.at-sea, .cel-large.at-village { top: 9.6em; }   /* room for the seal's stamp above the ribbon */
 .cel-large.at-sea.low { top: 10.8em; }
-@media (max-aspect-ratio: 3/2) { .cel.at-sea:not(.cel-small), .cel.at-village:not(.cel-small) { top: 11.4em; } }
+@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .cel.at-sea:not(.cel-small), .cel.at-village:not(.cel-small) { top: 11.4em; } }
+/* the prompts stepped under the resource band (narrow window): the ribbon goes under them */
+.cel.at-sea.under:not(.cel-small) { top: 11.4em; } .cel.at-sea.under.low:not(.cel-small) { top: 14em; }
+.cel-large.at-sea.under:not(.cel-small) { top: 12.7em; } .cel-large.at-sea.under.low:not(.cel-small) { top: 15.3em; }
 /* in port: over the 3D stage, left of the sheet, below the tabs */
 .cel.at-port { left: 29.5%; top: 9.5em; transform: translateX(-50%); }
 .cel-ribbon { position: relative; display: flex; align-items: center; gap: 0.75em; width: max-content; max-width: min(40em, max(22em, calc(100vw - 50em)));
@@ -104,6 +107,13 @@
 .cel-cap .cel-txt, .cel-small .cel-title, .cel-small .cel-sub { text-align: left; }
 .cel-small .cel-title { font-size: 1.12em; }
 .cel-small .cel-sub { font-size: max(0.92em, 13px); margin-top: 0.05em; }
+
+/* reduced motion (system setting): everything appears in place, nothing pops, stamps, slams or sweeps; the fade-out
+   stays (the flying coins are left out by celebrations.js) */
+@media (prefers-reduced-motion: reduce) {
+  .cel *, .cel *::before, .cel *::after { animation: none !important; }
+  .cel:not(.out) { animation: tofFade 0.3s ease both; }
+}
 
 /* the toasts step down under the medallion meanwhile */
 #hud .toasts { transition: opacity 0.4s, transform 0.35s ease; }

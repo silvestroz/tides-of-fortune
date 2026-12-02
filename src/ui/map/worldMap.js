@@ -15,6 +15,7 @@ import { HALF_WORLD, WORLD_SIZE, FACTIONS } from '../../core/constants.js';
 import { a as article, shipDesc, nationName, fmtInt, fmtNum } from '../../core/i18n.js';
 import { relation } from '../../combat/factions.js';
 import { isKey } from '../../core/keys.js';
+import { wheelGate } from '../../core/input.js';
 import { flagSVG } from '../flags.js';
 import { mulberry32 } from '../../core/rng.js';
 import { ZONE_TEXT } from '../../data/seaZones.js';   // sea tiers (“Waters and dangers” layer)
@@ -107,9 +108,11 @@ export class WorldMap {
       this.view.cx = drag.cx - (e.clientX - drag.x) / s; this.view.cz = drag.cz - (e.clientY - drag.y) / s;
       this._clampView(); this.draw();
     });
+    const notches = wheelGate();   // a touchpad zooms by its share of a notch, a mouse wheel as ever
     this.canvas.addEventListener('wheel', e => {
       e.preventDefault(); e.stopPropagation();
-      this._zoomAt(e.clientX, e.clientY, Math.pow(1.22, -Math.sign(e.deltaY)), true);
+      const n = notches(e);
+      if (n) this._zoomAt(e.clientX, e.clientY, Math.pow(1.22, -n), true);
     }, { passive: false });
   }
 

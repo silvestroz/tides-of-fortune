@@ -23,6 +23,7 @@ import { SneakActors } from './actors.js';
 import { C, rayFree, lineOfSight } from './sim.js';
 import { SNEAK } from '../../data/sneak.js';
 import { mulberry32 } from '../../core/rng.js';
+import { wheelGate } from '../../core/input.js';
 import { getDetailTexture } from '../../world/terrain/textures.js';
 import { kitMaterials, GeoBuilder, KM, face, doorFrame, flowerBox, balcony, hangingSign, awning, pot, laundry, lean, barrel,
   crates, sacks, cart, well } from '../land/kit.js';
@@ -315,7 +316,11 @@ export class SneakView {
     // camera: close enough for the figures to read, high enough to plan a route; the wheel zooms
     this.camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 2, 900);
     this.cam = { x: sim.player.x, z: sim.player.z, dist: 50 };
-    this._wheel = e => { if (this.game.renderOverride && this.game.mode === 'sneak') this.cam.dist = Math.max(30, Math.min(100, this.cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); };
+    const notches = wheelGate();   // ×1.1 out / ×0.9 in per notch of a mouse wheel; a touchpad by its share of a notch
+    this._wheel = e => {
+      const n = notches(e);
+      if (n && this.game.renderOverride && this.game.mode === 'sneak') this.cam.dist = Math.max(30, Math.min(100, this.cam.dist * (n > 0 ? 1.1 ** n : 0.9 ** -n)));
+    };
     this.game.renderer.domElement.addEventListener('wheel', this._wheel, { passive: true });
     this._t = 0;
     return this;

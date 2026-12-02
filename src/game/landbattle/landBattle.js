@@ -22,6 +22,7 @@ import { LandSim, T } from './sim.js';
 import { LandFeedback } from './feedback.js';
 import { LAND, UNIT_KINDS, NATION_COATS } from '../../data/landbattle.js';
 import { kc, isKey } from '../../core/keys.js';
+import { wheelGate } from '../../core/input.js';
 import { NATIONS } from '../career.js';
 import { getReputation, changeReputation, relation } from '../../combat/factions.js';
 import { a, nationAdj, nationPeople, fmtInt, NBSP } from '../../core/i18n.js';
@@ -45,14 +46,16 @@ export class LandBattle {
     this.box = el('lb-box');
     this.fade = el('lb-fade');
     addEventListener('keydown', e => this._key(e), true);
-    addEventListener('keyup', e => { if (this.active) this._keys.delete(e.code); }, true);
+    addEventListener('keyup', e => this._keys.delete(e.code), true);
+    addEventListener('blur', () => this._keys.clear());   // a key held through Alt+Tab never comes up here
     this._keys = new Set();
     const cv = game.renderer.domElement;
     cv.addEventListener('mousedown', e => this._mouseDown(e));
     addEventListener('mousemove', e => this._mouseMove(e));
     addEventListener('mouseup', e => this._mouseUp(e));
     cv.addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
-    cv.addEventListener('wheel', e => { if (this.active && this.view) this.view.cam.dist *= e.deltaY > 0 ? 1.1 : 0.9; }, { passive: true });
+    const notches = wheelGate();   // ×1.1 out / ×0.9 in per notch of a mouse wheel; a touchpad by its share of a notch
+    cv.addEventListener('wheel', e => { const n = notches(e); if (n && this.active && this.view) this.view.cam.dist *= n > 0 ? 1.1 ** n : 0.9 ** -n; }, { passive: true });
     game.events.on('state:change', ({ to } = {}) => { if (to !== 'sail') this._showPrompt(null); });
   }
 
@@ -337,7 +340,7 @@ export class LandBattle {
     g.hud?.show?.(true);
     if (g.player) { g.player.speed = 0; g.cameraRig?.follow?.(g.player); }
     g.events.emit('state:change', { from: 'land', to: 'sail' });
-    this.sim = null; this.sel.clear(); this._promptK = null;
+    this.sim = null; this.sel.clear(); this._keys.clear(); this._promptK = null;
   }
 
   // ------------------------------------------------------------------ battle interface
