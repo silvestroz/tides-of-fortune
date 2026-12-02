@@ -9,6 +9,7 @@
 //                                        catching its click in the capture phase.
 // Emits 'game:saved' {reason}, 'game:loaded' {}.
 import { gunSpeedF } from './transship.js';   // jettisoned guns (hold, I key)
+import { plainName } from '../core/i18n.js';
 const KEY = 'tof.save.v1';
 
 function store() { try { return window.localStorage; } catch { return null; } }
@@ -57,6 +58,9 @@ export function loadGame(game) {
   if (st.flag !== 'pirate') { st.flag = 'nation'; delete st.flagSince; }
   if (st.paint && typeof st.paint !== 'object') st.paint = null;
   const sh = d.ship;
+  // names typed by the player never carry markup, whatever the stored save holds
+  for (const o of [st, sh, ...(Array.isArray(st.fleet) ? st.fleet : [])]) if (typeof o?.name === 'string') o.name = plainName(o.name);
+  if (typeof st.shipName === 'string') st.shipName = plainName(st.shipName);
   if (sh) {
     let p = game.player;
     const C = p?.controller?.constructor;
