@@ -229,6 +229,21 @@ export class HUD {
     }
   }
 
+  // The prompts sit top centre, the resource band top left: when a centred prompt would reach the band (a narrow
+  // window, a long port name or mission), both prompts step under it (.prompt.low, hud.css), and the celebrations
+  // under them (celebrations.js). One layout read, when the prompts change (see update) — never every frame.
+  _fitPrompts() {
+    const band = this.res?.el, shown = [this.$.prompt, this.$.bprompt].filter(el => !el.classList.contains('off'));
+    let low = false;
+    if (band && shown.length) {
+      const right = band.getBoundingClientRect().right, em = parseFloat(getComputedStyle(this.$.prompt).fontSize) || 13;
+      low = shown.some(el => innerWidth / 2 - el.offsetWidth / 2 < right + em);
+    }
+    if (low === !!this._promptLow) return;
+    this._promptLow = low;
+    for (const el of shown) el.classList.toggle('low', low);
+  }
+
   _set(key, el, value, prop = 'textContent') {
     if (this._cache[key] === value) return;
     this._cache[key] = value; el[prop] = value;
@@ -374,7 +389,8 @@ export class HUD {
     if (nv?.village && nv.dist < (np?.dist ?? Infinity)) np = { port: nv.village, dist: nv.dist };
     const near = np?.port && np.dist < 400 && g.mode === 'sail' && !this.menu.isOpen;
     this._nearPort = near ? np : null;
-    this._set('pOff', this.$.prompt, near ? 'prompt tof-parch' : 'prompt tof-parch off', 'className');
+    const low = this._promptLow ? ' low' : '';   // narrow window or long name: under the resource band (_fitPrompts)
+    this._set('pOff', this.$.prompt, near ? `prompt tof-parch${low}` : 'prompt tof-parch off', 'className');
     if (near) {
       // “Enter Havana”, “Land at The Mangroves”: a verb of its own for villages
       const nm = np.port.name || '', vil = !!np.port.village;
@@ -388,11 +404,14 @@ export class HUD {
     // ---------- boarding prompt ----------
     let bh = g.mode === 'sail' && !this.menu.isOpen ? g.combat?.boardHint : null;
     if (bh && (!bh.ship || bh.ship.alive === false || bh.ship.sinking || bh.ship.sunk)) bh = null;   // stale hint (paused frame)
-    this._set('bOff', this.$.bprompt, bh ? (bh.inReach ? 'prompt board ready tof-parch' : 'prompt board tof-parch') : 'prompt board tof-parch off', 'className');
+    this._set('bOff', this.$.bprompt, bh ? (bh.inReach ? `prompt board ready tof-parch${low}` : `prompt board tof-parch${low}`) : 'prompt board tof-parch off', 'className');
     if (bh) {
       this._set('bname', this.$.bname, bh.ship.name);
       this._set('bdist', this.$.bdist, bh.inReach ? 'ready' : `close in to board · ${fmtInt(bh.dist)} m`);
     }
+    // the prompts are measured again only when one appears, changes port or ship, or the window changes width
+    const sig = `${near ? `${np.port.name}|${this.$.pmis.textContent}` : ''}|${bh ? `${bh.ship.name}|${bh.inReach}` : ''}|${innerWidth}`;
+    if (sig !== this._promptSig) { this._promptSig = sig; this._fitPrompts(); }
 
     // ---------- target card ----------
     // nearest hostile within 900 m; otherwise the nearest ship of any stance within 600 m

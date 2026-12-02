@@ -513,6 +513,9 @@
 #hud .hint { bottom: 0.55em; font-size: 0.85em; opacity: 0.8; }
 #hud .hint .kc { font-size: 0.85em; min-width: 1.5em; height: 1.45em; }
 @media (max-aspect-ratio: 16/10) { #hud .hint { display: none; } }
+/* windows under ~1480 px wide (1366×768, 1280×720, 1024×600…): the key help and the mission reminder would run into
+   the helm bar; they rise above it */
+@media (max-width: 1480px) { #hud .hint { bottom: 6.4em; } #hud .mission-brief { bottom: 8.3em; } }
 
 /* ---------- toasts ---------- */
 #hud .log { display: none; }
@@ -536,7 +539,11 @@
 /* set on the prompts, not on #hud: a custom property on #hud is inherited by the whole HUD, and changing it restyled all
    of it (30-40 ms in software rendering, forced inside a frame by the minimap's text); --bh is set on them likewise */
 #hud.banner-on .prompt { --prompt-top: calc(3.6em + var(--bh, 3.4em)); }
-@media (max-aspect-ratio: 3/2) { .banner { top: 7.9em; max-width: min(46em, 86vw); } #hud.banner-on .prompt { --prompt-top: calc(8.5em + var(--bh, 3.4em)); } }
+@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .banner { top: 7.9em; max-width: min(46em, 86vw); } #hud.banner-on .prompt { --prompt-top: calc(8.5em + var(--bh, 3.4em)); } }
+/* a centred prompt that would reach the resource band (narrow window, long port name or mission): both prompts step
+   under the band (hud.js _fitPrompts) */
+#hud .prompt.low { --prompt-top: 8.5em; }
+#hud.banner-on .prompt.low { --prompt-top: calc(8.5em + var(--bh, 3.4em)); }
 .banner.off { opacity: 0; transform: translate(-50%, -0.8em) scale(0.96); }
 .banner.on { opacity: 1; animation: bannerIn 0.7s cubic-bezier(.2,.9,.3,1.15) both; }
 @keyframes bannerIn { from { opacity: 0; transform: translate(-50%, -1em) scaleX(0.6); } }

@@ -290,6 +290,7 @@ export class Celebrations {
     const el = c.el;
     if (!c.sheet) {
       if (c.ctx === 'sea' && c.level !== 'small' && this.hudEl?.querySelector('.prompt.board:not(.off)')) el.classList.add('low');
+      if (c.ctx === 'sea' && c.level !== 'small' && this.hudEl?.querySelector('.prompt.low:not(.off)')) el.classList.add('under');   // prompts under the resource band
       return;
     }
     const r = this._sheetEl()?.getBoundingClientRect(), em = parseFloat(getComputedStyle(el).fontSize) || 13, size = 7.2 * em;

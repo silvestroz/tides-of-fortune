@@ -17,7 +17,10 @@
 .cel.at-sea.low { top: 9.5em; }
 .cel-large.at-sea, .cel-large.at-village { top: 9.6em; }   /* room for the seal's stamp above the ribbon */
 .cel-large.at-sea.low { top: 10.8em; }
-@media (max-aspect-ratio: 3/2) { .cel.at-sea:not(.cel-small), .cel.at-village:not(.cel-small) { top: 11.4em; } }
+@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .cel.at-sea:not(.cel-small), .cel.at-village:not(.cel-small) { top: 11.4em; } }
+/* the prompts stepped under the resource band (narrow window): the ribbon goes under them */
+.cel.at-sea.under:not(.cel-small) { top: 11.4em; } .cel.at-sea.under.low:not(.cel-small) { top: 14em; }
+.cel-large.at-sea.under:not(.cel-small) { top: 12.7em; } .cel-large.at-sea.under.low:not(.cel-small) { top: 15.3em; }
 /* in port: over the 3D stage, left of the sheet, below the tabs */
 .cel.at-port { left: 29.5%; top: 9.5em; transform: translateX(-50%); }
 .cel-ribbon { position: relative; display: flex; align-items: center; gap: 0.75em; width: max-content; max-width: min(40em, max(22em, calc(100vw - 50em)));
