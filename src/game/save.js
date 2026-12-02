@@ -18,8 +18,8 @@
 //   saveGame(game, reason?) -> bool      writes the save; false when nothing was written, with the reason in
 //                                        game.saveRefusal: 'showcase' | 'nocareer' | 'blocked' | 'quota' | 'othertab' | 'error'
 //   saveRefusalText(why) -> string       the player-facing line for a refusal
-//   loadGame(game) -> bool               restores state (vital fields checked, unknown ship type → brig), respawns the
-//                                        player ship (keeps its controller class)
+//   loadGame(game) -> bool               restores state (vital fields checked: date, unknown ship type → brig, the
+//                                        career's base fields), respawns the player ship (keeps its controller class)
 //   installSaveHooks(game)               autosave on 'port:leave' / 'village:leave', every AUTOSAVE_S of calm sailing
 //                                        and when the tab is hidden or closed; warns when another tab took the voyage;
 //                                        enables the title menu's “Continue” button by wrapping hud.menu._render and
@@ -43,7 +43,7 @@ function readRaw(s = store()) { try { return s ? s.getItem(KEY) : null; } catch 
 const stampOf = d => (d ? { tab: d.tab, at: d.at } : null);
 // a save written by another tab after the one this tab knows
 const newerElsewhere = d => !!d?.tab && d.tab !== TAB && !(known && d.tab === known.tab && d.at === known.at) && (d.at || 0) > (known?.at || 0);
-// an unreadable save is copied aside once (the copy is never overwritten by another one of the same text)
+// an unreadable save is copied aside (written only when it differs from the copy already there)
 function backup(s, raw) { try { if (s.getItem(BAK) !== raw) s.setItem(BAK, raw); return true; } catch { return false; } }
 
 export function saveInfo() {
@@ -123,7 +123,8 @@ export function applyUpgrades(ship, up = {}, withHull = false) {
 }
 
 // Vital fields of a save written by a damaged or older copy of the game: without them every frame throws (the
-// date) or the ship cannot be built (an unknown type). Everything else is recreated by the systems' ensure().
+// date) or the ship cannot be built (an unknown type). The career's base fields come from career.ensure(), the
+// rest from the systems' ensure() on 'game:loaded'.
 const knownType = t => typeof t === 'string' && Object.hasOwn(SHIP_TYPES, t);
 function repairVitals(st, sh) {
   const d = st.date, fin = Number.isFinite;
@@ -146,6 +147,7 @@ export function loadGame(game) {
   Object.assign(game.state, d.state);
   const st = game.state, sh = d.ship && typeof d.ship === 'object' ? d.ship : null;
   repairVitals(st, sh);
+  game.career?.ensure?.();   // the career's base fields (missions, rank…), before any 'game:loaded' listener reads them
   if (game.worldMap) game.worldMap.track = game.state.mapTrack ||= [];   // world map holds a reference to the track array
   // the colours (src/data/shipColours.js): v1 saves sail under their nation with its paint
   if (st.flag !== 'pirate') { st.flag = 'nation'; delete st.flagSince; }
