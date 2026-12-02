@@ -12,7 +12,7 @@ export class HarbourLife {
     this.game = game; this.towns = towns; this.port = null;
     const low = game.quality === 'low';
     this.nChim = low ? 16 : MAX_CHIM;
-    this._buildSmoke(); this._buildGulls(); this._buildBoats(towns.material);
+    this._buildSmoke(); this._buildGulls(); this._buildBoats(towns.boatMaterial);
     for (const m of [this.smoke, this.gulls, this.boats]) { m.frustumCulled = false; m.visible = false; game.scene.add(m); }
     this.gulls.visible = true;   // sea group follows the player even far from ports
   }
