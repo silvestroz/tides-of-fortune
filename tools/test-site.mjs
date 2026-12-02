@@ -3,7 +3,7 @@
 // nothing else moved); the build fails when an inline script is changed or added without its hash, and `npm run csp`
 // (build --csp) puts vercel.json right; vercel.json (no third party in the policy, Permissions-Policy keeping
 // web-share and clipboard-write); fonts.css ↔ public/fonts (every file named exists and is used, a licence per family,
-// nothing from Google left in the sources or the build); the legal text (placeholders left visible, the host's
+// nothing from Google left in the sources or the build); the legal text (publisher, contact, retention, the host's
 // address, legal.html of the build = its source, no script); the ship plans kept only when they are path data.
 // --browser: the published build (dist/, built by the node part) served with vercel.json's headers, as Vercel does:
 // title with the captain's feed loaded, legal sheet (footer, Options → Statistics, mail link through the leave guard),
@@ -86,7 +86,7 @@ try {
 {
   const { LEGAL, legalPage, legalSectionsHtml } = await import('../src/data/legal.js');
   const all = JSON.stringify(LEGAL), page = legalPage();
-  check('legal: placeholders left visible for the makers', ['{{PUBLISHER_NAME}}', '{{PUBLISHER_CONTACT}}', '{{FEED_RETENTION}}'].every(p => all.includes(p) && page.includes(p)));
+  check('legal: publisher, contact and retention filled in (no placeholder left)', !/\{\{/.test(all) && !/\{\{/.test(page) && ['Adrien Pétillot', 'LCEN, article 6-III-2', 'no more than three months'].every(t => all.includes(t) && page.includes(t)));
   check('legal: host with its address, contact address, statistics opt-out, no cookie', ['Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, United States', 'captain@tides-of-fortune.fr', 'Options → Statistics', 'Do Not Track', 'Global Privacy Control', 'No advertising, no cookie'].every(t => all.includes(t)));
   const sec = legalSectionsHtml();
   check('legal: mail addresses and web addresses made links (the web ones in a new tab)', /<a href="mailto:captain@tides-of-fortune\.fr" data-mail>captain@tides-of-fortune\.fr<\/a>/.test(sec) && /<a href="https:\/\/www\.cnil\.fr" target="_blank" rel="noopener noreferrer">www\.cnil\.fr<\/a>/.test(sec) && !/<a [^>]*>[^<]*[.)]<\/a>/.test(sec));
@@ -158,7 +158,7 @@ async function browserPart() {
     await step('legal sheet from the title footer', async () => {
       await page.click('.menu-foot button.lnk[data-act="legal"]'); await wait(500);
       const L = await ev(() => { const s = document.querySelector('.legal-sheet'); return s && { h: s.querySelector('h2').textContent, n: s.querySelectorAll('section').length, page: s.querySelector('a[href="legal.html"]')?.target, text: s.textContent }; });
-      check('legal sheet: opens from the title footer, every section, link to the page', L?.h === 'Legal notice & privacy' && L.n === 6 && L.page === '_blank' && L.text.includes('{{PUBLISHER_NAME}}'), JSON.stringify({ ...L, text: undefined }));
+      check('legal sheet: opens from the title footer, every section, link to the page', L?.h === 'Legal notice & privacy' && L.n === 6 && L.page === '_blank' && L.text.includes('Adrien Pétillot'), JSON.stringify({ ...L, text: undefined }));
       await ev(() => { window.__mail = []; window.__game.leaveGuard.external = u => window.__mail.push(u); });
       await page.click('.legal-sheet a[data-mail]'); await wait(200);
       check('legal sheet: the mail link goes through the leave guard', (await ev(() => window.__mail))[0] === 'mailto:captain@tides-of-fortune.fr');
@@ -211,23 +211,27 @@ async function browserPart() {
     await step('boarding duel', async () => {
       await ev(() => { const g = window.__game, p = g.player; const e = g.combat.spawnAI({ type: 'galleon', faction: 'spanish', role: 'patrol', x: p.position.x + 30, z: p.position.z + 2, heading: 0, sailSetting: 0, name: 'San Telmo', crew: 120 }); e.ai.hold = true; e.ai.fireAtWill = false; window.__foe = e; g.duel.start({ opponent: { name: 'Don Rodrigo', faction: 'spanish', difficulty: 0.6 }, setting: e, crewPlayer: 150, crewEnemy: 120, intro: false, seed: 5, noInput: true }); });
       await wait(8000);
+      check('boarding duel: on the deck', await ev(() => window.__game.mode === 'duel' && window.__game.duel.active));
       await ev(() => { const g = window.__game; g.duel.abort(); window.__toSail(); g.removeShip?.(window.__foe); });
       await wait(1500);
     });
     for (const scene of ['tavern', 'rampart', 'garden']) await step(`duel stage: ${scene}`, async () => {
       await ev(s => window.__game.duel.start({ opponent: { name: 'Guard', faction: 'spanish', difficulty: 0.5 }, setting: { scene: s, faction: 'spanish' }, crewPlayer: 1, crewEnemy: 1, intro: false, seed: 5, noInput: true }), scene);
       await wait(6000);
+      check(`duel stage ${scene}: drawn`, await ev(() => window.__game.duel.active && !!window.__game.renderOverride));
       await ev(() => { window.__game.duel.abort(); window.__toSail(); }); await wait(1000);
     });
     await step('town assault', async () => {
       await ev(async () => { const g = window.__game; await g.landBattle.start(g.islands.getPort('havana'), { approach: 'land' }); });
       await wait(8000);
+      check('town assault: the battle runs', await ev(() => window.__game.mode === 'land' && window.__game.landBattle.active));
       await ev(async () => { const g = window.__game; g.landBattle.forceEnd('player'); await new Promise(r => setTimeout(r, 50)); document.querySelector('[data-act="keep"]')?.click(); await new Promise(r => setTimeout(r, 1500)); window.__toSail(); });
       await wait(1500);
     });
     await step('sneaking', async () => {
       await ev(async () => { const g = window.__game; await g.sneak.start({ kind: 'infiltrate', port: g.islands.getPort('havana') }); });
       await wait(8000);
+      check('sneaking: the town runs', await ev(() => window.__game.mode === 'sneak' && !!window.__game.sneak.sim));
       await ev(async () => { const g = window.__game; await g.sneak.forceEnd('success'); await new Promise(r => setTimeout(r, 1500)); window.__toSail(); });
       await wait(1500);
     });
