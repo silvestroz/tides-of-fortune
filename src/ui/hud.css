@@ -793,3 +793,11 @@
 .newgame-sheet .btn { white-space: nowrap; }
 .newgame-sheet .ng-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .newgame-sheet .actions { justify-content: center; }
+/* “A new version of the game is out” (src/ui/newVersion.js): above every layer, the leave sheet included */
+.update-layer { position: absolute; inset: 0; z-index: 61; display: none; }
+.update-layer.show { display: block; animation: tofFade 0.3s ease both; }
+.update-layer .shade { position: absolute; inset: 0; background: radial-gradient(90% 80% at 50% 50%, rgba(8,10,14,0.5), rgba(4,4,6,0.86)); }
+.update-sheet { width: 30em; text-align: center; }
+.update-sheet .btn { white-space: nowrap; }
+.update-sheet .nv-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
+.update-sheet .actions { justify-content: center; }
