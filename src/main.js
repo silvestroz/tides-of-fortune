@@ -1,10 +1,13 @@
 // Entry point: blocks the browser context menu, starts the usage statistics, bakes the island relief in Web Workers,
 // builds the Game behind the loading screen (#boot in index.html), then starts it and fades the loading screen out.
+// window.__tofMain tells the loading watchdog of index.html that the game's code runs (it reports its own failures:
+// no WebGL 2, or anything else).
 import { Game } from './core/game.js';
 import { prebakeTerrain } from './world/terrain/prebake.js';   // island relief baked in Web Workers
 import { startTelemetry } from './core/telemetry.js';            // usage statistics: Vercel audience, anonymous game statistics
 import { blockContextMenu, installLeaveGuard } from './ui/leaveGuard.js';   // leave guard: right click, browser Back
 
+window.__tofMain = true;
 blockContextMenu();   // from the loading screen on
 
 const tel = startTelemetry();   // before the game: a failed load is counted too

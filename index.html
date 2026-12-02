@@ -155,6 +155,29 @@
       <div class="msg">Hoisting the sails<i>.</i><i>.</i><i>.</i></div>
     </div>
   </div>
+  <script>
+    // Loading watchdog, a classic script: it runs where the game's code cannot. If src/main.js never starts (a browser
+    // too old to read the code, a file that failed to download), the loading screen says so instead of turning forever;
+    // after 60 s without it, it says the download is slow. Once main.js runs (window.__tofMain), it reports its own
+    // failures. Kept short and stable: the Content-Security-Policy allows this script by its hash.
+    (function () {
+      var boot = document.getElementById('boot'), msg = boot && boot.querySelector('.msg'), why = '';
+      var TEXT = { old: 'This browser is too old for the game: update it, or play in a recent Chrome, Edge, Firefox or Safari (16.4 or later).',
+        lost: 'The game could not be downloaded: check the connection, then reload the page.',
+        slow: 'The game is slow to download: check the connection, or reload the page.' };
+      function check(end) {
+        if (!msg || window.__tofMain || boot.classList.contains('fail')) return;
+        if (!end && !why) { msg.textContent = TEXT.slow; return; }
+        boot.classList.add('fail'); msg.textContent = TEXT[why || 'old']; window.__error = window.__error || msg.textContent;
+      }
+      addEventListener('error', function (e) {
+        if (e.target && e.target.tagName === 'SCRIPT') why = 'lost';
+        else if (!why && /SyntaxError/.test(e.message || '')) why = 'old';
+      }, true);
+      addEventListener('load', function () { setTimeout(function () { check(true); }, 0); });
+      setTimeout(function () { check(document.readyState === 'complete'); }, 60000);
+    })();
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
