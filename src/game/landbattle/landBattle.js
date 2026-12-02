@@ -19,6 +19,7 @@ import { LandSim, T } from './sim.js';
 import { LandFeedback } from './feedback.js';
 import { LAND, UNIT_KINDS, NATION_COATS } from '../../data/landbattle.js';
 import { kc, isKey } from '../../core/keys.js';
+import { wheelGate } from '../../core/input.js';
 import { NATIONS } from '../career.js';
 import { getReputation, changeReputation, relation } from '../../combat/factions.js';
 import { a, nationAdj, nationPeople, fmtInt, NBSP } from '../../core/i18n.js';
@@ -49,7 +50,8 @@ export class LandBattle {
     addEventListener('mousemove', e => this._mouseMove(e));
     addEventListener('mouseup', e => this._mouseUp(e));
     cv.addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
-    cv.addEventListener('wheel', e => { if (this.active && this.view) this.view.cam.dist *= e.deltaY > 0 ? 1.1 : 0.9; }, { passive: true });
+    const notches = wheelGate();   // ×1.1 out / ×0.9 in per notch of a mouse wheel; a touchpad by its share of a notch
+    cv.addEventListener('wheel', e => { const n = notches(e); if (n && this.active && this.view) this.view.cam.dist *= n > 0 ? 1.1 ** n : 0.9 ** -n; }, { passive: true });
     game.events.on('state:change', ({ to } = {}) => { if (to !== 'sail') this._showPrompt(null); });
   }
 
