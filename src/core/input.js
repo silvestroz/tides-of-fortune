@@ -1,14 +1,16 @@
 // Keyboard + mouse state. Physical-position controls use codes; mnemonic commands use pressedKey('m').
 // Use input.down('KeyW'), input.pressed('Space') (edge, this frame).
+import { mnemonic } from './keys.js';
+
 export class Input {
   constructor(dom) {
     this.keys = new Set();
     this.justPressed = new Set();
-    this.justPressedKeys = new Set();   // e.key lowercased: layout-independent mnemonic commands
+    this.justPressedKeys = new Set();   // mnemonic letters (keys.js mnemonic()): layout-independent commands
     this.mouse = { x: 0, y: 0, dx: 0, dy: 0, wheel: 0, buttons: 0, locked: false };
     addEventListener('keydown', e => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (!this.keys.has(e.code)) { this.justPressed.add(e.code); if (e.key) this.justPressedKeys.add(e.key.toLowerCase()); }
+      if (!this.keys.has(e.code)) { this.justPressed.add(e.code); const ch = mnemonic(e); if (ch) this.justPressedKeys.add(ch); }
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
     });
