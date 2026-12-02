@@ -2,8 +2,11 @@
 // Builds dist/ (npm run build, unless --nobuild), serves it like Vercel (_env.mjs serveDist), loads it with ?lazy (as a
 // player gets it: no preload of the port under automation) and checks:
 //   - at start only the page, the main code, three.js and the style sheet (+ Google Fonts): no port, land or duel set
-//   - entering a port fetches the port screen; shipyard plans fetched; shipyard and tavern sets shown; leaving works
-//   - sneaking fetches its view and the duel sets (tavern / rampart); the land battle fetches its view
+//   - the title left at once (its warm-ups not done): the code fetched on demand comes in idle time all the same
+//     (port screen and sets, both town views, duel sets: game.preloadCode), before any port or town
+//   - the port screen comes once; shipyard plans fetched; shipyard and tavern sets shown; leaving works
+//   - sneaking shows its view and has the duel sets (tavern / rampart); the land battle shows its view
+//   (the preload after the title's warm-ups and a release published meanwhile: tools/test-stale.mjs)
 //   - towns: only those near the camera have their near LOD; finishNear() builds the others
 // Zero console errors expected. Usage: node tools/test-split.mjs [--soft] [--nobuild]
 import { chromium } from 'playwright';
@@ -39,10 +42,15 @@ await page.click('.menu-layer [data-act="new"]', { force: true });
 await page.click('.menu-layer [data-act="start"]', { force: true, timeout: 120000 });
 await until(() => __game.mode === 'sail', null, 300000);
 
-// port: the screen comes with the first entry, then the shipyard (plans) and the tavern
+// the code fetched on demand: preloaded in idle time once the title is left
+await until(() => __game._codeAsked && __game.ports._code && __game.landBattle._viewCode && __game.sneak._viewCode, null, 300000).catch(() => {});
+await ev(() => Promise.all([__game.ports.code(), __game.landBattle.preload(), __game.sneak.preload(), __game.duel.loadSets()])).catch(() => {});
+check('title left: the on-demand code preloaded at sea (port, both town views, duel sets)', fetched(/portScreen-.*\.js$/).length === 1 && fetched(/view-.*\.js$/).length === 2 && fetched(/duelSets-.*\.js$/).length === 1 && await ev(() => !__game.ports.isOpen && !__game.sneak.active && !__game.landBattle.active), fetched(/assets\//).filter(u => !start.includes(u)).join(' '));
+
+// port: the screen, then the shipyard (plans) and the tavern
 await ev(() => { const g = __game, p = g.islands.ports.find(q => q.faction === 'english' && !q.haven); g.ports.enter(p, undefined, { fate: 'disguise' }); });
 await until(() => __game.ports.isOpen && __game.mode === 'port');
-check('port: screen fetched on entry', fetched(/portScreen-.*\.js$/).length === 1 && fetched(/stage-.*\.js$/).length === 1, fetched(/assets\//).filter(u => !start.includes(u)).join(' '));
+check('port: screen fetched once', fetched(/portScreen-.*\.js$/).length === 1 && fetched(/stage-.*\.js$/).length === 1, fetched(/assets\//).filter(u => !start.includes(u)).join(' '));
 await ev(() => __game.ports.goto('shipyard', true));
 await until(() => document.querySelector('.shipsil path'), null, 120000).catch(() => {});
 check('port: shipyard plan drawn', await ev(() => !!document.querySelector('.shipsil path')) && fetched(/data\/ship-plans\.json$/).length === 1);
@@ -56,7 +64,7 @@ check('port: left', await ev(() => __game.mode === 'sail' && !__game.ports.isOpe
 await ev(() => { const g = __game, p = g.islands.ports.find(q => !q.haven); g.sneak.start({ kind: 'infiltrate', port: p }); });
 await until(() => __game.mode === 'sneak' && __game.sneak.view, null, 600000);
 await page.waitForTimeout(1000);
-check('sneak: view and duel sets fetched', fetched(/view-.*\.js$/).length >= 1 && fetched(/duelSets-.*\.js$/).length === 1, fetched(/assets\//).filter(u => !start.includes(u)).join(' '));
+check('sneak: view shown, duel sets fetched once', fetched(/view-.*\.js$/).length >= 1 && fetched(/duelSets-.*\.js$/).length === 1, fetched(/assets\//).filter(u => !start.includes(u)).join(' '));
 await ev(() => __game.sneak._end?.({ outcome: 'caught' }));
 await until(() => __game.mode !== 'sneak', null, 120000).catch(() => {});
 
@@ -64,7 +72,7 @@ await until(() => __game.mode !== 'sneak', null, 120000).catch(() => {});
 const nView = fetched(/view-.*\.js$/).length;
 await ev(() => { const g = __game; if (g.ports.isOpen) g.ports.leave(); const p = g.islands.ports.find(q => !q.haven && q.faction !== 'english'); g.landBattle.start(p, { approach: 'land' }); });
 await until(() => __game.mode === 'land' && __game.landBattle.view, null, 600000);
-check('land battle: its view fetched', fetched(/view-.*\.js$/).length === nView + 1 || fetched(/view-.*\.js$/).length === 2);
+check('land battle: its view shown, fetched once', fetched(/view-.*\.js$/).length === nView + 1 || fetched(/view-.*\.js$/).length === 2);
 await ev(() => __game.landBattle.forceEnd?.('defender'));
 await page.waitForTimeout(2000);
 
