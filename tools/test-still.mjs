@@ -47,8 +47,7 @@ const bright = async () => {
 
 // ---- at sea: every refresh draws
 let r = await frames(3);
-check(r.drawn === 3 && !r.still, 'at sea: every refresh draws', `${r.drawn}/3`);
-const seaShown = r.shown;
+check(r.drawn === 3 && !r.still && r.shown > 0, 'at sea: every refresh draws and counts for the pacer', `${r.drawn}/3, pacer frames ${r.shown}`);
 const seaB = await bright();
 check(seaB > 25, 'at sea: the view is not black', `brightness ${seaB.toFixed(1)}`);
 
@@ -56,7 +55,7 @@ check(seaB > 25, 'at sea: the view is not black', `brightness ${seaB.toFixed(1)}
 await page.evaluate(() => __game.worldMap.open());
 r = await frames(4);
 check(r.drawn === 0 && r.still, 'chart: nothing drawn', `${r.drawn}/4 drew`);
-check(r.idle && r.shown === seaShown, 'chart: the pacer counts no frame', `idle ${r.idle}, shown ${seaShown} -> ${r.shown}`);
+check(r.idle && r.shown === 0, 'chart: the pacer counts no frame (its counts wait for drawn ones)', `idle ${r.idle}, frames counted ${r.shown}`);
 check(r.win === 0 && r.last === 0, 'chart: the dynamic resolution samples nothing', `window ${r.win}, last ${r.last}`);
 await page.evaluate(() => __game.worldMap.close());
 await page.waitForTimeout(600);   // the chart's fade out, no frame drawn meanwhile
@@ -64,7 +63,7 @@ let b = await bright();
 check(Math.abs(b - seaB) < 12, 'chart closed, before any frame: the last picture is still on screen', `brightness ${b.toFixed(1)} (sea ${seaB.toFixed(1)})`);
 r = await frames(2);
 check(r.drawn === 2 && !r.idle, 'chart closed: drawing again', `${r.drawn}/2`);
-check(r.shown > seaShown, 'chart closed: the pacer counts frames again', `shown ${r.shown}`);
+check(r.shown > 0, 'chart closed: the pacer counts frames again', `frames counted ${r.shown}`);
 // a resize under the chart clears the canvas: the first frame after it draws
 await page.evaluate(() => __game.worldMap.open());
 await frames(2);
@@ -81,9 +80,8 @@ check(r.drawn === 1 && b > 25, 'chart closed after a resize: the first frame dra
 await page.evaluate(() => __game.registry.open());
 r = await frames(5);
 check(r.drawn === 1 && r.still, 'Ledger: one picture, then nothing drawn', `${r.drawn}/5 drew`);
-const shown0 = r.shown;
 r = await frames(3);
-check(r.shown === shown0 && r.idle && r.win === 0, 'Ledger: undrawn refreshes are not frames for the pacer and the resolution', `shown ${shown0} -> ${r.shown}, window ${r.win}`);
+check(r.shown === 0 && r.idle && r.win === 0, 'Ledger: undrawn refreshes are not frames for the pacer and the resolution', `pacer frames ${r.shown}, resolution window ${r.win}`);
 await page.waitForTimeout(800);
 const ledgerStill = await bright();
 await page.evaluate(() => { const g = __game; g._stillDrawn = ''; });   // force a fresh picture to compare with
