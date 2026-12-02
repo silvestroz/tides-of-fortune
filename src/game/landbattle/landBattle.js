@@ -43,7 +43,8 @@ export class LandBattle {
     this.box = el('lb-box');
     this.fade = el('lb-fade');
     addEventListener('keydown', e => this._key(e), true);
-    addEventListener('keyup', e => { if (this.active) this._keys.delete(e.code); }, true);
+    addEventListener('keyup', e => this._keys.delete(e.code), true);
+    addEventListener('blur', () => this._keys.clear());   // a key held through Alt+Tab never comes up here
     this._keys = new Set();
     const cv = game.renderer.domElement;
     cv.addEventListener('mousedown', e => this._mouseDown(e));
@@ -312,7 +313,7 @@ export class LandBattle {
     g.hud?.show?.(true);
     if (g.player) { g.player.speed = 0; g.cameraRig?.follow?.(g.player); }
     g.events.emit('state:change', { from: 'land', to: 'sail' });
-    this.sim = null; this.sel.clear(); this._promptK = null;
+    this.sim = null; this.sel.clear(); this._keys.clear(); this._promptK = null;
   }
 
   // ------------------------------------------------------------------ battle interface
