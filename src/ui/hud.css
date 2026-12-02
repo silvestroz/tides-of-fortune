@@ -824,3 +824,10 @@
 .leave-sheet .btn { white-space: nowrap; }
 .leave-sheet .leave-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .leave-sheet .actions { justify-content: center; }
+/* graphics lost (src/ui/contextLoss.js): above the menus and the leave sheet; the 3D view behind it is blank */
+.ctx-layer { position: absolute; inset: 0; z-index: 65; display: none; }
+.ctx-layer.show { display: block; animation: tofFade 0.3s ease both; }
+.ctx-layer .shade { position: absolute; inset: 0; background: radial-gradient(90% 80% at 50% 50%, rgba(8,10,14,0.6), rgba(4,4,6,0.9)); }
+.ctx-sheet { width: min(30em, 92vw); text-align: center; }
+.ctx-sheet .ctx-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
+.ctx-sheet .actions { justify-content: center; }
