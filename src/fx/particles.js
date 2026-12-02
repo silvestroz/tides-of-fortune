@@ -196,7 +196,11 @@ export class ParticleSystem {
     this.mesh.renderOrder = renderOrder;
     this.order = new Uint32Array(capacity);
     this.depth = new Float32Array(capacity);
-    this._cmp = (a, b) => this.depth[b] - this.depth[a];
+    // depth sort keys: the float32 bits of a distance (an integer in the same order, distances being positive) times
+    // _kIdx, plus the index — exact integers in a Float64Array, sorted natively (no comparator: no copy, no garbage)
+    this._depthBits = new Uint32Array(this.depth.buffer);
+    this._key = new Float64Array(capacity);
+    this._kIdx = 2 ** Math.max(1, Math.ceil(Math.log2(capacity)));
   }
 
   // emit the current template; returns index or -1
@@ -235,9 +239,12 @@ export class ParticleSystem {
     const order = this.order;
     for (let i = 0; i < n; i++) order[i] = i;
     if (this.sorted && n > 1) {
-      const dep = this.depth;
+      const dep = this.depth, bits = this._depthBits, key = this._key, K = this._kIdx;
       for (let i = 0; i < n; i++) { const dx = d.x[i] - cam.x, dy = d.y[i] - cam.y, dz = d.z[i] - cam.z; dep[i] = dx * dx + dy * dy + dz * dz; }
-      order.subarray(0, n).sort(this._cmp);
+      // ascending (distance, K - 1 - index), read from the end: farthest first, equal distances in index order
+      for (let i = 0; i < n; i++) key[i] = bits[i] * K + (K - 1 - i);
+      const ks = key.subarray(0, n).sort();
+      for (let j = 0; j < n; j++) order[j] = K - 1 - ks[n - 1 - j] % K;
     }
     const P = this.aPos.array, C = this.aCol.array, M = this.aMisc.array, V = this.aVel.array;
     for (let j = 0; j < n; j++) {
