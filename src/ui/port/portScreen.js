@@ -333,7 +333,7 @@ export class PortScreen {
       </div>
       <div class="card board">
         <h3>${GLYPH.rumor} Gossip by the fire</h3>
-        ${s.rumours(p).map(r => `<blockquote><p>${r.text}</p><cite>${r.who}</cite></blockquote>`).join('')}
+        ${s.rumours(p).map(r => `<blockquote><p>${esc(r.text)}</p><cite>${esc(r.who)}</cite></blockquote>`).join('')}
       </div>${this._waitress()}${this._smuggler()}${this._traveler()}`;
   }
 
@@ -341,7 +341,7 @@ export class PortScreen {
   _waitress() {
     const lv = this.game.living; if (!lv) return '';
     return `<div class="card board"><h3>${GLYPH.mug} The barmaid’s tips</h3>
-      ${lv.tips(this.port, 1 + Math.min(1, this.game.state.extraRumour || 0)).map(r => `<blockquote><p>${r.text}</p><cite>${r.who}</cite></blockquote>`).join('')}</div>`;
+      ${lv.tips(this.port, 1 + Math.min(1, this.game.state.extraRumour || 0)).map(r => `<blockquote><p>${esc(r.text)}</p><cite>${esc(r.who)}</cite></blockquote>`).join('')}</div>`;
   }
   // smuggling in poor towns whose market is closed to you
   _smuggler() {
@@ -525,7 +525,7 @@ export class PortScreen {
     const dens = k => (GOODS[k]?.basePrice || 0) / (GOODS[k]?.bulk || 1);
     const ks = [...new Set([...Object.keys(st.cargo || {}), ...(st.food > 0 ? ['food'] : []), ...Object.keys(f.cargo || {})])].filter(k => GOODS[k] && (a(k) > 0 || b(k) > 0))
       .sort((x, y) => (x === 'food') - (y === 'food') || dens(y) - dens(x));
-    const btn = (k, dir, q, lbl, t) => `<button class="fl-b" data-act="fl-mv" data-n="${i}" data-k="${k}" data-dir="${dir}" data-q="${q}" data-fk="mv${i}-${k}-${dir}-${q}" title="${t}" ${(dir === 'in' ? b(k) : a(k)) > 0 ? '' : 'disabled'}>${lbl}</button>`;
+    const btn = (k, dir, q, lbl, t) => `<button class="fl-b" data-act="fl-mv" data-n="${i}" data-k="${k}" data-dir="${dir}" data-q="${q}" data-fk="mv${i}-${k}-${dir}-${q}" title="${esc(t)}" ${(dir === 'in' ? b(k) : a(k)) > 0 ? '' : 'disabled'}>${lbl}</button>`;
     const row = (k, ico, name) => `<div class="fl-xr"><span class="g">${ico}<span>${name}</span></span><b>${a(k) ? fmt(a(k)) : '—'}</b><span class="mv">${btn(k, 'in', 1e9, '«', 'All to the flagship')}${btn(k, 'in', 10, '‹10', 'Ten to the flagship')}${btn(k, 'in', 1, '‹', 'One to the flagship')}<s></s>${btn(k, 'out', 1, '›', 'One to ' + f.name)}${btn(k, 'out', 10, '10›', 'Ten to ' + f.name)}${btn(k, 'out', 1e9, '»', 'All to ' + f.name)}</span><b>${b(k) ? fmt(b(k)) : '—'}</b></div>`;
     return `<div class="fl-x">
       <div class="fl-xh"><span>‹ ${esc(pl.name)}<em>hold ${flagUsed}/${flagCap}</em></span><span><em>hold ${used}/${cap}</em>${esc(f.name)} ›</span></div>

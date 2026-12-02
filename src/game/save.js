@@ -28,6 +28,7 @@
 import { gunSpeedF } from './transship.js';   // jettisoned guns (hold, I key)
 import { SHIP_TYPES } from '../data/shipTypes.js';
 import { epochOf } from '../data/creation.js';
+import { plainName } from '../core/i18n.js';
 const KEY = 'tof.save.v1', BAK = KEY + '.bak';
 const TAB = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);   // this page's id
 let known = null;   // { tab, at } of the save this tab last loaded, took over (new game) or wrote
@@ -152,6 +153,9 @@ export function loadGame(game) {
   // the colours (src/data/shipColours.js): v1 saves sail under their nation with its paint
   if (st.flag !== 'pirate') { st.flag = 'nation'; delete st.flagSince; }
   if (st.paint && typeof st.paint !== 'object') st.paint = null;
+  // names typed by the player never carry markup, whatever the stored save holds
+  for (const o of [st, sh, ...(Array.isArray(st.fleet) ? st.fleet : [])]) if (typeof o?.name === 'string') o.name = plainName(o.name);
+  if (typeof st.shipName === 'string') st.shipName = plainName(st.shipName);
   if (sh) {
     let p = game.player;
     const C = p?.controller?.constructor, fin = Number.isFinite, at = fin(sh.x) && fin(sh.z);

@@ -22,11 +22,12 @@ import { QUALITY_UI_ORDER, QUALITY_UI_LABELS, QUALITY_UI_GROUP } from '../core/c
 import { FIRST_STEPS, FIRST_KEYS } from '../data/hints.js';   // onboarding: “First steps” screen
 import { SKILLS as SKILL_DEFS, SKILL_IDS, EPOCHS, EPOCH_IDS, DEFAULT_EPOCH, epochOf, START_PORT, startPortFor, startPose, startReputation } from '../data/creation.js';   // character creation
 import { RELATIONS } from '../combat/factions.js';
-import { nationPeople, ofName, fmtInt, withNick } from '../core/i18n.js';
+import { nationPeople, ofName, fmtInt, withNick, plainName } from '../core/i18n.js';
 import { GAME_MODES } from '../data/assist.js';   // “Assisted” game mode
 import { readHallOfFame } from '../game/retirement.js';   // “Honours”: roll of honour
 import { badgeCellHtml } from './badgeArt.js';             // “Honours”: badge medallions
 import { saveState, saveInfo, isCareer, saveRefusalText } from '../game/save.js';   // “Save” only in a career, and says why not; “New game” over a save confirms
+import { legalSheetHtml, bindLegal } from './legal.js';     // “Legal notice & privacy”
 
 // character creation: the line under each flag gives the starting port and the wars of the chosen epoch
 const NATIONS = [
@@ -53,6 +54,7 @@ function nationNote(nat, epoch, ports) {
   const port = startPortFor(ports || [], nat)?.name || PORT_NAMES[START_PORT[nat]] || '';
   return `Sets out from ${port}<br>${war.length ? `At war: ${war.join(', ')}` : 'At peace with all'}${ally.length ? `<br>Allied: ${ally.join(', ')}` : ''}`;
 }
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHIP_NAMES = ['Merry Wren', 'Saltwhistle', 'Gilded Heron', 'Lantern Maid', 'Copper Gull', 'Restless Tide'];
 
 const choice = (group, [id, t, d], extra = '') => `<button class="choice" data-g="${group}" data-v="${id}">${extra}<span class="t">${t}</span><span class="d">${d}</span></button>`;
@@ -166,7 +168,9 @@ export class Menu {
     else if (s === 'newgame') html = this._newGame();
     else if (s === 'feed') html = this.game.feed?.galleryHtml() || '';
     else if (s === 'share') html = this.game.feed?.shareHtml() || '';
+    else if (s === 'legal') html = legalSheetHtml();
     this.scr.innerHTML = html;
+    if (s === 'legal') bindLegal(this.scr, this.game);
     this.game.feed?.bind(s, this.scr);
     if (s === 'title') this.game.feed?.request();   // the captain's feed: asked for once, in idle time
     if (s === 'captain') this._syncChoices();
@@ -197,7 +201,7 @@ export class Menu {
         <button class="mi" data-act="firststeps">First steps</button>
         <button class="mi" data-act="honours">Honours</button>
       </div>
-      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage</span></div>
+      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage · <button class="lnk" data-act="legal">Legal notice &amp; privacy</button></span></div>
       ${this.game.feed?.panelHtml() || ''}`;
   }
 
@@ -208,8 +212,8 @@ export class Menu {
       <div class="lede">Record your name, your flag and your talents, captain.</div>
       <div class="sheet-body">${RULE}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4em">
-        <div class="field"><label for="cap-name">Captain’s name</label><input id="cap-name" type="text" maxlength="28" value="${sh.name.replace(/"/g, '&quot;')}" spellcheck="false" autocomplete="off"/></div>
-        <div class="field"><label for="ship-name">Ship’s name</label><input id="ship-name" type="text" maxlength="24" value="${sh.shipName.replace(/"/g, '&quot;')}" spellcheck="false" autocomplete="off"/></div>
+        <div class="field"><label for="cap-name">Captain’s name</label><input id="cap-name" type="text" maxlength="28" value="${esc(sh.name)}" spellcheck="false" autocomplete="off"/></div>
+        <div class="field"><label for="ship-name">Ship’s name</label><input id="ship-name" type="text" maxlength="24" value="${esc(sh.shipName)}" spellcheck="false" autocomplete="off"/></div>
       </div>
       <div class="field"><span class="flabel">Era</span><div class="choices" style="grid-template-columns:repeat(3,1fr)">${EPOCH_CHOICES.map(e => choice('epoch', e)).join('')}</div></div>
       <div class="field"><span class="flabel">Sail under the colours of</span><div class="choices n4">
@@ -239,7 +243,7 @@ export class Menu {
       <div class="srow"><span class="sl">Tips</span><span class="seg hints-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-hints="${v}" class="${(st.hints !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
       <div class="srow hints-reset-row"><span class="sl"></span><button class="btn ghost" data-act="hints-reset"${this.game.state?.tutorials ? '' : ' disabled'}>Show the tips again</button></div>
       <div class="srow"><span class="sl">Statistics</span><span class="seg stats-seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button data-stats="${v}" class="${(st.stats !== false) === (v === '1') ? 'sel' : ''}">${l}</button>`).join('')}</span></div>
-      <div class="lede opt-note">Counted by Vercel, with no account and no cookie, to improve the game: visits, milestones reached, smoothness. When off, nothing is counted any more.</div></div>
+      <div class="lede opt-note">Counted by Vercel, with no account and no cookie, to improve the game: visits, milestones reached, smoothness. When off, nothing is counted any more. <button class="lnk" data-act="legal">Privacy details</button></div></div>
       <div class="actions"><button class="btn ghost" data-act="back">Back</button><button class="btn" data-act="back">Done</button></div>
     </div></div>`;
   }
@@ -298,7 +302,6 @@ export class Menu {
 
   // the roll of honour and the badges of all careers (read only: the nickname is chosen in the Ledger, at sea)
   _honours() {
-    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const hof = readHallOfFame(), bd = this.game.badges, c = bd?.counts();
     const roll = hof.length ? `<ol class="hof">${hof.map(h => `<li><span>${esc(withNick(h.name, h.nick))}</span><em>${esc(h.trade || '')}${h.assist ? ' · assisted' : ''}</em><b>${fmtInt(h.total || 0)}</b></li>`).join('')}</ol>`
       : '<div class="lede">No career ended yet. Retire with a governor to be entered here.</div>';
@@ -325,7 +328,7 @@ export class Menu {
 
   _pause() {
     return `<div class="sheet-wrap"><div class="sheet tof-parch" style="width:24em;text-align:center">
-      <h2>Ship at rest</h2><div class="lede">${this.game.state?.name || 'Captain'} · ${this.game.player?.name || ''}</div>${RULE}
+      <h2>Ship at rest</h2><div class="lede">${esc(this.game.state?.name || 'Captain')} · ${esc(this.game.player?.name || '')}</div>${RULE}
       <div class="pause-menu">
         <button class="mi" data-act="resume">Resume</button>
         ${isCareer(this.game) ? '<button class="mi" data-act="save">Save</button>' : ''}
@@ -397,7 +400,7 @@ export class Menu {
     a?.play?.('ui:select');
     if (act === 'new') this._go(saveState() === 'ok' ? 'newgame' : 'captain');
     else if (act === 'new-confirm') { this.stack.pop(); this._go('captain'); }
-    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours' || act === 'feed' || act === 'share') this._go(act);
+    else if (act === 'settings' || act === 'controls' || act === 'firststeps' || act === 'honours' || act === 'feed' || act === 'share' || act === 'legal') this._go(act);
     else if (act === 'feed-open') {   // a thumbnail, on the title or in the gallery: the picture enlarged
       if (this.screen !== 'feed') this._go('feed');
       this.game.feed?.open(+b.dataset.i || 0);
@@ -427,7 +430,7 @@ export class Menu {
 
   _start() {
     const g = this.game, sh = this.sheet;
-    const name = (sh.name || '').trim() || 'Elias Thorne', shipName = (sh.shipName || '').trim() || SHIP_NAMES[0];
+    const name = plainName(sh.name).trim() || 'Elias Thorne', shipName = plainName(sh.shipName).trim() || SHIP_NAMES[0];
     const nat = NATIONS.some(n => n[0] === sh.nationality) ? sh.nationality : 'english', ep = epochOf(sh.epoch);
     Object.assign(g.state, { name, nationality: nat, difficulty: sh.difficulty, skill: sh.skill, shipName, epoch: ep.id });
     g.state.assist = sh.mode === 'assist';   // “Assisted” game mode (src/data/assist.js)

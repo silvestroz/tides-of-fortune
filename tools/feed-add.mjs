@@ -1,28 +1,38 @@
 // Publishing tool of the captain's feed (the pictures shown on the title screen, src/ui/feed.js).
-// Usage:
-//   node tools/feed-add.mjs <image> --captain "Name" [--nickname "the Bold"] --caption "…" [--date 2026-11-26]
+// Usage (the player's text never goes through the command line):
+//   1. paste the body of the player's mail into a plain text file, e.g. mail.txt (Notepad, or TextEdit in plain text)
+//   2. node tools/feed-add.mjs <image> --from mail.txt [--date 2026-11-26]
+//      The lines “Captain: Name, the Nickname” and “Caption (optional): …” written by the game (mailBody() of
+//      src/data/feed.js) are read; a “Nickname: …” line added by hand also counts; every other line is ignored.
 //   node tools/feed-add.mjs --list
 //   node tools/feed-add.mjs --remove <id>
 //   option for all: --dir <folder> (default public/feed; the tests use a temporary folder)
+// Text typed on the command line (--captain "Name" [--nickname "the Bold"] --caption "…", which also override the
+// lines of --from) is only for text you wrote yourself: between double quotes PowerShell, zsh and bash run $(…) and
+// `…` BEFORE this tool starts, so a player's name pasted there can run a command on your computer. Such values are
+// refused when they hold $ ` ; | & < > (the tool cannot undo what the shell already ran: use --from).
 // Adding: the picture (JPEG, PNG or WebP) is decoded and re-encoded (which strips every metadata: GPS, camera, author)
 // into <id>.jpg (longest side LARGE.side px, never enlarged) and <id>-thumb.jpg (longest side THUMB.side), then the
 // entry { id, date, captain, nickname?, caption, w, h } is put at the head of feed.json. The id is the date and the
 // captain's name (“2026-11-26-elias-thorne”, “-2”… if taken). Anything that is not a picture is refused.
-// Decoding and resizing go through Playwright's Chromium (already used by every tool of the project, so `npm install`
-// and the browser the tests use are enough, no image library to add); when that browser is missing, Edge or Chrome
-// installed on the machine are tried. A canvas halves the picture step by step down to the size (sharp, no aliasing).
+// Decoding and resizing run in a sandboxed browser, as the picture comes from a stranger: Edge, then Chrome, installed
+// on the machine (kept up to date by the system), then Playwright's Chromium (`npx playwright install chromium`) as the
+// last resort. A canvas halves the picture step by step down to the size (sharp, no aliasing).
+// --unsafe-no-sandbox: only for the test machine, which runs as root where no sandbox can start (tools/test-feed.mjs);
+// never for a picture received by mail.
 // Exit code 1 with a message on any refusal.
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { launchOpts } from './_env.mjs';
-import { FEED, slug } from '../src/data/feed.js';
+import { FEED, slug, readMailBody } from '../src/data/feed.js';
 
 const LARGE = { side: 1600, quality: 0.82 };
 const THUMB = { side: 480, quality: 0.8 };
 const MAX_INPUT = 40 * 1048576, MIN_SIDE = 320;
 
 const argv = process.argv.slice(2);
+const VALUED = ['captain', 'nickname', 'caption', 'date', 'dir', 'from', 'remove'];
 const opt = k => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : undefined; };
 const has = k => argv.includes('--' + k);
 const fail = msg => { console.error('feed-add: ' + msg); process.exit(1); };
@@ -45,11 +55,21 @@ function kind(buf) {
   return null;
 }
 
+// a text file pasted by hand: UTF-8 (with or without its mark) or UTF-16 (older Notepad “Unicode”)
+function readText(file) {
+  const b = fs.readFileSync(file);
+  if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le');
+  if (b[0] === 0xfe && b[1] === 0xff) { const c = Buffer.from(b.subarray(2)); c.swap16(); return c.toString('utf16le'); }
+  return b.toString('utf8').replace(/^\uFEFF/, '');
+}
+
 async function launch() {
-  const tries = [launchOpts(), { headless: true, channel: 'msedge' }, { headless: true, channel: 'chrome' }];
+  const sandbox = !has('unsafe-no-sandbox');
+  const tries = [{ channel: 'msedge' }, { channel: 'chrome' }, launchOpts()].map(o => ({ ...o, headless: true, chromiumSandbox: sandbox }));
   let last;
   for (const o of tries) { try { return await chromium.launch(o); } catch (e) { last = e; } }
-  fail(`no browser to decode the picture. Run “npx playwright install chromium” once, then try again.\n${last?.message?.split('\n')[0] || ''}`);
+  const why = /sandbox/i.test(last?.message || '') ? ' (the sandbox could not start: is this running as root?)' : '';
+  fail(`no browser could start to decode the picture${why}. Edge, Chrome, then Playwright's Chromium were tried, all sandboxed: install Edge or Chrome, or run “npx playwright install chromium” once, then try again.`);
 }
 
 // in the browser: decode, then halve until close, then the last step to the exact size, JPEG
@@ -105,13 +125,27 @@ if (has('remove')) {
 }
 
 // ---------------- add
-const file = argv.find((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--')));
-if (!file) fail('usage: node tools/feed-add.mjs <image> --captain "Name" [--nickname "the …"] --caption "…" [--date YYYY-MM-DD]\n       node tools/feed-add.mjs --list | --remove <id>');
-const captain = (opt('captain') || '').trim(), nickname = (opt('nickname') || '').trim(), caption = opt('caption');
+const file = argv.find((a, i) => !a.startsWith('--') && !(i > 0 && VALUED.includes(argv[i - 1].slice(2)) && argv[i - 1].startsWith('--')));
+if (!file) fail('usage: node tools/feed-add.mjs <image> --from mail.txt [--date YYYY-MM-DD]\n       node tools/feed-add.mjs --list | --remove <id>');
+let mail = { captain: '', nickname: '', caption: '' };
+if (has('from')) {
+  const from = opt('from');
+  if (!from || !fs.existsSync(from) || !fs.statSync(from).isFile()) fail(`--from needs the text file holding the mail's body (no such file: ${from || '(none)'}).`);
+  mail = readMailBody(readText(from));
+  if (!mail.captain && opt('captain') === undefined) fail(`no “Captain: …” line in ${from}: paste the whole body of the mail, as the game wrote it.`);
+}
+// text typed on the command line: refused if the shell may already have run part of it
+const SHELL_RX = /[$`;|&<>]/;
+for (const k of ['captain', 'nickname', 'caption']) {
+  const v = opt(k);
+  if (v !== undefined && SHELL_RX.test(v)) fail(`--${k} holds “${v.match(SHELL_RX)[0]}”. Never paste a player's text on the command line: PowerShell and zsh run $(…) before this tool can check it. Paste the mail's body into a text file and use --from <file>.`);
+}
+const pick = k => (opt(k) !== undefined ? opt(k) : mail[k]);
+const captain = (pick('captain') || '').trim(), nickname = (pick('nickname') || '').trim(), caption = has('from') ? (pick('caption') || '').trim() : opt('caption');
 const date = opt('date') || new Date().toISOString().slice(0, 10);
-if (!captain) fail('--captain "Name" is required (the player\'s captain, as written in the mail).');
-if (caption === undefined) fail('--caption "…" is required (an empty one: --caption "").');
-for (const [k, v] of [['captain', captain], ['nickname', nickname], ['caption', caption]]) if (v.length > FEED.maxText[k]) fail(`--${k} is too long (${v.length} characters, ${FEED.maxText[k]} at most).`);
+if (!captain) fail('--from mail.txt is required (or --captain "Name" for a name you wrote yourself).');
+if (caption === undefined) fail('--caption "…" is required without --from (an empty one: --caption "").');
+for (const [k, v] of [['captain', captain], ['nickname', nickname], ['caption', caption]]) if (v.length > FEED.maxText[k]) fail(`the ${k} is too long (${v.length} characters, ${FEED.maxText[k]} at most)${has('from') ? `: shorten it in ${opt('from')}` : ''}.`);
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) fail('--date must be YYYY-MM-DD.');
 if (!fs.existsSync(file) || !fs.statSync(file).isFile()) fail(`no such file: ${file}`);
 const buf = fs.readFileSync(file);

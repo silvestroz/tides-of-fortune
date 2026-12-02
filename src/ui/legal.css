@@ -1,0 +1,11 @@
+/* “Legal notice & privacy” (src/ui/legal.js) and the small text links that open it (title footer, Options). */
+.legal-sheet { width: min(46em, 94vw); max-height: 92vh; overflow-y: auto; padding: 1.8em 2.6em 1.5em; }
+.legal-sheet .lg-body { font-family: var(--txt); font-size: max(0.95em, 13px); line-height: 1.45; color: var(--ink); }
+.legal-sheet h3 { font-family: var(--sc); font-weight: normal; color: #6b1a12; font-size: 1.15em; margin: 0.8em 0 0.15em; letter-spacing: 0.03em; }
+.legal-sheet p { margin: 0.3em 0; }
+.legal-sheet a:not(.btn) { color: #8e1b1b; }
+.legal-sheet .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 1em; }
+.menu-layer button.lnk { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 0.18em; }
+.menu-layer button.lnk:hover, .menu-layer button.lnk:focus-visible { color: #fff0bf; text-decoration-style: solid; }
+.options-sheet button.lnk:hover, .options-sheet button.lnk:focus-visible { color: #8e1b1b; }

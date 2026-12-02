@@ -3,12 +3,18 @@
 //                                   the land battle, the sneaking and the showcases are fetched when needed; hashed names,
 //                                   cached for good, vercel.json) + data/ (ship plans, fetched at the first port)
 //                                   + feed/ (captain's feed: feed.json and its pictures, fetched by the title screen,
-//                                   src/ui/feed.js) + .well-known/
-//   node tools/build.mjs --single   dist-single/tides-of-fortune.html: one self-contained file that runs offline
-// Then checks that the only external reference left is Google Fonts.
+//                                   src/ui/feed.js) + fonts/ (the game's fonts, src/ui/fonts.css, and their licences)
+//                                   + legal.html (legal notice and privacy, from src/data/legal.js) + .well-known/
+//   node tools/build.mjs --single   dist-single/tides-of-fortune.html: one self-contained file that runs offline (the
+//                                   fonts embedded in it)
+//   node tools/build.mjs --csp      (npm run csp) the published build, then vercel.json's Content-Security-Policy
+//                                   rewritten to allow exactly the inline scripts of the built pages (tools/csp.mjs)
+// Then checks that the page references nothing outside the site, and (published build) that vercel.json's
+// Content-Security-Policy allows every inline script of the built pages: fails otherwise, printing the fix.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
-const single = process.argv.includes('--single'), dir = single ? 'dist-single' : 'dist';
+import { checkCsp, withHashes, inlineScriptHashes } from './csp.mjs';
+const single = process.argv.includes('--single'), dir = single ? 'dist-single' : 'dist', fixCsp = !single && process.argv.includes('--csp');
 execSync(`npx vite build${single ? ' --mode single' : ''}`, { stdio: 'inherit' });
 const src = `${dir}/index.html`, out = `${dir}/tides-of-fortune.html`;
 fs.renameSync(src, out);
@@ -18,18 +24,27 @@ if (single) {
   let h = fs.readFileSync(out, 'utf8');
   const i = h.indexOf('<script type="module"'), j = i < 0 ? -1 : h.indexOf('</script>', i), k = h.lastIndexOf('</body>');
   // plain slicing, never String.replace: the bundle is full of `$'` / `$&` sequences that replace() would expand
-  if (i >= 0 && j > i && k > j) { const tag = h.slice(i, j + 9); h = h.slice(0, i) + h.slice(j + 9, k) + tag + '\n' + h.slice(k); fs.writeFileSync(out, h); }
+  if (i >= 0 && j > i && k > j) { const tag = h.slice(i, j + 9); h = h.slice(0, i) + h.slice(j + 9, k) + tag + '\n' + h.slice(k); }
+  // the fonts (public/fonts/) embedded where the stylesheet names them, their preloads dropped: no request at all;
+  // and the failed loading screen's link to legal.html, which is not beside this file
+  h = h.replace(/<link rel="preload" href="[^"]*fonts\/[^"]*" as="font"[^>]*>\s*/g, '')
+    .replace(/url\((?:\.{1,2}\/)?fonts\/([\w.-]+\.woff2)\)/g, (m, f) => `url(data:font/woff2;base64,${fs.readFileSync(`public/fonts/${f}`).toString('base64')})`)
+    .replace(/<a class="legal"[^>]*>[\s\S]*?<\/a>/g, '');
+  fs.writeFileSync(out, h);
 }
 // kept beside the page: assets/ (split build), data/ and feed/ (files fetched on demand: of no use offline, so not in
-// dist-single) and .well-known/ (site verification)
-const keep = new Set(['tides-of-fortune.html', ...(single ? [] : ['assets', 'data', 'feed', '.well-known'])]);
+// dist-single), fonts/ (embedded in dist-single) and .well-known/ (site verification)
+const keep = new Set(['tides-of-fortune.html', ...(single ? [] : ['assets', 'data', 'feed', 'fonts', '.well-known'])]);
 for (const f of fs.readdirSync(dir)) if (!keep.has(f)) fs.rmSync(`${dir}/${f}`, { recursive: true, force: true });
 // link-preview picture (og:image in index.html): published beside the game, never loaded by it
 if (!single) fs.copyFileSync('docs/share/og-image.jpg', 'dist/og-image.jpg');
+// legal notice and privacy: a plain page beside the game, readable even when the game cannot start (same text as
+// the title screen's sheet)
+if (!single) { const { legalPage } = await import('../src/data/legal.js'); fs.writeFileSync('dist/legal.html', legalPage()); }
 const html = fs.readFileSync(out, 'utf8');
-const ext = [...html.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+/g)].map(m => m[0]).filter(u => !/fonts\.(googleapis|gstatic)\.com/.test(u));
-// local files: none in the single file; only assets/ in the split build
-const rel = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)=["'](?!https?:|data:)([^"']+)/g)].filter(m => single || !/^\.\/assets\//.test(m[1])).map(m => m[0]);
+const ext = [...html.matchAll(/(?:src|href)\s*=\s*["'](https?:)?\/\/[^"']+/g)].map(m => m[0]);
+// local files: none in the single file; only assets/ and the fonts' preloads (fonts/) in the split build
+const rel = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)=["'](?!https?:|data:)([^"']+)/g)].filter(m => single || !/^\.\/(assets|fonts)\//.test(m[1])).map(m => m[0]);
 const kb = (f) => (fs.statSync(f).size / 1024).toFixed(0);
 if (single) console.log(`${out}: ${(fs.statSync(out).size / 1048576).toFixed(2)} MB`);
 else { const a = fs.readdirSync('dist/assets').map(f => `${f} ${kb('dist/assets/' + f)} kB`); console.log(`${out}: ${kb(out)} kB\n  ` + a.join('\n  ')); }
@@ -38,3 +53,21 @@ if (!single && fs.existsSync('dist/feed')) {
   console.log(`dist/feed: ${files.length} files, ${fkb.toFixed(0)} KB (captain's feed)`);
 }
 if (ext.length || rel.length) { console.error('external refs left:', ext, rel); process.exit(1); }
+// Content-Security-Policy (vercel.json): every inline script of the published pages allowed by its hash
+if (!single) {
+  const pages = fs.readdirSync('dist').filter(f => f.endsWith('.html')).map(f => fs.readFileSync(`dist/${f}`, 'utf8'));
+  let vj = fs.readFileSync('vercel.json', 'utf8'), r = checkCsp(pages, vj);
+  if (fixCsp && (r.missing.length || r.stale.length)) {
+    vj = withHashes(vj, [...new Set(pages.flatMap(inlineScriptHashes))]);
+    fs.writeFileSync('vercel.json', vj);
+    console.log(`vercel.json: script-src now allows ${r.missing.length ? 'the new' : 'only the current'} inline scripts (${r.missing.length} added, ${r.stale.length} removed). Commit it with the page.`);
+    r = checkCsp(pages, vj);
+  }
+  if (!r.csp || r.missing.length) {
+    console.error(!r.csp ? 'vercel.json has no Content-Security-Policy for "/(.*)".'
+      : `vercel.json's Content-Security-Policy does not allow ${r.missing.length} inline script(s) of the built page (${r.missing.join(' ')}): the browser would refuse to run them.\nFix: npm run csp   (rebuilds, then writes the hashes into vercel.json; commit vercel.json)`);
+    process.exit(1);
+  }
+  if (r.stale.length) console.warn(`vercel.json allows ${r.stale.length} inline script hash(es) no page uses any more: npm run csp removes them.`);
+  else console.log('vercel.json: the Content-Security-Policy allows every inline script of the built pages.');
+}

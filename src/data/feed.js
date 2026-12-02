@@ -12,6 +12,8 @@
 //   mailtoUrl(info)             → mailto: link with subject and body prefilled (info: { captain, nickname, ship,
 //                               shipType, date, file }, every field optional)
 //   mailBody(info)              → the body text alone (shown in the share sheet's tests)
+//   readMailBody(text)          → { captain, nickname, caption } read back from such a body pasted into a text file
+//                               (tools/feed-add.mjs --from); a missing field is ''
 import { MONTHS } from '../core/i18n.js';
 
 export const FEED = {
@@ -78,23 +80,54 @@ export function gameDateLabel(d) {
   return `${d.day ?? 1} ${MONTHS[((d.month ?? 1) - 1 + 12) % 12]} ${d.year}`;
 }
 
+// the labels of the lines readMailBody() looks for (a “Nickname:” line is also read when the makers add one by hand)
+const MAIL_LABEL = { captain: 'Captain:', caption: 'Caption (optional):' };
+const NO_NAME = '(your captain’s name)';
+
 export function mailBody({ captain, nickname, ship, shipType, date, file } = {}) {
-  const who = captain ? (nickname ? `${captain}, ${nickname}` : captain) : '(your captain’s name)';
+  const who = captain ? (nickname ? `${captain}, ${nickname}` : captain) : NO_NAME;
   const vessel = ship ? `${ship}${shipType ? ` (${shipType})` : ''}` : '';
   return [
     'Ahoy, makers of Tides of Fortune,',
     '',
     'Here is a picture from my voyage for the captain’s feed.',
     '',
-    `Captain: ${who}`,
+    `${MAIL_LABEL.captain} ${who}`,
     ...(vessel ? [`Ship: ${vessel}`] : []),
     ...(date ? [`In-game date: ${date}`] : []),
-    'Caption (optional): ',
+    `${MAIL_LABEL.caption} `,
     '',
     `>> Please attach the picture you saved${file ? ` (${file})` : ''}: it is in your downloads folder. A mail link cannot attach it for you.`,
     '',
     'By sending this picture, I agree that it may be shown in Tides of Fortune, in the captain’s feed, with my captain’s name.',
   ].join('\r\n');
+}
+
+export function readMailBody(text) {
+  const out = { captain: '', nickname: '', caption: '' };
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
+  const LABEL_RX = /^\s*(?:>\s*)*(captain|nickname|caption)\s*(?:\(optional\))?\s*:(.*)$/i;
+  // a caption written on the lines under its label: up to a blank line, the attachment reminder or another label
+  const stop = l => !l.trim() || /^\s*>>/.test(l) || /^\s*By sending/i.test(l) || LABEL_RX.test(l) || /^\s*(?:Ship|In-game date)\s*:/i.test(l);
+  const seen = new Set();
+  let nick = '';
+  for (let i = 0; i < lines.length; i++) {
+    const m = LABEL_RX.exec(lines[i]);
+    if (!m) continue;
+    const k = m[1].toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    let v = m[2];
+    if (k === 'caption' && !v.trim()) { const more = []; for (let j = i + 1; j < lines.length && !stop(lines[j]); j++) more.push(lines[j]); v = more.join(' '); }
+    v = str(v, 1000);
+    if (k === 'captain') {
+      if (v === NO_NAME) continue;
+      const n = /^(.+?),\s*(the\s.+)$/i.exec(v);   // “Name, the Nickname”, as mailBody() writes it
+      if (n) { out.captain = n[1].trim(); nick = n[2].trim(); } else out.captain = v;
+    } else out[k] = v;
+  }
+  if (!out.nickname) out.nickname = nick;
+  return out;
 }
 
 export function mailtoUrl(info = {}) {
