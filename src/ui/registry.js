@@ -6,6 +6,8 @@
 // API: new Registry(game) · open() · close() · toggle() · isOpen
 import './fortune.css';
 import './badges.css';
+import './profile.css';   // captain's profile (radar)
+import { radarSvg } from '../game/profile.js';
 import { isKey } from '../core/keys.js';
 import { SPECIALISTS, SPECIALIST_IDS, ITEM_IDS, TREASURE, retireTrade, AGEING } from '../data/fortune.js';
 import { itemName, itemEffect } from '../game/fortune.js';
@@ -107,6 +109,18 @@ export class Registry {
       <table class="ranks top10"><tr class="hd"><td></td><td></td><td>Captain</td><td>Ship</td><td>Lair</td><td>Lately</td><td class="n">Renown</td></tr>${rows}${fallen}</table>`;
   }
 
+  // the captain's style at sea (game.profile): radar, archetype, shares (descriptive only)
+  _profile() {
+    const pf = this.game.profile; if (!pf) return '';
+    const sm = pf.summary(), a = sm.arch;
+    const bars = sm.shares.map(x => `<span>${x.name}</span><i title="${esc(x.what)}"><b style="width:${Math.round(x.share * 100)}%"></b></i><em>${Math.round(x.share * 100)}%</em>`).join('');
+    return `<div class="rule"></div>
+      <div class="pr-wrap"><h3>Your style at sea</h3><div class="pr-sec">${radarSvg(sm)}
+      <div class="pr-txt"><div class="pr-arch">${esc(a.name)}</div><div class="pr-line">${a.key === 'untried' ? 'The quays have yet to decide what kind of captain you are.' : `The quays speak of a captain who ${esc(a.line)}.`}</div>
+      <div class="pr-bars">${bars}</div>
+      <div class="pr-note">This career only. A portrait of how you sail, nothing more: it changes nothing in the game.</div></div></div></div>`;
+  }
+
   // badges (they outlive careers) and the title worn as a nickname
   _badges() {
     const bd = this.game.badges; if (!bd) return '';
@@ -155,6 +169,7 @@ export class Registry {
           <p class="small">Voluntary retirement with a governor. Forced at ${AGEING.retireAge} or when health falls to zero.</p></div>
       </div>
       ${this._fleet()}
+      ${this._profile()}
       ${this._badges()}
       <div class="choices"><button data-c="close">Close the ledger · L</button></div>
     </div>`;

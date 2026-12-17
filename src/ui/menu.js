@@ -303,7 +303,7 @@ export class Menu {
   // the roll of honour and the badges of all careers (read only: the nickname is chosen in the Ledger, at sea)
   _honours() {
     const hof = readHallOfFame(), bd = this.game.badges, c = bd?.counts();
-    const roll = hof.length ? `<ol class="hof">${hof.map(h => `<li><span>${esc(withNick(h.name, h.nick))}</span><em>${esc(h.trade || '')}${h.assist ? ' · assisted' : ''}</em><b>${fmtInt(h.total || 0)}</b></li>`).join('')}</ol>`
+    const roll = hof.length ? `<ol class="hof">${hof.map(h => `<li><span>${esc(withNick(h.name, h.nick))}</span><em>${esc(h.trade || '')}${h.style ? ` · <span class="pr-tag">${esc(h.style)}</span>` : ''}${h.assist ? ' · assisted' : ''}</em><b>${fmtInt(h.total || 0)}</b></li>`).join('')}</ol>`
       : '<div class="lede">No career ended yet. Retire with a governor to be entered here.</div>';
     const grid = bd ? `<h3>Badges (${c.earned}/${c.total})</h3><div class="lede opt-note">Earned over all your careers · ${c.gold} gold, ${c.silver} silver, ${c.bronze} bronze. Wear a title from the Ledger (L) at sea.</div>
       <div class="bdg-grid">${bd.list().map(b => badgeCellHtml(b)).join('')}</div>` : '';
