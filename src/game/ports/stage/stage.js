@@ -4,6 +4,7 @@
 // rendering back to the world (the harbour vista). Uses real time for animation, so it plays while the sim is frozen.
 import { setFigureFill } from '../../duel/figure.js';
 import { Kit } from './kit.js';
+import { upgradeKit } from './kitPlus.js';
 import { BUILDERS } from './scenes.js';
 import { precompile } from '../../../core/precompile.js';
 import * as THREE from 'three';
@@ -43,7 +44,7 @@ export class PortStage {
     this.clear();
     const B = BUILDERS[kind];
     if (!B) return;
-    const kit = new Kit(1000 + (port?.id?.length || 0) * 31 + kind.length);
+    const kit = upgradeKit(new Kit(1000 + (port?.id?.length || 0) * 31 + kind.length));
     const st = B({ kit, port, game: this.game });
     st.kit = kit; st.t0 = performance.now(); st.last = st.t0;
     st.base = st.camera.position.clone();
