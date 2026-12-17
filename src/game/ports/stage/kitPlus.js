@@ -9,7 +9,10 @@ import { QUALITY } from '../../../core/constants.js';
 
 const TAU = Math.PI * 2;
 const HI = () => (QUALITY.tier === 'low' ? 1 : 2);
-const PAINTED = new Map();   // key -> { c: colour canvas, n: normal canvas }
+const PAINTED = new Map();
+// the beam / dust materials are not disposed with the kit: their GPU program then stays alive for the session (like
+// the stages' programs pinned by game._pinPrograms) and a 2nd visit compiles nothing; the material objects go to GC
+const pinned = (m) => m;   // key -> { c: colour canvas, n: normal canvas }
 function canvas(size, draw, h = size) {
   const c = document.createElement('canvas'); c.width = size; c.height = h;
   draw(c.getContext('2d'), size, h);
@@ -100,7 +103,7 @@ const M = {
   shaft(from, to, { w = 1.2, h = 2.4, spread = 1.5, color = '#ffe2b0', opacity = 0.22, motes = 60 } = {}, parent) {
     const dir = new THREE.Vector3().subVectors(to, from), len = dir.length();
     const geo = new THREE.CylinderGeometry(0.5, 0.5 * spread, 1, 4, 1, true); geo.rotateY(Math.PI / 4); geo.translate(0, -0.5, 0);
-    const mat = this._track(new THREE.ShaderMaterial({
+    const mat = pinned(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
       uniforms: { uCol: { value: new THREE.Color(color) }, uOp: { value: opacity }, uT: { value: 0 } },
       vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
@@ -118,7 +121,7 @@ const M = {
     for (let i = 0; i < n; i++) { seed[i] = this.r() * 100; }
     const geo = this.geo(new THREE.BufferGeometry()); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-    const mat = this._track(new THREE.ShaderMaterial({
+    const mat = pinned(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       uniforms: { uT: { value: 0 }, uA: { value: a.clone() }, uB: { value: b.clone() }, uS: { value: spread }, uSize: { value: size }, uCol: { value: new THREE.Color(color) }, uMap: { value: this.tex.dust } },
       vertexShader: 'attribute float seed; uniform float uT, uS, uSize; uniform vec3 uA, uB; varying float vA; void main(){ float f = fract(seed * 0.618 + uT * 0.004 * (0.5 + fract(seed * 3.7))); vec3 p = mix(uA, uB, f); p += vec3(sin(seed * 12.9 + uT * 0.21), sin(seed * 7.3 + uT * 0.13) * 0.6, cos(seed * 4.1 + uT * 0.17)) * uS * (0.35 + f * 0.65); vec4 mv = modelViewMatrix * vec4(p, 1.); vA = (0.45 + 0.55 * sin(uT * (0.7 + fract(seed) * 1.3) + seed)) * smoothstep(0., 0.15, f) * smoothstep(1., 0.8, f); gl_PointSize = uSize * 800. / -mv.z; gl_Position = projectionMatrix * mv; }',

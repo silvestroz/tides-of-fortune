@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { QUALITY } from '../../../core/constants.js';
 
 // 17/12 interiors pass — light post-process drawn straight over the stage's frame (no render target, one
-// full-screen triangle): painted-canvas vignette warmed toward sepia at the edges, a touch of film grain (not in
+// full-screen triangle, kept for the session so it never recompiles): painted-canvas vignette warmed toward sepia at the edges, a touch of film grain (not in
 // Performance), multiplied over the image. st.grade: { vig, warm } per stage.
 function gradePass() {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -127,7 +127,6 @@ export class PortStage {
       if (this._exp != null) g.renderer.toneMappingExposure = this._exp;
     }
     this.kind = null;
-    this._grade?.dispose(); this._grade = null;
     if (g.renderOverride) g.renderOverride = null;
   }
 }

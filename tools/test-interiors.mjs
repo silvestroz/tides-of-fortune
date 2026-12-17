@@ -1,6 +1,6 @@
 // Browser test of the port interiors pass (17/12): every location stage builds with its window beams / dust / grade,
 // surface textures at 2x outside Performance (1x in it), the painted textures are re-used on a second visit, the
-// grade pass goes with the stage, and nothing of it is left once the port is left. Zero console errors expected.
+// 2nd visit compiles no program, and no stage is left once the port is left. Zero console errors expected.
 // Usage: node tools/test-interiors.mjs [--soft] [--quality low|high|ultra]
 import { chromium } from 'playwright';
 import { BASE, launchOpts } from './_env.mjs';
@@ -23,8 +23,12 @@ await page.waitForFunction(() => window.__ready || window.__error, null, { timeo
 const want = quality === 'low' ? 1 : 2;
 // draw-call ceilings: before this pass 590 / 193 / 1167 / 235 (tavern / governor / market / shipyard, shadows included)
 const EXPECT = { tavern: { calls: 700, shafts: 1, poses: ['wipe', 'smoke'] }, governor: { calls: 260, shafts: 2, poses: ['read'] }, market: { calls: 1280, shafts: 0, poses: ['weigh', 'carry'] }, shipyard: { calls: 380, shafts: 0, poses: ['carry'] } };
+const seen = new Set();
 for (const tab of ['tavern', 'governor', 'market', 'shipyard', 'tavern']) {
+  const p0 = await ev(() => __game.renderer.info.programs.length);
   const t = await ev(async tab => { const g = __game, t0 = performance.now(); g.ports.goto(tab, true); await g.ports.stage.ready; return performance.now() - t0; }, tab);
+  const p1 = await ev(() => __game.renderer.info.programs.length);
+  if (seen.has(tab)) check(`${tab} again: no new shader program`, p1 <= p0, `${p0} -> ${p1}`); seen.add(tab);
   await frames(4);
   const r = await ev(() => {
     const S = __game.ports.stage, st = S.cur; let shafts = 0, motes = 0, maxTex = 0;
@@ -49,7 +53,7 @@ for (const tab of ['tavern', 'governor', 'market', 'shipyard', 'tavern']) {
 await ev(() => __game.ports.leave?.());
 await frames(4);
 const gone = await ev(() => ({ override: !!__game.renderOverride, grade: !!__game.ports.stage?._grade, cur: !!__game.ports.stage?.cur }));
-check('left the port: nothing of the stages left', !gone.override && !gone.grade && !gone.cur, JSON.stringify(gone));
+check('left the port: no stage, no override (the grade pass and the beam programs stay for the session)', !gone.override && !gone.cur, JSON.stringify(gone));
 check('zero console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 log(`${passes} passed, ${fails} failed`);
 await browser.close();
