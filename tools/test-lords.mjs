@@ -180,7 +180,7 @@ ok('protection : un capitaine en mer ou rencontré depuis moins de deux jours ne
   } finally { LORD_WORLD.navy.chance = sv; LORD_WORLD.fight.chance = fc; LORD_WORLD.fight.sink = sk; }
 });
 
-ok('événements et absences : un saut de 90 jours compte pour 12 ; lords:fallen / newcomer / leader', () => {
+ok('événements et absences : un saut de 90 jours compte pour LORD_WORLD.jumpDays (8) ; lords:fallen / newcomer / leader', () => {
   const g = stubGame(), s = g.state;
   const d0 = s.lordsWorld.day, lead = standing(s)[0], f0 = s.lords[lead].fame, G = LORD_WORLD.gain, fc = LORD_WORLD.fight.chance, nc = LORD_WORLD.navy.chance;
   LORD_WORLD.fight.chance = 0; LORD_WORLD.navy.chance = 0;

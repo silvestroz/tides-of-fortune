@@ -28,6 +28,8 @@ import { createPaletteState, samplePalette } from './sky/palette.js';
 import { CloudLayer } from './sky/clouds.js';
 import { Rain, Lightning } from './sky/weather.js';
 import { CLOUD_SHADOW } from './sky/cloudShadow.js';
+export const NIGHT_FRAC = 0.3;   // cycle B (17/12/2026): 108 s of night, 252 s of day in a 360 s cycle
+export const NIGHT_LIFT = 0.5;   // sea/land at night: mean luminance ~58 -> ~65 (1 = ~75, judged too strong for the water)
 import { QUALITY } from '../core/constants.js';
 
 const SUNRISE = 6.0, SUNSET = 19.4;
@@ -60,8 +62,10 @@ export class Sky {
     this.dayLengthSeconds = 240;          // set by Career from REAL_SECONDS_PER_DAY (1 calendar day)
     const p = game.params;
     this.autoAdvance = !p.get('tod') && !p.get('shot');
-    { const nf = +(p.get('nightfrac') || 0); this._nightFrac = nf >= 0.1 && nf <= 0.6 ? nf : 0; }   // night-proposal (test)
-    { const nl = +(p.get('nightlift') || 0); this._nightLift = nl > 0 && nl <= 3 ? nl : 0; }       // night-proposal (test)
+    // night = NIGHT_FRAC of the real cycle (the sky runs at two speeds); night lift = clearer moonlit night (sea and
+    // land a little brighter, the ships much more: src/ships/art/materials.js NIGHT_SHIP). Tools: ?nightfrac ?nightlift
+    { const nf = +(p.get('nightfrac') || 0); this._nightFrac = nf >= 0.1 && nf <= 0.6 ? nf : NIGHT_FRAC; }
+    { const nl = p.get('nightlift'); this._nightLift = nl != null && +nl >= 0 && +nl <= 3 ? +nl : NIGHT_LIFT; }
 
     // weather state (current blends → targets)
     this.weather = 'clear';
@@ -166,10 +170,10 @@ export class Sky {
     const g = this.game, u = this.u, pal = this.pal, w = this.w;
     const morning = this.timeOfDay < 12 ? 1 : 0;
     samplePalette(this.sunElevation, morning, w.storm, pal);
-    if (this._nightLift) {   // night-proposal (test): brighter, less uniform moonlit night
+    if (this._nightLift) {   // clearer, less uniform moonlit night; the moon's direct light (glare) is barely raised
       const k = this._nightLift * (1 - THREE.MathUtils.smoothstep(this.sunElevation, -10, -3));
-      pal.lightI *= 1 + 0.1 * k; pal.hemiI *= 1 + 0.9 * k; pal.exposure *= 1 + 0.1 * k;
-      pal.light.lerp(_MOON, Math.min(1, 0.5 * k)); pal.hemiGround.lerp(_NGROUND, Math.min(1, 0.5 * k));
+      pal.hemiI *= 1 + 0.9 * k; pal.exposure *= 1 + 0.06 * k;   // the moon's key light (and its glitter) untouched: no glare
+      pal.hemiGround.lerp(_NGROUND, Math.min(1, 0.5 * k));
       pal.horizon.lerp(_NHORIZON, Math.min(1, 0.35 * k));
     }
     this.storm = w.storm; this.overcast = w.overcast; this.rainIntensity = w.rain;
@@ -271,7 +275,7 @@ export class Sky {
     // the sky's continuous advance doesn't force the environment to be recomputed every frame (setTimeOfDay resets
     // _envKey for jumps): the key (1° of sun) decides
     if (this.autoAdvance && dt > 0) {
-      // night-proposal (test only): ?nightfrac=f gives the night (sunset→sunrise, 10.6 h) a share f of the real cycle
+      // the night (sunset→sunrise, 10.6 h of sky) takes a share NIGHT_FRAC of the real cycle, the day the rest
       let rate = 24 / this.dayLengthSeconds;
       const nf = this._nightFrac, t = this.timeOfDay;
       if (nf) rate = (t >= SUNRISE && t <= SUNSET) ? (SUNSET - SUNRISE) / ((1 - nf) * this.dayLengthSeconds) : (24 - SUNSET + SUNRISE) / (nf * this.dayLengthSeconds);

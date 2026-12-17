@@ -16,7 +16,7 @@ export const HULL_WEAR = {
     merchant: [0.35, 0.72],
     pirate: [0.62, 1.0],       // never careened in a proper yard
   },
-  player: { fresh: 0.18, perDay: 0.012, max: 0.9 },   // ~40 days at sea from fresh to well worn
+  player: { fresh: 0.18, perDay: 0.018, max: 0.9 },   // ~27 days of 360 s at sea from fresh to well worn
   yardNew: 0.06,               // a new hull on the slipway
 };
 

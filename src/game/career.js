@@ -72,17 +72,21 @@ export const MORALE = { starve: 8, seaDrift: 0.3, longVoyage: 45, longDrift: 0.8
 export const LOAD = { perOver: 0.6, minF: 0.55 };
 // speed factor of a hold carrying `used` units for `cap` (ship.loadSpeedF; the hold screen I previews it)
 export const loadFactor = (used, cap) => { const over = used / Math.max(1, cap) - 1; return over > 0 ? Math.max(LOAD.minF, 1 - over * LOAD.perOver) : 1; };
-// night-proposal (test only): ?daylen=<s> overrides the day length; ?dayrescale=1 also rescales AGE_YEAR and
-// mission perDay so ageing and deadlines keep their real-time pace (see claude/v1-propositions-2026-12-17.md)
+// Day/night cycle B (17/12/2026): 360 s per day (was 240), night = 30 % of the real cycle (sky.js NIGHT_FRAC).
+// Every constant counted in calendar days was divided by DAY_RESCALE (or per-day rates multiplied) so that real-time
+// durations are unchanged: ageing, mission deadlines, hull wear, village recruits, diplomacy, towns, markets, Top 10.
+// Saves made with the 240 s day (no state.dayLen) are migrated once on load (_migrateDayLen).
+// Tools only: ?daylen=<s> overrides the day length (constants stay tuned for 360 s).
 const _qp = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
 const _dl = +(_qp?.get('daylen') || 0);
-export const REAL_SECONDS_PER_DAY = _dl >= 60 && _dl <= 3600 ? _dl : 240;   // 4 real minutes = 1 calendar day = 1 day/night cycle
-export const DAY_RESCALE = _qp?.get('dayrescale') === '1' ? REAL_SECONDS_PER_DAY / 240 : 1;
+export const BASE_SECONDS_PER_DAY = 360;
+export const REAL_SECONDS_PER_DAY = _dl >= 60 && _dl <= 3600 ? _dl : BASE_SECONDS_PER_DAY;   // 6 real minutes = 1 calendar day = 1 day/night cycle
+export const DAY_RESCALE = 1.5;   // 360 / 240: factor applied to every constant expressed in days
 export const SECONDS_PER_DAY = REAL_SECONDS_PER_DAY;   // former name, kept for imports
-// Captain's age: one year of life passes in AGE_YEAR.seaDays days at sea (≈ 36 min of sailing); days spent
+// Captain's age: one year of life passes in AGE_YEAR.seaDays days at sea (6 days of 360 s ≈ 36 min of sailing); days spent
 // ashore or skipped (share-out, prison, overland raid…) count for their real length (365 per year).
 // Starts at 24, retires at 55–58 after 12–18 h of play.
-export const AGE_YEAR = { seaDays: 9 / DAY_RESCALE, landDays: 365 };
+export const AGE_YEAR = { seaDays: 6, landDays: 365 };
 export const DAY_SCALE = 45 / SECONDS_PER_DAY;
 const DIM = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -114,6 +118,18 @@ export class Career {
       for (const m of st.missions || []) if (m.status === 'active' && m.deadline && !m.ready) m.deadline += MISSIONS.oldBonus ?? 2;
       st.missionDelays = 2;
     });
+    ev.on('game:loaded', () => this._migrateDayLen());
+  }
+
+  // a save made with the 240 s day (no state.dayLen): what was left in days is converted so that the same real time
+  // remains (÷ DAY_RESCALE, rounded up: never less than before): mission deadlines (governor's and envoys), diplomacy
+  // draw, village recruits' date. Time of day, date, age and hull wear are stored as such and stay valid.
+  _migrateDayLen() {
+    const st = this.game.state; if (!st || st.dayLen === BASE_SECONDS_PER_DAY) return;
+    const today = this._dateNum(st.date), conv = n => today + Math.max(0, Math.ceil((n - today) / DAY_RESCALE));
+    for (const m of st.missions || []) if (m.status === 'active' && m.deadline > today) m.deadline = conv(m.deadline);
+    if (st.diplomacy?.next > today) st.diplomacy.next = conv(st.diplomacy.next);
+    st.dayLen = BASE_SECONDS_PER_DAY;
   }
 
   // the career's fields of game.state, created when missing: a new game's default state, or a save that lacks them
@@ -405,8 +421,7 @@ export class Career {
     const r = mulberry32(today * 131 + port.id.length * 977 + port.name.charCodeAt(0));
     const pick = a => a[Math.floor(r() * a.length)], range = ([a, b]) => a + Math.round(r() * (b - a));
     const hp = port.harborPoint || port, dist = q => Math.hypot((q.harborPoint || q).x - hp.x, (q.harborPoint || q).z - hp.z);
-    const R = DAY_RESCALE;   // night-proposal (test): 1 in production
-    const daysFor = (d, [lo, hi], extra = M.slack ?? 1.5) => Math.max(Math.ceil(lo / R), Math.min(Math.ceil(hi / R), Math.ceil((extra + d / M.perDay) / R)));
+    const daysFor = (d, [lo, hi], extra = M.slack ?? 1) => Math.max(lo, Math.min(hi, Math.ceil(extra + d / M.perDay)));
     const ports = g.islands?.ports || [];
     // never the port of origin (compared by id: a port object rebuilt elsewhere must not slip through), nor a port so
     // close that the errand would be over before it began
@@ -424,13 +439,13 @@ export class Career {
     // hunt: the rover, or two ships of an enemy nation
     if (enemies.length && r() < 0.5) {
       const e = pick(enemies);
-      add('hunt', mk('hn', { kind: 'hunt', target: e, title: `Harass the ${nationPeople(e)}`, count: 2, days: M.hunt?.nationDays ?? 8, reward: 2200 + Math.round(r() * 1200), rep: 12,
+      add('hunt', mk('hn', { kind: 'hunt', target: e, title: `Harass the ${nationPeople(e)}`, count: 2, days: M.hunt?.nationDays ?? 5, reward: 2200 + Math.round(r() * 1200), rep: 12,
         text: `Take or sink two ${nationAdj(e)} ships. The Crown will reward you handsomely, and with land.` }));
-    } else add('hunt', mk('hp', { kind: 'hunt', target: 'pirate', title: 'Hunt down the freebooter', count: 1, days: M.hunt?.pirateDays ?? 6, reward: 1400 + Math.round(r() * 900), rep: 10,
+    } else add('hunt', mk('hp', { kind: 'hunt', target: 'pirate', title: 'Hunt down the freebooter', count: 1, days: M.hunt?.pirateDays ?? 4, reward: 1400 + Math.round(r() * 900), rep: 10,
       text: 'A pirate sloop is preying on our ships. Sink her or capture her, then come back and tell us.' }));
     // escort
     if (others.length > 1) {
-      const to = pick(others), days = daysFor(dist(to), M.escort?.days || [4, 10], M.escort?.slack ?? 2.5);
+      const to = pick(others), days = daysFor(dist(to), M.escort?.days || [4, 10], M.escort?.slack ?? 1.7);
       add('escort', mk('es', { kind: 'escort', title: `Escort a merchantman to ${to.name}`, to: to.id, toName: to.name, days, reward: 900 + Math.round(r() * 400), rep: 7,
         text: `The merchantman sails with you to ${to.name}. Bring her safe and sound into port before ${dayLabel(today + days)}.` }));
     }
