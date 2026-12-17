@@ -2,7 +2,8 @@
 // 1. pure simulation (no browser): connected towns (lanterns, hiding spots, varied houses), patrols drawn per attempt,
 //    sight (cone, walls, moon shadow, lantern light, disguise), noise, levels and alarm, hiding, knock-out and found
 //    bodies (the finder kneels over his comrade), guard state events, stones, pursuit and capture, lock picking; win rates of a straight-line bot (must mostly fail) and of a
-//    careful bot (dark routes, waits for gaps, hides, stones, knock-outs: must mostly win).
+//    careful bot (dark routes, waits for gaps, hides, stones, knock-outs), garrison 60: beginner (skill 0) mostly wins,
+//    average player (3 successful sneaks) straight-line ≤ 15 %, careful 35–55 %; patrol quirks and reroutes after an alert.
 // 2. --browser: ?shot=sneak on the dev server (127.0.0.1:5173, started separately or by this script): mode 'sneak',
 //    keyboard movement (physical codes), barks and detection indicators, the tools' keys (H, T, K), draw calls, alarm, entering port through the
 //    tavern, hostile-port screen, escape
@@ -133,21 +134,38 @@ const timeTo = (sim, lvl, max = 12) => { const t0 = sim.time; while (sim.time - 
   });
   ok(times[0] > times[1] && times[1] > times[2] && Math.abs(times[0] - SNEAK.lockTime[0]) < 0.2, `lock picked in ${times.map(t => t.toFixed(1)).join(' / ')} s (nothing / skeleton key / kit)`);
 }
-const RUNS = 16, rates = {};
-for (const [name, mk] of [['straight-line', straightBot], ['careful', carefulBot]]) for (const kind of ['infiltrate', 'escape']) {
+{
+  // unpredictable rounds: pauses, about-turns, hiding spots checked; a new loop after an alert
+  const sim = new SneakSim({ seed: 3, patrolSeed: 40, kind: 'infiltrate', garrison: 60, skill: 3 });
+  sim.player.x = -50; sim.player.z = -50; sim.input = { x: 0, z: 0 };
+  const seenSt = new Set(); let abouts = 0;
+  for (let t = 0; t < 90; t += DT) { for (const e of sim.step(DT)) if (e.type === 'guard') seenSt.add(e.to); for (const g of sim.guards) if (g.wait > 0 && Math.abs(Math.abs(g.baseH - g.heading) - Math.PI) < 0.5) abouts++; }
+  ok(seenSt.has('search') && abouts > 0, `patrol quirks: hiding spots searched (${seenSt.has('search')}), about-turns seen`);
+  const g = sim.guards.find(q => !q.post && !q.leader), r0 = JSON.stringify(g.route);
+  sim._reroute(g, 100, 80);
+  ok(JSON.stringify(g.route) !== r0 && g.route.every(p => Math.hypot(p.x - 100, p.z - 80) < SNEAK.quirk.rerouteR * 1.5), 'after an alert the guard patrols a new loop around the spot');
+  const b = new SneakSim({ seed: 3, patrolSeed: 40, garrison: 60, skill: 0 }), v = new SneakSim({ seed: 3, patrolSeed: 40, garrison: 60, skill: 6 });
+  ok(v.diff.view > b.diff.view && v.diff.see > b.diff.see && v.guards.length > b.guards.length, `difficulty follows the successful sneaks (guards ${b.guards.length} → ${v.guards.length}, sight × ${b.diff.view.toFixed(2)} → ${v.diff.view.toFixed(2)})`);
+}
+// win rates, garrison 60: a beginner (no successful sneak yet) and an average player (3 successful sneaks)
+const RUNS = 32, rates = {};
+for (const skill of [0, 3]) for (const [name, mk] of [['straight-line', straightBot], ['careful', carefulBot]]) for (const kind of ['infiltrate', 'escape']) {
+  if (skill === 0 && name === 'straight-line') continue;
   let won = 0, caught = 0; const times = [];
   for (let s = 1; s <= RUNS; s++) {
-    const sim = new SneakSim({ seed: s, patrolSeed: s * 13 + 5, kind, garrison: 60, lockpick: 1 });
+    const sim = new SneakSim({ seed: s, patrolSeed: s * 13 + 5, kind, garrison: 60, lockpick: 1, skill });
     const b = mk(sim);
     while (!sim.over && !sim.caught && sim.time < 300) { b(); sim.step(DT); }
     if (sim.over) { won++; times.push(sim.time); } else if (sim.caught) caught++;
   }
-  rates[name + ':' + kind] = won;
-  console.log(`  ..   ${name} bot, ${kind}: wins ${won}/${RUNS}, caught ${caught}/${RUNS}, times ${times.map(t => Math.round(t)).join(' ')} s`);
+  rates[`${name}:${kind}:${skill}`] = won;
+  console.log(`  ..   skill ${skill}, ${name} bot, ${kind}: wins ${won}/${RUNS}, caught ${caught}/${RUNS}, times ${times.map(t => Math.round(t)).join(' ')} s`);
 }
 for (const kind of ['infiltrate', 'escape']) {
-  ok(rates['straight-line:' + kind] <= RUNS * 0.3, `${kind}: the straight-line bot fails most of the time (wins ${rates['straight-line:' + kind]}/${RUNS})`);
-  ok(rates['careful:' + kind] >= RUNS * 0.55, `${kind}: the careful bot wins most of the time (${rates['careful:' + kind]}/${RUNS})`);
+  const st = rates[`straight-line:${kind}:3`], ca = rates[`careful:${kind}:3`], be = rates[`careful:${kind}:0`];
+  ok(st <= RUNS * 0.15, `${kind}, average player: the straight-line bot fails (wins ${st}/${RUNS}, ≤ 15 %)`);
+  ok(ca >= RUNS * 0.35 && ca <= RUNS * 0.55, `${kind}, average player: the careful bot wins 35–55 % (${ca}/${RUNS})`);
+  ok(be >= RUNS * 0.5, `${kind}, beginner: the careful bot wins most of the time (${be}/${RUNS})`);
 }
 
 if (process.argv.includes('--browser')) {

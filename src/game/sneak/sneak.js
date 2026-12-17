@@ -98,7 +98,7 @@ export class Sneak {
     sn.tries = (sn.tries || 0) + 1;
     const patrolSeed = (hashString(`${port.id}:${kind}:${sn.tries}`) % 100000) + 1;
     this.port = port; this.kind = kind; this.tab = tab; this.onEnd = onEnd;
-    this.sim = new SneakSim({ seed, patrolSeed, kind, garrison: town.garrison, disguise: fx.disguise || 0, lockpick: fx.lockpick || 0 });
+    this.sim = new SneakSim({ seed, patrolSeed, kind, garrison: town.garrison, disguise: fx.disguise || 0, lockpick: fx.lockpick || 0, skill: sn.ok || 0 });
     this._mouse = null;
     this.active = true; this.level = 0; this._fighting = false; this._ending = false; this._giveUpT = 0;
     this._prevMode = g.mode; this._prevFrozen = this._panelFrozen ?? g.frozen; this._panelFrozen = undefined;

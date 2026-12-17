@@ -25,6 +25,14 @@ export const SNEAK = {
   tools: { stones: 3, throwMax: 16, stoneNoise: 15, cooldown: 1.2, lureLook: 5, hideR: 2.2, searchR: 2.2, koR: 1.9, koBack: 1.9, koNoise: 5, bodySight: 15, bodyTime: 0.5, kneel: 1.4 },
   moonElev: 0.62,                  // rad: moon height (long cast shadows; the same direction for rendering and simulation)
   moonDir: { x: 0.85, z: -0.53 },  // direction (in plan) toward the moon: low on the sea side, the facades seen are moonlit
+  // patrol quirks (drawn per guard, so the rounds can't be learnt): every [min, max] s a walking patroller pauses, turns
+  // about, goes back the way he came or checks a hiding spot within hideReach m (searched look s); after an alert
+  // (investigation, lure, alarm calmed) he patrols a new loop around the spot (rerouteR m)
+  quirk: { every: [7, 16], pause: [1.5, 3.5], about: [1.2, 2.4], look: 1.8, hideReach: 14, rerouteR: 30,
+    odds: { pause: 0.35, about: 0.3, back: 0.15, hide: 0.2 } },
+  // difficulty that follows the player's experience of this mode: skill 0..1 = successful sneaks / full (beginner: 0,
+  // the average player about 3); every field below goes from [skill 0, skill 1]
+  skill: { full: 6, view: [0.95, 1.4], see: [0.9, 1.8], decay: [1.1, 0.6], quirk: [0.6, 1.8], calm: [25, 45], guards: [0, 2] },
   // aftermath
   escapeDays: [2, 5],              // successful escape: days elapsed instead of the sentence
   failMul: 1.5, failDays: 15,      // failed escape: sentence × 1.5 + 15 days

@@ -255,7 +255,10 @@ export const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.
 
 // ------------------------------------------------------------------ simulation
 export class SneakSim {
-  constructor({ seed = 1, patrolSeed = seed, kind = 'infiltrate', garrison = 60, disguise = 0, lockpick = 0, rand = null } = {}) {
+  constructor({ seed = 1, patrolSeed = seed, kind = 'infiltrate', garrison = 60, disguise = 0, lockpick = 0, skill = 0, rand = null } = {}) {
+    // skill: successful sneaks so far (the difficulty follows it, see SNEAK.skill; ramps up early, then flattens)
+    const K = SNEAK.skill, k = this.skill = 1 - (1 - Math.max(0, Math.min(1, skill / K.full))) ** 2, lerp = a => a[0] + (a[1] - a[0]) * k;
+    this.diff = { guards: Math.round(lerp(K.guards)), view: lerp(K.view), see: lerp(K.see), decay: lerp(K.decay), quirk: lerp(K.quirk), calm: lerp(K.calm) };
     this.kind = kind; this.r = rand || mulberry32(patrolSeed * 7 + 3);
     const map = this.map = buildTown({ seed, kind });
     this.disguise = disguise; this.lockpick = lockpick;
@@ -272,9 +275,10 @@ export class SneakSim {
   // guards drawn per attempt: sentries at some exits (head sweeping), then patrols on random loops, some in pairs
   _spawnGuards(garrison) {
     const map = this.map, G = SNEAK.guards, P = SNEAK.post, r = this.r;
-    const n = Math.max(G.min, Math.min(G.max, Math.round(G.min + garrison * G.perGarrison)));
+    const n = Math.max(G.min, Math.min(G.max, Math.round(G.min + garrison * G.perGarrison))) + this.diff.guards;
     this.guards = [];
-    const mk = (o) => { const g = { id: this.guards.length, heading: 0, route: null, ri: 1, path: null, wait: 0, look: 0, sus: 0, see: 0, state: 'patrol',
+    const Q = SNEAK.quirk, qT = () => (Q.every[0] + r() * (Q.every[1] - Q.every[0])) / this.diff.quirk;
+    const mk = (o) => { const g = { id: this.guards.length, quirkT: qT(), search: null, heading: 0, route: null, ri: 1, path: null, wait: 0, look: 0, sus: 0, see: 0, state: 'patrol',
       lastSeen: null, down: false, ko: false, found: false, kneelT: 0, tend: null, phase: r() * 6, torch: false, post: null, leader: null, lure: null, bodyT: 0, ...o }; this.guards.push(g); return g; };
     // posts: the exit you are heading for is always guarded, the others by chance
     const want = Math.min(n - 1, G.posts[garrison >= 60 ? 1 : 0]);
@@ -328,10 +332,10 @@ export class SneakSim {
     const dx = p.x - g.x, dz = p.z - g.z, d = Math.hypot(dx, dz);
     g._cone = false;
     if (p.hidden) {   // hidden: only a guard searching right there finds you
-      if (d < SNEAK.tools.searchR && (g.state === 'investigate' || g.state === 'chase' || g.state === 'look' || g.state === 'lured') && lineOfSight(m, g.x, g.z, p.x, p.z)) { g._cone = true; return 1; }
+      if (d < SNEAK.tools.searchR && (g.state === 'investigate' || g.state === 'chase' || g.state === 'look' || g.state === 'lured' || g.state === 'search') && lineOfSight(m, g.x, g.z, p.x, p.z)) { g._cone = true; return 1; }
       return 0;
     }
-    const range = V.range * this.exposure.vis * (p.run ? V.runMul : 1) * (this.alarm || g.sus >= SNEAK.levels[2] ? V.alarmMul : 1);
+    const range = V.range * this.diff.view * this.exposure.vis * (p.run ? V.runMul : 1) * (this.alarm || g.sus >= SNEAK.levels[2] ? V.alarmMul : 1);
     const cone = Math.abs(angDiff(Math.atan2(dx, dz), g.heading)) <= V.half;
     if (d > (cone ? Math.max(range, V.near) : V.near)) return 0;
     if (!lineOfSight(m, g.x, g.z, p.x, p.z)) return 0;
@@ -463,7 +467,7 @@ export class SneakSim {
       g.see = f;
       if (f > 0) {
         seenAny = true;
-        const rate = S.seeRate * f * (g._cone ? this.exposure.rate : 1) * (p.run ? S.runSee : 1) * S.disguise[Math.max(0, Math.min(2, this.disguise))] * (this.alarm ? 3 : 1);
+        const rate = S.seeRate * this.diff.see * f * (g._cone ? this.exposure.rate : 1) * (p.run ? S.runSee : 1) * S.disguise[Math.max(0, Math.min(2, this.disguise))] * (this.alarm ? 3 : 1);
         g.sus = Math.min(100, g.sus + rate * dt);
         if (g._cone || g.sus >= S.levels[0]) g.lastSeen = { x: p.x, z: p.z };
         if (g._cone) g.lure = null;
@@ -473,7 +477,7 @@ export class SneakSim {
         if (noiseR && d < noiseR) {   // heard: turns round, comes closer
           if (g.sus < S.noise.cap) g.sus = Math.min(S.noise.cap, g.sus + noiseRate * (1 - d / noiseR * 0.5) * dt);
           g.lastSeen = { x: p.x, z: p.z }; this.stats.noise += dt;
-        } else if (!this.alarm && g.state !== 'investigate' && g.state !== 'chase') g.sus = Math.max(0, g.sus - S.decay * dt);   // a guard on his way to check keeps his doubts
+        } else if (!this.alarm && g.state !== 'investigate' && g.state !== 'chase') g.sus = Math.max(0, g.sus - S.decay * this.diff.decay * dt);   // a guard on his way to check keeps his doubts
       }
       // a knocked-out comrade in sight: the alarm
       for (const b of this.guards) {
@@ -498,9 +502,9 @@ export class SneakSim {
     if (seenAny) this.stats.seen += dt;
     if (this.alarm) {
       if (seenAny) this.unseenT = 0; else this.unseenT += dt;
-      if (this.unseenT > S.alarmCalm) {
+      if (this.unseenT > this.diff.calm) {
         this.alarm = false; this.lastKnown = null;
-        for (const g of this.guards) { g.sus = Math.min(g.sus, S.levels[2] - 5); g.path = null; }
+        for (const g of this.guards) { g.sus = Math.min(g.sus, S.levels[2] - 5); g.path = null; if (!g.down) this._reroute(g, p.x, p.z); }
         maxSus = Math.min(maxSus, S.levels[2] - 5);
         ev.push({ type: 'calm' });
       }
@@ -539,8 +543,14 @@ export class SneakSim {
     else if (g.sus >= L[1] && g.lastSeen) { g.state = 'investigate'; target = g.lastSeen; speed = G.investigate; }
     else if (g.sus >= L[0] && g.lastSeen) { g.state = 'look'; }
     else if (g.lure) { g.state = 'lured'; target = g.lure; speed = G.investigate; }
+    else if (g.search) g.state = 'search';
     else g.state = g.post ? 'post' : g.leader ? 'follow' : 'patrol';
-    if (g.state !== prev) { g.path = null; g.look = 0; }
+    if (g.state !== prev) {
+      g.path = null; g.look = 0;
+      // back to his round after an alert (investigation, lure): he no longer trusts the old one
+      if ((g.state === 'patrol' || g.state === 'follow') && (prev === 'investigate' || prev === 'lured' || prev === 'chase') && g._alertAt) this._reroute(g, g._alertAt.x, g._alertAt.z);
+      if (g.state === 'investigate' || g.state === 'lured') { const a = g.state === 'lured' ? g.lure : g.lastSeen; g._alertAt = a && { x: a.x, z: a.z }; }
+    }
     if (g.state === 'look') { this._turn(g, Math.atan2(g.lastSeen.x - g.x, g.lastSeen.z - g.z), dt); return; }
     if (g.state === 'post') {
       const ps = g.post;
@@ -573,7 +583,18 @@ export class SneakSim {
         if (d > 0.35) { const sp = Math.min(d, G.walk * 1.3 * dt); g.x += dx / d * sp; g.z += dz / d * sp; }
         return;
       }
+    } else if (g.state === 'search') {   // checks a hiding spot along his round
+      const h = g.search;
+      if (Math.hypot(h.x - g.x, h.z - g.z) > SNEAK.tools.searchR * 0.6) {
+        if (!g.path) g.path = findPath(m, g.x, g.z, h.x, h.z) || [];
+        if (!g.path.length) { g.search = null; return; }
+      } else {
+        g.path = null; g.look += dt; this._turn(g, Math.atan2(h.x - g.x, h.z - g.z) + Math.sin(g.look * 2) * 0.6, dt);
+        if (g.look > SNEAK.quirk.look) { g.search = null; g.path = null; }
+        return;
+      }
     } else if (g.state === 'patrol') {
+      if (g.wait <= 0 && g.path?.length && (g.quirkT -= dt) <= 0) this._quirk(g);
       if (g.wait > 0) { g.wait -= dt; g.look += dt; this._turn(g, g.baseH + Math.sin(g.look * 1.3 + g.phase) * 0.9, dt); return; }
       const wp = g.route[g.ri];
       if (!g.path) g.path = findPath(m, g.x, g.z, wp.x, wp.z) || [];
@@ -596,6 +617,34 @@ export class SneakSim {
       }
     }
     this._walk(g, speed, dt);
+  }
+  // a patroller breaks his rhythm: pause, about-turn, back the way he came, or a hiding spot checked
+  _quirk(g) {
+    const Q = SNEAK.quirk, r = this.r, o = Q.odds, m = this.map;
+    g.quirkT = (Q.every[0] + r() * (Q.every[1] - Q.every[0])) / this.diff.quirk;
+    let x = r() * (o.pause + o.about + o.back + o.hide);
+    if ((x -= o.pause) < 0) { g.wait = Q.pause[0] + r() * (Q.pause[1] - Q.pause[0]); g.look = 0; g.baseH = g.heading; return; }
+    if ((x -= o.about) < 0) { g.wait = Q.about[0] + r() * (Q.about[1] - Q.about[0]); g.look = 0; g.baseH = g.heading + Math.PI; return; }
+    if ((x -= o.back) < 0) { g.ri = (g.ri - 1 + g.route.length) % g.route.length; g.path = null; return; }
+    const hs = m.hides.filter(h => Math.hypot(h.x - g.x, h.z - g.z) < Q.hideReach);
+    if (hs.length) { g.search = hs[Math.floor(r() * hs.length)]; g.path = null; }
+  }
+  // a new loop around a spot where something happened (the pair keeps walking together)
+  _reroute(g, x, z) {
+    if (g.post || g.leader) return;
+    const m = this.map, r = this.r, R = SNEAK.quirk.rerouteR, route = [];
+    const near = (cx, cz) => {
+      for (let t = 0; t < 30; t++) {
+        const qx = cx + (r() * 2 - 1) * R, qz = cz + (r() * 2 - 1) * R, k = cellIndex(m, qx, qz);
+        if (k < 0 || (m.type[k] !== C.STREET && m.type[k] !== C.QUAY)) continue;
+        const p = { x: (k % m.W + 0.5) * m.cell, z: ((k / m.W | 0) + 0.5) * m.cell };
+        if (findPath(m, g.x, g.z, p.x, p.z, true)) return p;
+      }
+      return null;
+    };
+    for (let w = 0; w < 4; w++) { const p = near(x, z); if (p) route.push(p); }
+    if (route.length < 2) return;
+    g.route = route; g.ri = 0; g.path = null; g.quirkT = Math.min(g.quirkT, 3);
   }
   // one step along the guard's path
   _walk(g, speed, dt) {

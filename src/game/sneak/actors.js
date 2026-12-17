@@ -81,7 +81,7 @@ export class SneakActors {
       gg.visible = onScreen(g.x, g.z);
       if (!gg.visible) continue;
       const chase = g.state === 'chase', moving = !g.down && a.speed > 0.3;
-      const look = g.down ? 'calm' : (g.state === 'look' || g.state === 'investigate' || g.state === 'lured' || (chase && !moving)) ? 'search' : (!moving && (g.state === 'post' || g.wait > 0)) ? 'sentry' : 'calm';
+      const look = g.down ? 'calm' : (g.state === 'look' || g.state === 'investigate' || g.state === 'lured' || g.state === 'search' || (chase && !moving)) ? 'search' : (!moving && (g.state === 'post' || g.wait > 0)) ? 'sentry' : 'calm';
       a.anim.update(dt, { speed: moving ? a.speed : 0, dist: moving ? d : 0, gait: chase && a.speed > 3 ? 'run' : 'walk', pose: g.down ? 'down' : g.kneelT > 0 ? 'kneel' : 'stand', look,
         carry: g.torch && !g.down ? 'torch' : chase ? 'port' : 'musket' });
       if (g.torch && !g.down) { const hp = a.anim.handPoint('r', _h); T.push({ x: hp.x, y: hp.y, z: hp.z, heading: g.heading }); }
