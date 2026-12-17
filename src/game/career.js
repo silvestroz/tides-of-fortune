@@ -72,12 +72,17 @@ export const MORALE = { starve: 8, seaDrift: 0.3, longVoyage: 45, longDrift: 0.8
 export const LOAD = { perOver: 0.6, minF: 0.55 };
 // speed factor of a hold carrying `used` units for `cap` (ship.loadSpeedF; the hold screen I previews it)
 export const loadFactor = (used, cap) => { const over = used / Math.max(1, cap) - 1; return over > 0 ? Math.max(LOAD.minF, 1 - over * LOAD.perOver) : 1; };
-export const REAL_SECONDS_PER_DAY = 240;   // 4 real minutes = 1 calendar day = 1 day/night cycle
+// night-proposal (test only): ?daylen=<s> overrides the day length; ?dayrescale=1 also rescales AGE_YEAR and
+// mission perDay so ageing and deadlines keep their real-time pace (see claude/v1-propositions-2026-12-17.md)
+const _qp = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const _dl = +(_qp?.get('daylen') || 0);
+export const REAL_SECONDS_PER_DAY = _dl >= 60 && _dl <= 3600 ? _dl : 240;   // 4 real minutes = 1 calendar day = 1 day/night cycle
+export const DAY_RESCALE = _qp?.get('dayrescale') === '1' ? REAL_SECONDS_PER_DAY / 240 : 1;
 export const SECONDS_PER_DAY = REAL_SECONDS_PER_DAY;   // former name, kept for imports
 // Captain's age: one year of life passes in AGE_YEAR.seaDays days at sea (≈ 36 min of sailing); days spent
 // ashore or skipped (share-out, prison, overland raid…) count for their real length (365 per year).
 // Starts at 24, retires at 55–58 after 12–18 h of play.
-export const AGE_YEAR = { seaDays: 9, landDays: 365 };
+export const AGE_YEAR = { seaDays: 9 / DAY_RESCALE, landDays: 365 };
 export const DAY_SCALE = 45 / SECONDS_PER_DAY;
 const DIM = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -400,7 +405,8 @@ export class Career {
     const r = mulberry32(today * 131 + port.id.length * 977 + port.name.charCodeAt(0));
     const pick = a => a[Math.floor(r() * a.length)], range = ([a, b]) => a + Math.round(r() * (b - a));
     const hp = port.harborPoint || port, dist = q => Math.hypot((q.harborPoint || q).x - hp.x, (q.harborPoint || q).z - hp.z);
-    const daysFor = (d, [lo, hi], extra = M.slack ?? 1.5) => Math.max(lo, Math.min(hi, Math.ceil(extra + d / M.perDay)));
+    const R = DAY_RESCALE;   // night-proposal (test): 1 in production
+    const daysFor = (d, [lo, hi], extra = M.slack ?? 1.5) => Math.max(Math.ceil(lo / R), Math.min(Math.ceil(hi / R), Math.ceil((extra + d / M.perDay) / R)));
     const ports = g.islands?.ports || [];
     // never the port of origin (compared by id: a port object rebuilt elsewhere must not slip through), nor a port so
     // close that the errand would be over before it began

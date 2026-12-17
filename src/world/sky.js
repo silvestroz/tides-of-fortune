@@ -31,6 +31,7 @@ import { CLOUD_SHADOW } from './sky/cloudShadow.js';
 import { QUALITY } from '../core/constants.js';
 
 const SUNRISE = 6.0, SUNSET = 19.4;
+const _MOON = new THREE.Color('#c8d6f0'), _NGROUND = new THREE.Color('#1c2a3c'), _NHORIZON = new THREE.Color('#3a5078');
 const MAX_EL = THREE.MathUtils.degToRad(66);
 const WEATHER = {
   clear:  { coverage: 0.5, cirrus: 0.5, overcast: 0, rain: 0, storm: 0, wind: null, sea: null },
@@ -59,6 +60,8 @@ export class Sky {
     this.dayLengthSeconds = 240;          // set by Career from REAL_SECONDS_PER_DAY (1 calendar day)
     const p = game.params;
     this.autoAdvance = !p.get('tod') && !p.get('shot');
+    { const nf = +(p.get('nightfrac') || 0); this._nightFrac = nf >= 0.1 && nf <= 0.6 ? nf : 0; }   // night-proposal (test)
+    { const nl = +(p.get('nightlift') || 0); this._nightLift = nl > 0 && nl <= 3 ? nl : 0; }       // night-proposal (test)
 
     // weather state (current blends → targets)
     this.weather = 'clear';
@@ -163,6 +166,12 @@ export class Sky {
     const g = this.game, u = this.u, pal = this.pal, w = this.w;
     const morning = this.timeOfDay < 12 ? 1 : 0;
     samplePalette(this.sunElevation, morning, w.storm, pal);
+    if (this._nightLift) {   // night-proposal (test): brighter, less uniform moonlit night
+      const k = this._nightLift * (1 - THREE.MathUtils.smoothstep(this.sunElevation, -10, -3));
+      pal.lightI *= 1 + 0.1 * k; pal.hemiI *= 1 + 0.9 * k; pal.exposure *= 1 + 0.1 * k;
+      pal.light.lerp(_MOON, Math.min(1, 0.5 * k)); pal.hemiGround.lerp(_NGROUND, Math.min(1, 0.5 * k));
+      pal.horizon.lerp(_NHORIZON, Math.min(1, 0.35 * k));
+    }
     this.storm = w.storm; this.overcast = w.overcast; this.rainIntensity = w.rain;
     this.isNight = this.sunElevation < -6;
 
@@ -261,7 +270,13 @@ export class Sky {
     const g = this.game;
     // the sky's continuous advance doesn't force the environment to be recomputed every frame (setTimeOfDay resets
     // _envKey for jumps): the key (1° of sun) decides
-    if (this.autoAdvance && dt > 0) { const ek = this._envKey; this.setTimeOfDay(this.timeOfDay + dt * 24 / this.dayLengthSeconds); this._envKey = ek; }
+    if (this.autoAdvance && dt > 0) {
+      // night-proposal (test only): ?nightfrac=f gives the night (sunset→sunrise, 10.6 h) a share f of the real cycle
+      let rate = 24 / this.dayLengthSeconds;
+      const nf = this._nightFrac, t = this.timeOfDay;
+      if (nf) rate = (t >= SUNRISE && t <= SUNSET) ? (SUNSET - SUNRISE) / ((1 - nf) * this.dayLengthSeconds) : (24 - SUNSET + SUNRISE) / (nf * this.dayLengthSeconds);
+      const ek = this._envKey; this.setTimeOfDay(this.timeOfDay + dt * rate); this._envKey = ek;
+    }
 
     // weather transition (~20 s)
     const k = dt > 0 ? 1 - Math.exp(-dt / 6) : 0;
