@@ -7,6 +7,16 @@ import { paintedBust } from '../../../ui/port/portrait3d.js';   // paintings pai
 import { buildShipModel } from '../../../ships/shipModel.js';
 
 const P = Math.PI;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// window light by the hour (17/12 interiors pass): the sky outside the panes and the beam that falls through them
+// follow the world's time of day — warm white by day, orange at dawn and dusk, a thin blue moonbeam at night
+function windowTone(game) {
+  const h = game?.sky?.timeOfDay ?? 15;
+  if (h >= 8 && h < 16.5) return { beam: '#ffe6bc', op: 0.2, pane: '#d8ecff', paneE: '#bcdcff', night: false };
+  if ((h >= 16.5 && h < 19.6) || (h >= 5.4 && h < 8)) return { beam: '#ffb06a', op: 0.26, pane: '#ffd8a0', paneE: '#ffb070', night: false };
+  return { beam: '#8eaae0', op: 0.1, pane: '#4a6a9a', paneE: '#2a4a7a', night: true };
+}
 
 function room(k, s, { w = 14, d = 12, h = 4.2, floor, wall, beams = true, wallTint = '#e2d2ae' }) {
   const fl = k.mesh(new THREE.PlaneGeometry(w, d), k.mat('#ffffff', { map: k.tiled(floor, w / 3, d / 3), rough: 0.9 }), 0, 0, 0, s); fl.rotation.x = -P / 2;
@@ -172,7 +182,7 @@ function grimeTex(k) {
 }
 
 // ------------------------------------------------------------------------------------------------
-function tavern({ kit: k, port }) {
+function tavern({ kit: k, port, game }) {
   const s = new THREE.Scene();
   s.background = new THREE.Color('#120a05'); s.fog = new THREE.Fog('#1a0e06', 9, 24);
   room(k, s, { w: 16, d: 13, floor: k.tex.cobble, wall: k.tex.plaster, wallTint: '#c8ab80' });
@@ -195,9 +205,33 @@ function tavern({ kit: k, port }) {
   k.bottle(hx + 0.6, 1.73, hz + 0.9, s);
   k.banner(port.faction, 1.0, 1.4, -2.6, 3.0, -6.4, s);
   
-  // door + small window glow on the back wall
+  // door + leaded window on the back wall, its beam across the floor (colour by the hour)
   k.box(1.3, 2.3, 0.1, k.mat('#4a2e18', { map: k.tex.darkPlanks }), -0.6, 1.15, -6.45, s);
-  k.box(0.9, 0.6, 0.05, k.mat('#2a3a5a', { emissive: '#1a2a4a', ei: 1.0 }), 5.5, 2.0, -6.46, s);
+  const tone = windowTone(game);
+  // fanlight over the door (between the wall posts, above the rail) and the old side window
+  k.box(1.5, 0.75, 0.05, k.mat(tone.pane, { emissive: tone.paneE, ei: tone.night ? 0.8 : 1.4 }), -0.6, 3.3, -6.46, s);
+  const lead = k.mat('#1a1410', { metal: 0.3 });
+  for (const dx of [-0.375, 0, 0.375]) k.box(0.035, 0.75, 0.04, lead, -0.6 + dx, 3.3, -6.43, s);
+  k.box(1.5, 0.035, 0.04, lead, -0.6, 3.3, -6.43, s);
+  k.box(1.7, 0.1, 0.12, k.mat('#4a2e18', { map: k.tex.darkPlanks }), -0.6, 2.88, -6.4, s);
+  k.box(0.9, 0.6, 0.05, k.mat(tone.pane, { emissive: tone.paneE, ei: tone.night ? 0.6 : 1.0 }), 5.5, 2.0, -6.46, s);
+  k.shaft(V(-0.6, 3.3, -6.35), V(-1.3, 0.0, -0.6), { w: 1.5, h: 0.75, spread: 2.2, color: tone.beam, opacity: tone.op * 1.9, motes: 90 }, s);
+  // the pool of light where the beam lands (a soft additive card on the flagstones)
+  { const pool = k.mesh(new THREE.PlaneGeometry(3.2, 1.8), k.basic(tone.beam, { map: k.tex.dust, transparent: true, opacity: tone.op * 1.3, depthWrite: false, blending: THREE.AdditiveBlending }), -1.3, 0.02, -0.6, s); pool.rotation.x = -P / 2; }
+  // hearth smoke and pipe haze pooling under the rafters
+  for (const [x, z, w] of [[-5.5, -2.2, 6], [-1, -2, 8], [3.5, 0, 7]]) k.haze('#6a5040', w, 1.6, x, 3.7, z, s, 0.2);
+  // hanging copper pans and herb bundles over the hearth, a hanging ham by the bar
+  const copper = k.mat('#b8683a', { metal: 0.75, rough: 0.35 });
+  for (let i = 0; i < 3; i++) { const pz = hz - 1.1 + i * 0.9, py = 2.25 - i % 2 * 0.15;
+    const pan = k.cyl(0.2 - i * 0.03, 0.17 - i * 0.03, 0.08, copper, hx + 1.2, py, pz, s, 16); pan.rotation.z = P / 2;
+    k.cyl(0.015, 0.015, 0.35, copper, hx + 1.2, py + 0.3, pz, s, 4); }
+  k.inst(new THREE.ConeGeometry(0.06, 0.34, 5), k.mat('#ffffff', { map: k.tex.cloth }), 18, (i, o) => { const b = Math.floor(i / 3), q = i % 3;
+    o.position.set(-3.6 + b * 1.3 + (q - 1) * 0.06, 3.6, -4.4 + (b % 3) * 0.3 + (q % 2) * 0.05); o.rotation.set(P + (q - 1) * 0.2, 0, 0); }, i => ['#4a5a22', '#5a4a22', '#5a5a2a', '#6a5a30'][(i * 7) % 4], s);
+  { const ham = k.sph(0.22, k.mat('#8a3a22', { rough: 0.5 }), 6.0, 3.0, -3.6, s, 10, 8); ham.scale.set(0.8, 1.4, 0.8); k.cyl(0.008, 0.008, 0.9, k.mat('#6a5a40'), 6.0, 3.75, -3.6, s, 3); }
+  // notice board by the door: bounties and sailing bills
+  { const nb = new THREE.Group(); nb.position.set(-3.3, 1.45, -6.4); s.add(nb);
+    k.box(1.1, 0.8, 0.05, k.mat('#5a3a1e', { map: k.tex.planks }), 0, 0, 0, nb);
+    for (let i = 0; i < 5; i++) { const pp = k.box(0.22 + k.r() * 0.1, 0.28 + k.r() * 0.08, 0.01, k.mat(k.pick(['#e8dcb8', '#d8c8a0', '#efe6cc'])), -0.38 + i * 0.19, (k.r() - 0.5) * 0.3, 0.035, nb); pp.rotation.z = (k.r() - 0.5) * 0.25; } }
 
   // bar along the back wall (right of the door), shelves and casks behind
   const bw = k.mat('#6a3e1e', { map: k.tex.darkPlanks });
@@ -224,11 +258,13 @@ function tavern({ kit: k, port }) {
   seat(T2[0] + 0.9, T2[1] + 0.2, -P / 2 - 0.3, { hat: null, beard: true, coat: '#3e4a2a' });
   seat(T2[0] + 0.1, T2[1] - 1.0, 0, { hat: 'tricorn', mug: true });
   seat(T3[0] - 0.8, T3[1] - 0.1, P / 2, { hat: 'bandana', mug: true, coat: '#6a2a22' });
+
   k.place(k.npc({ pose: 'gesture', hat: 'tricorn', plume: '#b8242c', coat: '#7a2020', vest: '#c9a24a', beard: true }), -5.3, -1.0, 0.9, s);
-  k.place(k.npc({ pose: 'lean', hat: null, apron: true, coat: '#e0d4b8', vest: '#8e3a2a', moustache: true, beard: true }), 2.7, -5.0, 0, s);
+  k.place(k.npc({ pose: 'wipe', tool: 'rag', hat: null, apron: true, coat: '#e0d4b8', vest: '#8e3a2a', moustache: true, beard: true }), 2.7, -5.0, 0, s);
   k.place(k.npc({ pose: 'hips', dress: '#a8543a', bodice: '#3a2a20', hat: 'bonnet', skin: '#d8a888', hair: '#4a2414' }), 1.6, 0.4, -0.3, s);
   k.place(k.npc({ pose: 'drink', mug: true, hat: 'bandana', coat: '#4a3a5a' }), 4.3, -3.3, P + 0.3, s);
   k.place(k.npc({ pose: 'arms', hat: 'tricorn', coat: '#2a2a3a' }), 1.6, -3.3, P - 0.4, s);
+  k.place(k.npc({ pose: 'smoke', tool: 'pipe', hat: 'tricorn', coat: '#3a3226', beard: true, look: 0.3 }), -2.6, -4.7, 0.5, s);
 
   // hanging lanterns
   k.lantern(-3.5, 2.75, 0.6, s, { rope: 0.9, light: 14 });
@@ -239,7 +275,7 @@ function tavern({ kit: k, port }) {
 
   const cam = new THREE.PerspectiveCamera(48, 1, 0.1, 200);
   cam.position.set(1.8, 2.15, 9.2);
-  return { scene: s, camera: cam, look: new THREE.Vector3(-0.4, 1.2, -1.6), exposure: 1.35, sway: 0.25 };
+  return { scene: s, camera: cam, look: new THREE.Vector3(-0.4, 1.2, -1.6), exposure: 1.35, sway: 0.25, grade: { vig: 0.5, warm: 0.6 } };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -275,7 +311,7 @@ function facade(k, s, x, z, w, h, tint, ry = 0, lit = 0.5) {
   return g;
 }
 
-function market({ kit: k, port }) {
+function market({ kit: k, port, game }) {
   const s = new THREE.Scene();
   s.fog = new THREE.Fog('#6a4a5a', 14, 60);
   k.skyDome('#2a3a6a', '#c86a4a', '#f0a860', s);
@@ -311,7 +347,13 @@ function market({ kit: k, port }) {
     for (let i = 0; i < 14; i++) k.sph(fr, k.mat(fc, { rough: 0.45 }), bx + (k.r() - 0.5) * 0.48, 1.25 + k.r() * 0.08, 0.15 + (k.r() - 0.5) * 0.36, S0, 8, 6);
   }
   k.sack(-2.6, 0, 0.9, S0); k.sack(-2.2, 0, 1.3, S0, '#b89a6a'); k.barrel(2.3, 0.7, S0); k.crate(2.4, 0, -0.2, 0.7, S0, 0.3); k.crate(2.4, 0.7, -0.2, 0.55, S0, -0.2);
-  k.place(k.npc({ pose: 'gesture', hat: 'cap', hatColor: '#6a2a1a', apron: true, coat: '#5a4030', vest: '#e8dcc0', beard: true, moustache: true }), 0.2, -1.0, 0, S0);
+  k.place(k.npc({ pose: 'weigh', tool: 'scale', hat: 'cap', hatColor: '#6a2a1a', apron: true, coat: '#5a4030', vest: '#e8dcc0', beard: true, moustache: true }), 0.2, -1.0, 0, S0);
+  // baskets of fish and bread on trestles, sacks of grain open at the mouth (17/12)
+  for (const [bx, bz, col, n] of [[-1.2, 1.25, '#9aa8b0', 9], [-0.3, 1.35, '#c8904a', 7]]) {
+    const bk = k.cyl(0.32, 0.25, 0.22, k.mat('#a8804a', { map: k.tex.cloth, rough: 0.9 }), bx, 0.11, bz, S0, 14);
+    k.inst(new THREE.SphereGeometry(0.07, 8, 6), k.mat(col, { rough: col === '#9aa8b0' ? 0.3 : 0.8, metal: col === '#9aa8b0' ? 0.2 : 0 }), n, (i, o) => { o.position.set(bx + (k.r() - 0.5) * 0.4, 0.24, bz + (k.r() - 0.5) * 0.4); o.scale.set(col === '#9aa8b0' ? 2.4 : 1.4, 0.6, 1); o.rotation.y = k.r() * P; }, null, S0);
+    void bk; }
+  for (const [sx2, sz2] of [[-3.0, 0.2], [-3.3, -0.4]]) { k.sack(sx2, 0, sz2, S0, '#c8b080'); k.cyl(0.2, 0.2, 0.02, k.mat('#e8d8a0', { map: k.tex.cloth }), sx2, 0.46, sz2, S0, 10); }
   k.lantern(1.4, 2.0, 0.9, S0, { rope: 0.45, light: 12 });
 
   // second stall: cloth & spices
@@ -325,6 +367,8 @@ function market({ kit: k, port }) {
   // passersby & clutter
   k.place(k.npc({ pose: 'stand', hat: 'tricorn', coat: '#2c3d5a', vest: '#c9a24a', look: -0.6 }), -4.6, 0.6, 0.7, s);
   k.place(k.npc({ pose: 'stand', dress: '#8a6a3a', bodice: '#5a2a1a', hat: 'bonnet' }), 2.6, 1.6, -0.7, s);
+  k.place(k.npc({ pose: 'carry', tool: 'plank', hat: 'bandana', coat: '#e8dcc0', vest: '#5a3a2a' }), -6.4, -1.6, 0.9, s);
+  k.place(k.npc({ pose: 'smoke', tool: 'pipe', hat: 'tricorn', coat: '#4a3a2a', beard: true }), 7.6, -2.6, -1.3, s);
   for (let i = 0; i < 4; i++) k.barrel(-7.6 + (i % 2) * 0.7, -3.5 + i * 0.5, s, { s: 0.9 });
   k.crate(7.2, 0, 1.5, 0.8, s, 0.3); k.crate(7.4, 0.8, 1.5, 0.6, s, -0.2); k.crate(6.5, 0, 2.2, 0.7, s, 0.6);
   // lamp post
@@ -332,10 +376,18 @@ function market({ kit: k, port }) {
   k.box(0.7, 0.05, 0.05, k.mat('#1e1a16'), -5.9, 3.15, 2.2, s);
   k.lantern(-5.6, 2.55, 2.2, s, { rope: 0.5, light: 10 });
   k.banner(port.faction, 1.2, 1.8, 0.8, 5.6, -4.9, s);
-
+  // bunting strung across the street, sun-lit dust and a warm haze down the lane (17/12)
+  for (const [ax, az, bx2, bz2, y0] of [[-8.6, -3.6, 9.6, -3.0, 5.0], [-8.8, 1.2, 9.6, 0.6, 4.4]]) {
+    const n = 24, cols = ['#b8332a', '#efe2c0', '#2f5a8a', '#c9a24a'], ry = Math.atan2(bx2 - ax, bz2 - az) + P / 2;
+    k.inst(new THREE.ConeGeometry(0.11, 0.22, 3), k.mat('#ffffff', { map: k.tex.cloth, side: THREE.DoubleSide }), n, (i, o) => { const f = (i + 0.5) / n;
+      o.position.set(ax + (bx2 - ax) * f, y0 - Math.sin(f * P) * 0.7 - 0.13, az + (bz2 - az) * f); o.rotation.set(P + Math.sin(i * 1.7) * 0.15, ry, 0); o.scale.z = 0.08; }, i => cols[i % 4], s);
+    const line = k.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(ax, y0, az), V((ax + bx2) / 2, y0 - 0.7, (az + bz2) / 2), V(bx2, y0, bz2)]), 20, 0.01, 3), k.mat('#3a3020'), 0, 0, 0, s); void line;
+  }
+  if (game) { const tone = windowTone(game); k.motes(V(-7, 0.4, 3), V(4, 3.6, -3), 90, { color: tone.beam, size: 0.026, spread: 2.6 }, s); }
+  k.haze('#f0b080', 30, 8, 2, 3.5, -12, s, 0.22);
   const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 500);
   cam.position.set(1.6, 1.85, 7.4);
-  return { scene: s, camera: cam, look: new THREE.Vector3(-1.4, 1.5, -0.8), exposure: 1.0, sway: 0.2 };
+  return { scene: s, camera: cam, look: new THREE.Vector3(-1.4, 1.5, -0.8), exposure: 1.0, sway: 0.2, grade: { vig: 0.35, warm: 0.45 } };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -361,7 +413,7 @@ function shipyard({ kit: k, port, game }) {
   // the UI column, measured by the port screen. Sails furled from the first frame, no bow jack at the yard.
   const pl = game.player;
   const cur = { model: null, type: null, faction: null, name: null, dmg: { hull: 0, sails: 0 } };
-  const S = { scene: s, exposure: 0.95, sway: 0.6, shadowR: 32 };
+  const S = { scene: s, exposure: 0.95, sway: 0.6, shadowR: 32, grade: { vig: 0.3, warm: 0.4 } };
   const cam = new THREE.PerspectiveCamera(36, 1, 0.5, 900);
   S.camera = cam;
   let view = { x0: 0.03, x1: 0.6, y0: 0.13, y1: 0.8 };
@@ -468,6 +520,49 @@ function shipyard({ kit: k, port, game }) {
   };
   k.updaters.push((t, dt) => { const m = cur.model; if (!m) return; m.update?.(Math.min(dt, 0.05), t, { sailSetting: 0, windRel: 0.6, speed: 0, damage: cur.dmg, heel: Math.sin(t * 0.5) * 0.01 }); m.group.position.y = Math.sin(t * 0.7) * 0.05; });
   k._res.add({ dispose: () => { cur.model?.dispose?.(); cur.model = null; } });
+  // the yard behind (17/12): a hull in frame on the stocks — keel, ribs, part-planked bottom — under scaffolding,
+  // sheer legs, a timber stack, a shed and a mist over the far water. Left of the ship at the quay, seen past its bow.
+  {
+    const yd = new THREE.Group(); yd.position.set(-54, 0, -46); yd.rotation.y = 0.5; s.add(yd);
+    const sand = k.mat('#c8b088', { map: k.tiled(k.tex.cobble, 10, 8), rough: 0.95 });
+    k.box(46, 0.9, 38, sand, 2, 0.1, -2, yd);
+    for (const [x, z, sx] of [[-14, 18, 1], [20, 16, 0.8]]) { const bank = k.sph(9, sand, x, -5.2, z, yd, 12, 6); bank.scale.set(sx * 1.2, 0.65, 0.7); }   // the shore slopes into the water
+    const ramp = k.box(10, 0.5, 46, k.mat('#8a6a48', { map: k.tiled(k.tex.planks, 3, 14) }), 0, 1.0, 4, yd); ramp.rotation.x = 0.04;
+    const oak = k.mat('#b08a5a', { map: k.tex.planks }), pale = k.mat('#d8b888', { map: k.tex.planks });
+    const L = 30;
+    k.box(0.6, 0.8, L, oak, 0, 2.2, 0, yd);                                                  // keel
+    k.box(0.5, 9, 0.6, oak, 0, 6.2, -L / 2 - 0.6, yd).rotation.x = -0.25;                    // stern post
+    const stem = k.mesh(new THREE.TorusGeometry(5, 0.3, 6, 16, P / 2), oak, 0, 6.8, L / 2 - 4.4, yd); stem.rotation.y = -P / 2;
+    k.inst(new THREE.TorusGeometry(1, 0.045, 5, 18, P), oak, 17, (i, o) => {             // frames (ribs)
+      const z = -L / 2 + 1.2 + i * (L - 3) / 16, f = Math.sin((i + 1) / 18 * P), R = 2.2 + f * 3.4;
+      o.position.set(0, 2.6 + R * 0.95, z); o.rotation.z = P; o.scale.set(R, R * 1.25, 3); }, null, yd);
+    for (let j = 0; j < 5; j++) { const a = 0.15 + j * 0.12;                                     // first strakes of planking, both sides
+      for (const sd of [-1, 1]) { const st = k.box(0.12, 0.34, L * (0.8 - j * 0.06), pale, sd * (1.2 + j * 0.85), 2.7 + j * 0.62, 0.5, yd); st.rotation.z = sd * a; } }
+    const shores = [], posts = [];
+    for (const sd of [-1, 1]) for (let z = -L / 2 + 2; z < L / 2 - 2; z += 4) shores.push([sd, z]);
+    k.inst(new THREE.CylinderGeometry(0.12, 0.12, 6, 6), oak, shores.length, (i, o) => { o.position.set(shores[i][0] * 5.2, 3.2, shores[i][1]); o.rotation.z = shores[i][0] * 0.55; }, null, yd);   // shores
+    const sw2 = k.mat('#7a5a38', { map: k.tex.planks });
+    for (const sd of [-1, 1]) { for (let z = -L / 2; z <= L / 2; z += 5) posts.push([sd, z]);
+      for (const y of [4.5, 8]) k.box(1.0, 0.1, L, sw2, sd * 7.1, y, 0, yd); }
+    k.inst(new THREE.CylinderGeometry(0.1, 0.1, 10, 6), sw2, posts.length, (i, o) => o.position.set(posts[i][0] * 7.5, 5.5, posts[i][1]), null, yd);
+    // sheer legs over the bow, block and fall
+    for (const sd of [-1, 1]) { const lg = k.cyl(0.22, 0.28, 18, oak, sd * 3, 9, L / 2 + 2, yd, 8); lg.rotation.z = sd * 0.17; }
+    k.cyl(0.03, 0.03, 9, k.mat('#5a4a30'), 0, 12.5, L / 2 + 2, yd, 4); k.box(0.5, 0.7, 0.4, k.mat('#3a2a18'), 0, 8, L / 2 + 2, yd);
+    // timber stack and a saw-pit trestle, an open shed
+    k.inst(new THREE.CylinderGeometry(0.35, 0.35, 12, 10), k.mat('#ffffff', { map: k.tex.planks }), 14, (i, o) => { const row = i < 5 ? 0 : i < 9 ? 1 : i < 12 ? 2 : 3, c = i - [0, 5, 9, 12][row]; o.position.set(15 + c * 0.72 + row * 0.36, 0.9 + row * 0.62, 10); o.rotation.x = P / 2; }, i => ['#a08060', '#b09068', '#8a6a48'][i % 3], yd);
+    const shed = new THREE.Group(); shed.position.set(16, 0, -8); yd.add(shed);
+    for (const x of [-5, 5]) for (const z of [-4, 4]) k.cyl(0.2, 0.2, 6, oak, x, 3.6, z, shed, 6);
+    const roof = k.mesh(new THREE.CylinderGeometry(0.01, 6.5, 11, 3, 1), k.mat('#ffffff', { map: k.tiled(k.tex.roof, 5, 2) }), 0, 7.6, 0, shed); roof.rotation.z = P / 2; roof.scale.set(0.42, 1, 1);
+    k.box(4, 1, 1.4, oak, 0, 1.2, 0, shed);
+    // shipwrights at work
+    k.place(k.npc({ pose: 'stand', tool: 'hammer', hat: 'cap', coat: '#e8dcc0', s: 1.6 }), 3.2, 6, -0.4, yd, 1.0);
+    k.place(k.npc({ pose: 'carry', tool: 'plank', hat: 'bandana', coat: '#8e3a2a', s: 1.6 }), 9, 2, 0.8, yd, 1.0);
+    k.place(k.npc({ pose: 'stand', tool: 'hammer', hat: 'bandana', coat: '#5a6a3a', s: 1.6 }), -7.1, 3, 0, yd, 8.05);
+    // tar smoke rising from the yard
+    for (let i = 0; i < 4; i++) { const sm = k.glow('#8a8078', 6, 0, 0, 0, yd, 0.2); sm.material.blending = THREE.NormalBlending; const ph = i / 4; k.updaters.push(t => { const q = (t * 0.05 + ph) % 1; sm.position.set(12 + q * 5, 3 + q * 14, -2 - q * 3); sm.scale.setScalar(4 + q * 10); sm.material.opacity = 0.28 * (1 - q); }); }
+  }
+  // sea mist on the far water and across the hills
+  for (const [x, z, w] of [[-80, -140, 220], [60, -160, 180]]) k.haze('#e8eef0', w, 12, x, 5, z, s, 0.16);
   // crane
   k.cyl(0.25, 0.3, 12, k.mat('#5a4028'), 11.5, 7, -16, s, 8);
   const jib = k.cyl(0.15, 0.15, 9, k.mat('#5a4028'), 9, 11.5, -16, s, 6); jib.rotation.z = P / 2.6;
@@ -492,17 +587,24 @@ function shipyard({ kit: k, port, game }) {
 }
 
 // ------------------------------------------------------------------------------------------------
-function hall(k, s, port, { w = 14, d = 12 } = {}) {
+function hall(k, s, port, { w = 14, d = 12, game = null } = {}) {
   room(k, s, { w, d, h: 5.2, floor: k.tex.marble, wall: k.tex.plaster, wallTint: '#efe0c4', beams: false });
   const gold = k.mat('#c9a24a', { metal: 0.75, rough: 0.35 });
   const wood = k.mat('#b07a4a', { map: k.tex.darkPlanks, rough: 0.55 });
-  // wainscot + cornice
-  k.box(w, 1.1, 0.08, wood, 0, 0.55, -d / 2 + 0.05, s);
-  k.box(0.08, 1.1, d, wood, -w / 2 + 0.05, 0.55, 0, s); k.box(0.08, 1.1, d, wood, w / 2 - 0.05, 0.55, 0, s);
+  // wainscot (raised-and-fielded panels, 17/12) + dado rail + cornice
+  const panel = (len) => k.mat('#c89060', { map: k.tiled(k.tex.panel, len / 1.1, 1), rough: 0.5, ns: 1.2 });
+  k.box(w, 1.1, 0.08, panel(w), 0, 0.55, -d / 2 + 0.05, s);
+  k.box(0.08, 1.1, d, panel(d), -w / 2 + 0.05, 0.55, 0, s); k.box(0.08, 1.1, d, panel(d), w / 2 - 0.05, 0.55, 0, s);
+  k.box(w, 0.07, 0.14, wood, 0, 1.13, -d / 2 + 0.08, s); k.box(0.14, 0.07, d, wood, -w / 2 + 0.08, 1.13, 0, s); k.box(0.14, 0.07, d, wood, w / 2 - 0.08, 1.13, 0, s);
   k.box(w, 0.25, 0.3, k.mat('#f3e6cc'), 0, 5.05, -d / 2 + 0.1, s);
-  // tall windows with light shafts
-  const winM = k.mat('#cfe6ff', { emissive: '#bcdcff', ei: 1.6 });
+  // tall windows with light shafts (beam and panes by the hour)
+  const tone = windowTone(game);
+  const winM = k.mat(tone.op > 0.22 ? '#c89060' : tone.pane, { emissive: tone.paneE, ei: tone.night ? 0.9 : tone.op > 0.22 ? 0.85 : 1.4 });
   for (const x of [-4.6, 4.6]) {
+    k.shaft(V(x, 2.9, -d / 2 + 0.1), V(x * 0.55, 0, -d / 2 + 5.2), { w: 1.6, h: 3.2, spread: 1.35, color: tone.beam, opacity: tone.op * 3.6, motes: 90 }, s);
+    { const pool = k.mesh(new THREE.PlaneGeometry(2.4, 3.6), k.basic(tone.beam, { map: k.tex.dust, transparent: true, opacity: tone.op * 1.2, depthWrite: false, blending: THREE.AdditiveBlending }), x * 0.58, 0.02, -d / 2 + 4.6, s); pool.rotation.x = -P / 2; }
+    // heavy drapes tied back either side
+    for (const dx of [-1.05, 1.05]) { const dr = k.mesh(new THREE.CylinderGeometry(0.16, 0.34, 3.9, 10, 1, true), k.mat('#7a1a1a', { map: k.tex.cloth, side: THREE.DoubleSide }), x + dx, 2.75, -d / 2 + 0.25, s); dr.scale.z = 0.5; }
     k.box(1.6, 3.2, 0.06, winM, x, 2.9, -d / 2 + 0.02, s);
     for (const dx of [-0.4, 0.4]) k.box(0.06, 3.2, 0.08, wood, x + dx, 2.9, -d / 2 + 0.06, s);
     for (const dy of [-0.8, 0, 0.8]) k.box(1.6, 0.06, 0.08, wood, x, 2.9 + dy, -d / 2 + 0.06, s);
@@ -528,9 +630,18 @@ function hall(k, s, port, { w = 14, d = 12 } = {}) {
 function governor({ kit: k, port, game }) {
   const s = new THREE.Scene();
   s.background = new THREE.Color('#1a140e'); s.fog = new THREE.Fog('#2a2016', 14, 30);
-  s.add(new THREE.HemisphereLight('#c8d8f0', '#3a2a1a', 1.0));
+  s.add(new THREE.HemisphereLight('#c8d8f0', '#3a2a1a', 0.72));   // 17/12: a dimmer fill so the window beams read
   const sun = new THREE.DirectionalLight('#ffe8c0', 1.6); sun.position.set(3, 8, -10); s.add(sun);
-  const { gold, wood } = hall(k, s, port);
+  const { gold, wood } = hall(k, s, port, { game });
+  // wall chart of the Caribbean on the left wall, a bookcase under it, a rolled chart on the desk (17/12)
+  { const ch = frame(k, -6.9, 2.85, -1.0, 2.6, 1.8, s, '#3a2a20', '#d8c8a0', k.tex.chart); ch.rotation.y = P / 2;
+    const bc = new THREE.Group(); bc.position.set(-6.75, 0, 2.2); bc.rotation.y = P / 2; s.add(bc);
+    const bw = k.mat('#5a3418', { map: k.tex.darkPlanks, rough: 0.6 });
+    k.box(2.2, 2.4, 0.45, bw, 0, 1.2, 0, bc);
+    const books = [];
+    for (const y of [0.35, 0.95, 1.55, 2.1]) { k.box(2.0, 0.05, 0.4, bw, 0, y, 0.04, bc);
+      let x = -0.95; while (x < 0.9) { const bwid = 0.06 + k.r() * 0.07, bh = 0.32 + k.r() * 0.16; books.push([x + bwid / 2, y + bh / 2 + 0.03, bwid, bh, k.r() < 0.1 ? 0.25 : 0, k.pick(['#5a1a1a', '#2a3a2a', '#3a2a1a', '#6a4a2a', '#2a2a4a', '#7a5a2a'])]); x += bwid + 0.01; } }
+    k.inst(new THREE.BoxGeometry(1, 1, 0.3), k.mat('#ffffff', { map: k.tex.cloth, rough: 0.7 }), books.length, (i, o) => { const [x, y, w2, h2, rz] = books[i]; o.position.set(x, y, 0.06); o.scale.set(w2, h2, 1); o.rotation.z = rz; }, i => books[i][5], bc); }
   { const f = new THREE.DirectionalLight('#ffd8a8', 0.9); f.position.set(2, 3, 10); s.add(f); }
   k.banner(port.faction, 1.8, 2.7, 0, 3.0, -5.85, s);
   const seedP = [...(port.id || 'x')].reduce((a2, ch2) => a2 + ch2.charCodeAt(0), 0);
@@ -556,11 +667,11 @@ function governor({ kit: k, port, game }) {
   k.place(k.npc({ pose: 'gesture', hat: 'wig', coat: coatC, vest: '#c9a24a', pants: '#e8dcc0', skin: '#e8c0a0', moustache: nat === 'spanish', s: 1.05, look: 0.2 }), -0.8, -2.75, 0.15, s, 0.25);
   // guard + secretary
   k.place(k.npc({ pose: 'stand', hat: 'morion', coat: nat === 'spanish' ? '#a88a3a' : coatC, vest: '#9aa0a6', tool: 'halberd', moustache: true }), -4.2, -2.2, 0.5, s);
-  k.place(k.npc({ pose: 'arms', hat: 'wig', coat: '#2a2a2a', vest: '#e8dcc0', look: 0.3 }), 2.1, -1.2, -0.6, s);
+  k.place(k.npc({ pose: 'read', tool: 'scroll', hat: 'wig', coat: '#2a2a2a', vest: '#e8dcc0', look: 0.3 }), 2.1, -1.2, -0.6, s);
   for (const x of [-4.8, 3.6]) { k.cyl(0.35, 0.28, 0.9, k.mat('#c8b89a', { rough: 0.5 }), x, 0.45, -5, s, 12); k.sph(0.5, k.mat('#3a7a3a', { flat: true }), x, 1.3, -5, s, 8, 6); }
   const cam = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
   cam.position.set(1.2, 2.2, 7.6);
-  return { scene: s, camera: cam, look: new THREE.Vector3(-1.2, 1.55, -1.8), exposure: 1.0, sway: 0.2 };
+  return { scene: s, camera: cam, look: new THREE.Vector3(-1.2, 1.55, -1.8), exposure: 1.0, sway: 0.2, grade: { vig: 0.42, warm: 0.5 } };
 }
 
 function bank({ kit: k, port, game }) {
