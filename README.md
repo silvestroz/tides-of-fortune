@@ -106,7 +106,7 @@ in hand, take a town by storm with your crew, or slip past the guards of a hosti
   texture.
 - **Sky and weather**: a full day-night cycle with sunrises, sunsets and starry nights, image-based lighting that
   follows the sky, clouds lit from below at dusk, squalls and storms that drift across the sea, and a wind that
-  slowly turns.
+  holds for a few minutes then shifts by 30–90°, called by the lookout (`src/world/windShift.js`).
 - **Islands and towns**: relief baked in parallel by Web Workers during loading, instanced vegetation, procedural
   towns and fortresses cut into 60 m blocks so that only the useful part is drawn into the shadows.
 - **Ships**: 27 types built from 6 parametric base designs. Hand-painted planking textures generated per type, wear

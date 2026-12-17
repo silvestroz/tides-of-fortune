@@ -13,14 +13,11 @@
 import * as THREE from 'three';
 import { HALF_WORLD, wrapAngle } from '../core/constants.js';
 import { mulberry32 } from '../core/rng.js';
+import { createWindShift, stepWindShift, windFromName } from './windShift.js';
 
 export const WEATHER = {
-  // wind shift: the wind itself now slowly veers, instead of holding one heading for the whole game.
-  // Damped random walk on game.wind.angle (rad/s), not a hard cycle — feels like gusty real weather rather than
-  // a metronome. windShiftRate bounds how fast it can turn (~0.006 rad/s ≈ a 90° swing over ~4-5 min of sea time,
-  // close to one time-sync calendar day) ; windShiftAccel/-Damping shape the acceleration so it eases in and out
-  // rather than snapping. Off in `?shot=` showcases and outside `sail` mode (see _windShift()).
-  windShiftRate: 0.006, windShiftAccel: 0.0009, windShiftDamping: 0.18,
+  // wind shift: settings and model in ./windShift.js (WIND_SHIFT): steady spells of 3-7 min with a gentle wander,
+  // then a clear-cut shift of 30-90° over 20-60 s (also brought by a squall), announced on the HUD.
   squalls: 7, storms: 2,
   squallR: [260, 420], stormR: [750, 1050],
   squallDrift: 9, stormDrift: 5,      // m/s
@@ -115,7 +112,7 @@ export class WeatherZones {
     this.rnd = mulberry32((+game.params?.get?.('seed') || 7) * 131 + 17);
     this.rndLife = mulberry32((+game.params?.get?.('seed') || 7) * 977 + 5);   // own stream (cell layout unchanged)
     this.rndWind = mulberry32((+game.params?.get?.('seed') || 7) * 331 + 61);  // wind shift: own stream, doesn't touch cell layout
-    this._windVel = 0;   // rad/s, current turning speed of game.wind.angle
+    this._wind = createWindShift(this.rndWind);   // wind shift state (./windShift.js)
     this.zones = [];
     for (let i = 0; i < WEATHER.squalls; i++) this.zones.push(this._make('squall'));
     for (let i = 0; i < WEATHER.storms; i++) this.zones.push(this._make('storm'));
@@ -274,18 +271,19 @@ export class WeatherZones {
     if (want !== sky.weather) sky.setWeather(want);
   }
 
-  // wind shift: game.wind.angle wanders slowly instead of holding one heading all game — damped random
-  // walk on turning speed (not position), so it eases in and out rather than snapping or cycling metronomically.
-  // Off outside normal sailing and in showcase scenes (`?shot=`, `?weather=`), which set game.wind.angle themselves
-  // and rely on it staying put for the duration of the capture.
+  // wind shift (./windShift.js): steady spells with a gentle wander, then clear-cut shifts of 30-90° over 20-60 s,
+  // announced by the lookout; a squall reaching the player may bring one. No preferred direction in the long run.
+  // Off outside normal sailing and in showcase scenes (`?shot=`, `?weather=`), which set game.wind.angle themselves,
+  // and under automation (scripted tests rely on a fixed wind) unless `?windshift=1`.
   _windShift(dt) {
-    const g = this.game;
-    if (!g.wind || g.mode !== 'sail' || g.params?.get?.('shot') || g.params?.get?.('weather') || navigator.webdriver) return;
-    const R = WEATHER;
-    this._windVel += (this.rndWind() * 2 - 1) * R.windShiftAccel * dt;
-    this._windVel *= Math.max(0, 1 - R.windShiftDamping * dt);
-    this._windVel = Math.max(-R.windShiftRate, Math.min(R.windShiftRate, this._windVel));
-    g.wind.angle = wrapAngle(g.wind.angle + this._windVel * dt);
+    const g = this.game, P = g.params?.get?.bind(g.params);
+    if (!g.wind || g.mode !== 'sail' || P?.('shot') || P?.('weather') || (navigator.webdriver && !P?.('windshift'))) return;
+    const o = stepWindShift(this._wind, Math.min(dt, 0.25), g.wind.angle, { squall: g.player?.weatherKind === 'squall' });
+    g.wind.angle = o.angle;
+    if (o.started) {
+      const to = windFromName(o.angle + o.started.delta), verb = o.started.delta > 0 ? 'veering' : 'backing';
+      g.events?.emit('notify', { text: `Wind's ${verb}! She'll come round to the ${to}.`, kind: 'info', topic: 'weather', key: 'wind-shift' });
+    }
   }
 
   _notify(s, kind) {
