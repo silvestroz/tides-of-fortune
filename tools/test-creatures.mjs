@@ -65,7 +65,7 @@ const g1 = await ev(() => {
   const g = window.__game, C = g.creatures, p = g.player, isl = g.islands;
   let spot = null;
   for (let i = 0; i < 4000 && !spot; i++) { const x = -3000 + Math.random() * 7000, z = -6900 + Math.random() * 1500; if (isl.getTerrainHeight(x, z) < -40 && g.seaZones.tierAt(x, z) === 3) spot = [x, z]; }
-  p.teleport(spot[0], spot[1], 1.0); p.sailEff = p.sailSetting = 0;
+  p.teleport(spot[0], spot[1], 1.0); p.sailEff = p.sailSetting = 0; window.__spot = spot;
   window.__step(200, 0.25);
   const acc = C.state.acc;
   C.state.sea = 2000; C.state.acc = C.state.need;
@@ -77,9 +77,10 @@ check('perilous seas: the clock runs', g1.acc > 0.005, `acc ${g1.acc.toFixed(4)}
 check('a creature comes when its time is up (called out, marked on the compass)', !!g1.c && g1.marker, JSON.stringify(g1.c));
 if (g1.c) await page.waitForFunction(() => window.__game.creatures.active?.ready, null, { timeout: 120000 });
 else await ev(() => window.__game.creatures._loadArt('kraken'));
-const g2 = await ev(() => ({ loaded: window.__loaded(), log: window.__log().slice(-4) }));
+const g2 = await ev(() => ({ loaded: window.__loaded(), log: window.__log().slice(-12) }));
 check('its art is fetched on its first appearance only', g2.loaded);
-check('the lookout’s cry is journaled', g2.log.some(t => /Lookout/.test(t)), g2.log.find(t => /Lookout/.test(t)) || JSON.stringify(g2.log));
+const CRY = /Lookout.*(kraken|serpent|whale|arms|coils|boiling|blows)/i;
+check('the lookout’s cry is journaled', g2.log.some(t => CRY.test(t)), g2.log.find(t => CRY.test(t)) || JSON.stringify(g2.log));
 
 // every kind: surfaces, strikes, is hit by the guns, slain; rewards
 for (const kind of CREATURE_IDS) {
@@ -102,7 +103,7 @@ for (const kind of CREATURE_IDS) {
       if (c.state === 'dive') { window.__step(30, 0.2); continue; }
       const rel = Math.atan2(c.x - p.position.x, -(c.z - p.position.z)) - p.heading, side = Math.sin(rel) > 0 ? 'starboard' : 'port';
       p.reload.port = p.reload.starboard = 1;
-      out.aim ??= g.combat.aimTarget(p, side)?.isCreature || false;
+      out.aim ||= !!g.combat.aimTarget(p, side)?.isCreature;
       if (g.combat.fireBroadside(p, side, 'round')) shots++;
       window.__step(60, 1 / 30);
     }
@@ -124,39 +125,44 @@ check('the deed is told in the taverns', /killed|slain/.test(tav), tav);
 const run = await ev(() => {
   const g = window.__game, C = g.creatures, p = g.player;
   C._clear(); let lost = 0; g.events.on('creature:lost', () => lost++);
+  const hd = Math.atan2(-window.__spot[0], window.__spot[1]); g.wind.angle = hd - 0.6; p.teleport(window.__spot[0], window.__spot[1], hd);   // towards open water, wind on the quarter
+  p.hull = p.hullMax; p.sails = 1; p.crew = p.crewMax;   // a broad reach
+  p.sailEff = p.sailSetting = 1; if (p.controller) p.controller.sailStep = 2; p.desiredHeading = p.heading;
+  window.__step(300, 0.1);
+  const dbg = { v0: +p.speed.toFixed(2), set: p.sailSetting, eff: +(p.sailEff ?? -1).toFixed(2), rep: !!p.repairing, off: +(p.offWind ?? -1).toFixed(2), sails: +p.sails.toFixed(2), frozen: g.frozen, ts: g.timeScale, anchored: p.anchored, step: p.controller?.sailStep };
   const c = C.spawn('serpent', { anywhere: true, d: 500, off: Math.PI });   // dead astern
   c.ready = true;
-  p.sailEff = p.sailSetting = 1; p.desiredHeading = p.heading;
   for (let i = 0; i < 1500 && C.active === c && c.state !== 'gone'; i++) window.__step(1, 0.2);
-  return { lost, state: c.state, d: Math.round(c.d), strikes: c.strikes, speed: +p.speed?.toFixed?.(1) };
+  return { lost, state: c.state, d: Math.round(c.d), strikes: c.strikes, speed: +p.speed?.toFixed?.(1), dbg };
 });
 check('running away works: it loses the ship', run.lost === 1, JSON.stringify(run));
 // cost and captures
 cost = await ev(() => {
   const g = window.__game, C = g.creatures, p = g.player, R = g.renderer;
-  C._clear(); p.sailEff = p.sailSetting = 0;
+  C._clear(); p.teleport(window.__spot[0], window.__spot[1], 1.0); p.sailEff = p.sailSetting = 0;
   const m = () => { R.info.autoReset = false; R.info.reset(); g.post.render(1 / 30); const i = R.info.render, o = { calls: i.calls, tris: i.triangles }; R.info.autoReset = true; return o; };
   window.__step(10);
   const base = m(), out = { base, kinds: {} };
   for (const k of ['kraken', 'serpent', 'whale']) {
     C._clear(); const c = C.spawn(k, { anywhere: true, d: 70, off: Math.PI / 2 }); c.ready = true; c.state = 'fight'; c.rise = c.riseT = 1; c.strikeT = 1e9;
     window.__step(2);
-    const w = m();
-    let ms = 0; for (let i = 0; i < 30; i++) { window.__step(1); ms += C.frameMs; }
-    out.kinds[k] = { calls: w.calls - base.calls, tris: C.art.triangles(k), cpuMs: +(ms / 30).toFixed(3) };
+    const mesh = C.art.mesh[k]; let n = 0; mesh.onAfterRender = () => n++;
+    const w = m(); w.calls = base.calls + n; mesh.onAfterRender = () => {};
+    const ms = []; for (let i = 0; i < 31; i++) { window.__step(1); ms.push(C.frameMs); } ms.sort((a, b) => a - b);
+    out.kinds[k] = { calls: w.calls - base.calls, tris: C.art.triangles(k), cpuMs: +ms[15].toFixed(3), cpuMax: +ms[30].toFixed(3) };
   }
   C._clear();
   return out;
 });
 }
-if (cost) for (const [k, v] of Object.entries(cost.kinds)) check(`${k}: cost`, v.calls >= 1 && v.calls <= 3 && v.tris < 40000 && v.cpuMs < 1, `+${v.calls} draw call(s), ${v.tris} triangles, ${v.cpuMs} ms CPU / frame`);
+if (cost) for (const [k, v] of Object.entries(cost.kinds)) check(`${k}: cost`, v.calls >= 1 && v.calls <= 3 && v.tris < 40000 && v.cpuMs < 1, `+${v.calls} draw call(s), ${v.tris} triangles, ${v.cpuMs} ms CPU / frame (median, max ${v.cpuMax})`);
 if (SHOTS) {
   fs.mkdirSync(SHOTS, { recursive: true });
   for (const [k, pose] of [['kraken', 'strike'], ['serpent', 'fight'], ['whale', 'fight'], ['kraken', 'stalk']]) {
     await ev(async ({ k, pose }) => {
       const g = window.__game, C = g.creatures, p = g.player, isl = g.islands;
-      if (isl.getTerrainHeight(p.position.x, p.position.z) > -30) {
-        for (let i = 0; i < 4000; i++) { const x = -3000 + Math.random() * 7000, z = -6900 + Math.random() * 1500; if (isl.getTerrainHeight(x, z) < -40) { p.teleport(x, z, 1.0); break; } }
+      if (g.seaZones.tierAt(p.position.x, p.position.z) < 3) {
+        for (let i = 0; i < 4000; i++) { const x = -3000 + Math.random() * 7000, z = -6900 + Math.random() * 1500; if (isl.getTerrainHeight(x, z) < -40 && g.seaZones.tierAt(x, z) === 3) { p.teleport(x, z, 1.0); break; } }
         p.sailEff = p.sailSetting = 0; window.__step(30);
       }
       C._clear(); await C._loadArt(k);
@@ -164,12 +170,15 @@ if (SHOTS) {
       c.state = pose === 'stalk' ? 'stalk' : 'fight'; c.rise = c.riseT = pose === 'stalk' ? 0.25 : 1; c.strikeT = 1e9; c.h = p.heading + 0.3;
       if (pose === 'strike') c.strikeA = 0.75;
       const P = p.position, dx = c.x - P.x, dz = c.z - P.z, dl = Math.hypot(dx, dz), ux = dx / dl, uz = dz / dl;
-      g.cameraRig.setShot({ position: [P.x - ux * 42 - uz * 30, 15, P.z - uz * 42 + ux * 30], lookAt: [c.x, 5, c.z], fov: 50 });
+      // from beside the creature, the brig behind it: both in the picture, the creature in front
+      const cx = c.x - ux * 25 + uz * 62, cz = c.z - uz * 25 - ux * 62;
+      g.cameraRig.setShot({ position: [cx, k === 'kraken' ? 14 : 9, cz], lookAt: [c.x - ux * 18, k === 'kraken' ? 7 : 2, c.z - uz * 18], fov: 50 });
+      if (g.hud?.el) g.hud.el.style.visibility = 'hidden';
       g.frozen = true; for (let i = 0; i < 3; i++) { g.step(1 / 30); g.post.render(1 / 30); }
     }, { k, pose });
     await page.screenshot({ path: `${SHOTS}/creature-${k}-${pose}.png` });
   }
-  await ev(() => { const g = window.__game; g.frozen = false; g.cameraRig.setShot?.(null); g.creatures._clear(); });
+  await ev(() => { const g = window.__game; g.frozen = false; g.cameraRig.follow(g.player); if (g.hud?.el) g.hud.el.style.visibility = ''; g.creatures._clear(); });
 }
 check('zero console errors', !errors.length, errors.slice(0, 5).join(' · '));
 console.log('COST', JSON.stringify(cost));

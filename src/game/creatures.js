@@ -309,7 +309,7 @@ export class Creatures {
       const pt = c.state === 'dive' || c.state === 'gone' ? -0.28 : c.state === 'dead' ? 0 : c.strikeA > 0.5 ? 0.12 : 0;
       c.pitch += (pt - c.pitch) * Math.min(1, dt * 1.2);
       c.roll += ((c.state === 'dead' ? 2.6 : 0) - c.roll) * Math.min(1, dt * 0.4);
-      const base = wy - 1.7 - sub, dive = clamp(-c.pitch / 0.28, 0, 1) * (1 - c.rise * 0.3);
+      const base = wy - 1.2 - sub, dive = clamp(-c.pitch / 0.28, 0, 1) * (1 - c.rise * 0.3);
       for (let j = 0; j < 14; j++) {
         const u = j / 13, s = (j - 7) * 2.4, beat = (1 - u) ** 2 * 1.5 * Math.sin(t * 1.5 - u * 2.6) * (c.state === 'dead' ? 0 : 1);
         const sw = (1 - u) ** 2 * 0.7 * Math.sin(t * 0.7), x = c.x + fx * s - fz * sw, z = c.z + fz * s + fx * sw;
