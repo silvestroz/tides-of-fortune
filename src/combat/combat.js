@@ -283,6 +283,12 @@ export class CombatSystem {
       const score = d * (1 + off * 2);
       if (score < bs) { bs = score; best = o; }
     }
+    // the player's guns also range on a legendary creature (creatures.target: an aim proxy, surfaced only)
+    const cr = ship.isPlayer ? this.game.creatures?.target : null;
+    if (cr) {
+      const dx = cr.position.x - ship.position.x, dz = cr.position.z - ship.position.z, d = Math.hypot(dx, dz), off = this._sideOff(ship, side, dx, dz);
+      if (d <= maxR && off <= 0.75 && d * (1 + off * 2) < bs) best = cr;
+    }
     return best;
   }
   _sideOff(ship, side, dx, dz) {
@@ -882,6 +888,12 @@ export class CombatSystem {
         // round shot through the rigging carries on (with less energy)
         if (hitPart === 2 && ammo === 'round') { B.x[i] = hx + B.vx[i] * 0.03; B.y[i] = hy; B.z[i] = hz + B.vz[i] * 0.03; B.vx[i] *= 0.85; B.vz[i] *= 0.85; B.owner[i] = hitShip; B.age[i] = 0.5; continue; }
         this._killBall(i); i--; continue;
+      }
+      // a legendary creature (src/game/creatures.js): its body's spheres, swept
+      const cr = this.game.creatures;
+      if (cr?.attackable) {
+        const hp = cr.hitSegment(x0, y0, z0, x1, y1, z1);
+        if (hp) { cr.damage(AMMO[ammo].hull * (B.dmg[i] || 1), hp, ammo); this.stats.hits++; this._killBall(i); i--; continue; }
       }
       const wy = ocean?.getHeight ? ocean.getHeight(x1, z1) : 0;
       if (y1 < wy) {

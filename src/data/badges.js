@@ -47,6 +47,7 @@ export const COUNTERS = {
   galleon:   { scope: 'sum',  unit: 'times' },                        // a treasure galleon beaten
   wolf:      { scope: 'best', unit: 'ships' },                        // most enemies beaten in one calendar day
   beggar:    { scope: 'sum',  unit: 'times' },                        // careers ended as a beggar
+  creatures: { scope: 'sum',  unit: 'creatures' },                    // legendary creatures slain (src/game/creatures.js)
 };
 
 // The badges, in the Ledger's order (deeds, then misfortunes, then the hidden ones)
@@ -79,6 +80,7 @@ export const BADGES = [
   { id: 'giant', name: 'Giant-Killer', counter: 'giant', at: [1], hidden: true, tier: 'gold', what: 'a ship two classes above yours beaten', titles: ['the Giant-Killer'] },
   { id: 'silverfleet', name: 'Silver Fleet’s Bane', counter: 'galleon', at: [1], hidden: true, tier: 'silver', what: 'a treasure galleon beaten', titles: ['the Bane of the Silver Fleet'] },
   { id: 'seawolf', name: 'Sea Wolf', counter: 'wolf', at: [4], hidden: true, tier: 'silver', what: 'enemies beaten in one day', titles: ['the Sea Wolf'] },
+  { id: 'leviathan', name: 'Leviathan Slayer', counter: 'creatures', at: [1], hidden: true, tier: 'gold', what: 'a legendary creature of the deep slain', titles: ['the Leviathan Slayer'] },
   { id: 'penniless', name: 'Penniless', counter: 'beggar', at: [1], hidden: true, tier: 'bronze', mock: true, what: 'a career ended as a beggar', titles: ['the Penniless'] },
 ];
 export const BADGE_BY_ID = Object.fromEntries(BADGES.map(b => [b.id, b]));

@@ -125,6 +125,7 @@ export class Discoveries {
     if ((g.audio?.combat || 0) > 0.12 || g.cameraRig?.engaged) return false;
     if ((g.sky?.storm || 0) > 0.5 || /^storm/.test(p.weatherKind || '')) return false;
     if (g.hud?.hints?._inPrologue?.()) return false;
+    if (g.creatures?.active) return false;   // a legendary creature about: no other call
     for (const s of g.ships) if (s !== p && !s.sinking && s.alive !== false && g.combat?.isHostile?.(p, s) && s.position.distanceTo(p.position) < 1500) return false;
     return true;
   }
@@ -356,6 +357,7 @@ export class Discoveries {
 
   // ---------------- marker (compass, minimap) ----------------
   _mark(p) {
+    const cm = this.game.creatures?.marker; if (cm) { this.marker = cm; return; }   // a creature about: the compass points at it
     const e = this.enc;
     if (e) { this.marker = { x: e.x, z: e.z, kind: e.kind, name: ENCOUNTERS[e.kind].label, enc: true }; return; }
     const d = this.state, P = p.position;

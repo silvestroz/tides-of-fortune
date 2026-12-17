@@ -155,6 +155,7 @@ export class Badges {
     ev.on('sneak:end', ({ kind, result } = {}) => { if (kind === 'escape' && result?.outcome === 'success') this._add('escapes'); });
     ev.on('career:mutiny', ({ choice, won } = {}) => { if (choice === 'duel' && won) this._add('mutinies'); });
     ev.on('trade', d => { if (d?.side === 'sell' && d.profit > 0) this._add('profit', d.profit); });
+    ev.on('creature:slain', () => this._add('creatures'));
     ev.on('crew:rescued', ({ count } = {}) => { if (count > 0) this._add('rescued', count); });
     ev.on('encounter:resolved', ({ kind, men } = {}) => { if (kind === 'castaways' && men > 0) this._add('rescued', men); else this.evaluate(); });
     ev.on('career:mission', ({ mission: m, status } = {}) => {
