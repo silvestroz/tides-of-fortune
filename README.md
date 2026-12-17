@@ -106,7 +106,11 @@ in hand, take a town by storm with your crew, or slip past the guards of a hosti
   texture.
 - **Sky and weather**: a full day-night cycle with sunrises, sunsets and starry nights, image-based lighting that
   follows the sky, clouds lit from below at dusk, squalls and storms that drift across the sea, and a wind that
-  holds for a few minutes then shifts by 30–90°, called by the lookout (`src/world/windShift.js`).
+  holds for a few minutes then shifts by 30–90°, called by the lookout (`src/world/windShift.js`). The wind's force
+  varies from region to region (rare flat calms, working breezes, fresh patches; `src/world/windForce.js`), squalls
+  freshen it and thicken the air, and storms form within reach, load the sky and are called by the lookout (earlier
+  with a barometer) so they can be skirted or ridden on purpose: a gale and a heavy sea in their ring, a damaging eye
+  wall that carries the ship round, and a calm at the very centre (`src/world/weatherZones.js`).
 - **Islands and towns**: relief baked in parallel by Web Workers during loading, instanced vegetation, procedural
   towns and fortresses cut into 60 m blocks so that only the useful part is drawn into the shadows.
 - **Ships**: 27 types built from 6 parametric base designs. Hand-painted planking textures generated per type, wear
@@ -255,6 +259,7 @@ a doorway, behind barrels or in a haystack, and K to knock out a guard from behi
 | `?shot=<scene>` | open a showcase scene: `ocean`, `sky`, `weather`, `ships`, `islands`, `sailing`, `combat`, `hud`, `port`, `village`, `duel`, `worldmap`, `sealife`, `landbattle`, `sneak`, `overview` |
 | `?tod=17.5` | fixed time of day |
 | `?weather=clear` / `cloudy` / `storm` | fixed weather |
+| `?weatherlive=1` | living weather (wind force, storms forming and called) under automation; tests use it |
 | `?sealife=dolphins` | spawn sea life (`dolphins`, `whale`, `flyfish`, `turtle`, `ray`, `bait`) |
 | `?start=<port id>` | start port (default Port Royal) |
 

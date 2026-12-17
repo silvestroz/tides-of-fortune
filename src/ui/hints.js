@@ -217,7 +217,7 @@ export class Hints {
     if ((p.hull ?? 1) < (p.hullMax || 1) * Math.min(0.85, cap) || (p.sails ?? 1) < 0.78) this.trigger('repair');
     const st = g.state || {}, cargo = Object.values(st.cargo || {}).reduce((a, q) => a + (q || 0), 0);
     if (cargo > 0 || (p.loadSpeedF ?? 1) < 0.999) this.trigger('hold');
-    if (/^storm/.test(p.weatherKind || '')) this.trigger('storm');
+    if (/^storm/.test(p.weatherKind || '') || g.weatherZones?.stormNear) this.trigger('storm');   // also when one is called
     const sh = h?.shoal?._state; if (sh && sh !== 'off') this.trigger('shoal');
   }
 
