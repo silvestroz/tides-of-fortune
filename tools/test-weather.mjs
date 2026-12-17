@@ -56,6 +56,11 @@ if (process.argv.includes('--browser') || process.argv.includes('--shots')) {
       return zn;
     };
     W.hold = (zn, dx, dz) => { zn.x = g.player.position.x + dx; zn.z = g.player.position.z + dz; };
+    // open water, 1.5 km clear of land all round (no grounding in the drift)
+    W.openSea = () => { const p = g.player;
+      for (let k = 0; k < 400; k++) { const x = ((k * 7919) % 12000) - 6000, z = ((k * 3571) % 12000) - 6000;
+        let clear = true; for (let a = 0; a < 16 && clear; a++) for (const d of [0, 500, 1000, 1500]) if (g.islands.isLand(x + Math.cos(a * 0.39) * d, z + Math.sin(a * 0.39) * d, 30)) { clear = false; break; }
+        if (clear) { p.position.x = x; p.position.z = z; g.cameraRig?.snap?.(); break; } } };
     W.run = (sec, each) => { for (let i = 0; i < sec * 30; i++) { g.step(1 / 30); each?.(); } };
   };
 
@@ -69,11 +74,7 @@ if (process.argv.includes('--browser') || process.argv.includes('--shots')) {
     await ev(() => {
       const g = window.__game, W = g.__w, p = g.player;
       for (const z of g.weatherZones.zones) if (z.kind === 'squall') { z.x = -7000; z.z = -7000; z.life = 9999; }   // squalls out of the way
-      // open water, 1.5 km clear of land all round (no grounding in the drift), sails furled (the ship stays put)
-      for (let k = 0; k < 400; k++) { const x = ((k * 7919) % 12000) - 6000, z = ((k * 3571) % 12000) - 6000;
-        let clear = true; for (let a = 0; a < 16 && clear; a++) for (const d of [0, 500, 1000, 1500]) if (g.islands.isLand(x + Math.cos(a * 0.39) * d, z + Math.sin(a * 0.39) * d, 30)) { clear = false; break; }
-        if (clear) { p.position.x = x; p.position.z = z; break; } }
-      p.sailSetting = 0; p.speed = 0;
+      W.openSea(); p.sailSetting = 0; p.speed = 0;   // sails furled: the ship stays put
       const w = g.wind.angle, S = W.S = W.place('storm', 0);
       S.x = p.position.x - Math.sin(w) * (S.R + 1500); S.z = p.position.z + Math.cos(w) * (S.R + 1500);
       W.out = {};
@@ -139,16 +140,22 @@ if (process.argv.includes('--browser') || process.argv.includes('--shots')) {
 
   if (process.argv.includes('--shots')) {
     const fs = await import('node:fs'); fs.mkdirSync('shots', { recursive: true });
-    const { page, errors } = await open('&weatherlive=1&tod=14');
+    const { page, errors } = await open('&weatherlive=1');
     await page.evaluate(HELP);
-    const scene = async (name, js, wait = 14000) => {
-      await page.evaluate(js); await page.waitForTimeout(wait);
-      await page.screenshot({ path: `shots/weather-${name}.png` }); console.log('     shot shots/weather-' + name + '.png');
+    await page.evaluate(() => { const g = window.__game; g.sky.setTimeOfDay?.(14); g.sky.dayLengthSeconds = 1e7; g.__w.openSea(); });
+    // place the weather, fast-forward 30 game-seconds (the cell pinned to the ship: sky, fog and sea settle), then capture
+    const scene = async (name, js) => {
+      await page.evaluate(js);
+      for (let k = 0; k < 3; k++) await page.evaluate(() => window.__game.__w.run(10, window.__game.__w.pin));
+      await page.waitForTimeout(4000);
+      await page.screenshot({ path: `shots/weather-${name}.png`, timeout: 180000 }); console.log('     shot shots/weather-' + name + '.png');
     };
     await page.evaluate(() => { const g = window.__game; for (const z of g.weatherZones.zones) { z.x = -7000; z.z = 7000; z.life = 9999; } });
-    await scene('squall', () => { const W = window.__game.__w, Q = W.place('squall', 120); W.q = Q; });
-    await scene('approach', () => { const g = window.__game, W = g.__w; W.q.x = -7000; const S = W.place('storm', 0); S.x += Math.sin(g.player.heading) * (S.R + 900); S.z -= Math.cos(g.player.heading) * (S.R + 900); });
-    await scene('eye', () => { const g = window.__game, W = g.__w, S = W.place('storm', 0); S.x += Math.sin(g.player.heading) * S.R * 0.3; S.z -= Math.cos(g.player.heading) * S.R * 0.3; }, 22000);
+    const at = (kind, ahead) => `(() => { const g = window.__game, W = g.__w, p = g.player; W.z?.x != null && (W.z.x = -7000, W.z.z = 7000);
+      const Z = W.z = W.place('${kind}', 0); const f = ${ahead}; W.pin = () => { const h = p.heading; Z.x = p.position.x + Math.sin(h) * f(Z); Z.z = p.position.z - Math.cos(h) * f(Z); }; W.pin(); })()`;
+    await scene('squall', at('squall', '(Z) => 60'));
+    await scene('approach', at('storm', '(Z) => Z.R + 900'));
+    await scene('eye', at('storm', '(Z) => Z.R * 0.3'));
     ok(errors.length === 0, 'shots: zero console errors ' + errors.slice(0, 3).join(' | '));
   }
   await browser.close();
