@@ -162,3 +162,27 @@ export function retireTrade(score) {
   for (const t of RETIRE_TRADES) if (score >= t[0]) r = t;
   return { min: r[0], title: r[1], text: r[2], next: RETIRE_TRADES[RETIRE_TRADES.indexOf(r) + 1] || null };
 }
+
+// ---- Renown and loot: a Top 10 captain's bounty and strongbox grow with his renown on the day he falls.
+// t = clamp((fame − from) / span, 0, cap); bounty = goldBonus[0] + (goldBonus[1] − goldBonus[0]) × t^curve,
+// × (1 + topBonus) for the n° 1, × a draw in [1 − jitter, 1 + jitter]. With the defaults:
+//   renown 55 → ~2,600 · 100 → ~3,400 · 165 → ~4,300 · 225 → ~5,100 · 300 → ~6,000 · 400 → ~7,200 · 500+ → ~8,300
+//   (ceiling, t = 1.8); the n° 1 ×1.15 (6,900 at 300). Before: a flat draw in 2,500–6,000 whatever the captain.
+// His strongbox (boarding spoils, src/game/boarding.js) × lootMul = 1 + loot × min(t, cap): ×1.0 at 55, ×1.6 at 300,
+// ×2.1 at the ceiling. Ordinary pirates have no renown of their own: their loot follows their ship class only.
+export const FAME_LOOT = { from: 50, span: 250, cap: 1.8, curve: 0.85, topBonus: 0.15, jitter: 0.08, loot: 0.6 };
+const fameT = fame => Math.max(0, Math.min(FAME_LOOT.cap, ((fame || 0) - FAME_LOOT.from) / FAME_LOOT.span));
+export function lordBounty(fame, rank = 10, rnd = Math.random) {
+  const [a, b] = LORD_TUNING.goldBonus;
+  const base = a + (b - a) * Math.pow(fameT(fame), FAME_LOOT.curve);
+  return Math.round(base * (rank === 1 ? 1 + FAME_LOOT.topBonus : 1) * (1 + (rnd() * 2 - 1) * FAME_LOOT.jitter) / 10) * 10;
+}
+export const lordLootMul = fame => 1 + FAME_LOOT.loot * fameT(fame);
+
+// ---- Wreck salvage (src/game/salvage.js): a ship that goes down within sight leaves a wreck that can be salvaged for
+// `life` s of game time, by a ship carrying the Carpenter (he knows where to cut into a hull), stopped (speed
+// < stopSpeed m/s) within reachR m (+ half her length) for workS s. Loot: a share of what a boarding would have given
+// (boardingSpoils): goldShare of the strongbox (× lordLootMul for a Top 10 captain), goodsShare of her largest lot and
+// of her provisions. A boarded prize gives ~4× more gold plus her goods, men and hull: sinking never pays better.
+export const SALVAGE = { life: 120, max: 5, sightR: 2600, reachR: 55, stopSpeed: 1.6, workS: 6, needs: 'carpenter',
+  goldShare: [0.18, 0.28], goodsShare: 0.25, barrelsEvery: 18 };

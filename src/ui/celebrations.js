@@ -59,7 +59,7 @@ export const SALE = { minProfit: 1000, minMargin: 0.25, settle: 1.5 };
 // order of the events of one moment: the misfortune first, then the deed, its honours, the small finds
 const STORY = { dark: 0, medium: 1, large: 2, small: 3 };
 const LEVELS = new Set(['small', 'medium', 'large', 'dark']);
-const ECHOED = new Set(['boarding:end', 'career:mission', 'career:promote', 'lord:defeated', 'treasure:dug', 'treasure:piece', 'career:mutiny', 'discovery:found', 'encounter:resolved']);
+const ECHOED = new Set(['boarding:end', 'career:mission', 'career:promote', 'lord:defeated', 'treasure:dug', 'treasure:piece', 'career:mutiny', 'discovery:found', 'encounter:resolved', 'salvage:done']);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -124,6 +124,7 @@ export class Celebrations {
     ev.on('encounter:resolved', ({ title, sub, icon, gold, celebrate } = {}) => {
       if (celebrate !== false) this._from('encounter:resolved', 'small', { title: title || 'Hauled up from the sea', sub: sub || '', icon: icon || 'net', gold: gold || 0, sound: 'small', useEcho: false });
     });
+    ev.on('salvage:done', ({ title, sub, gold } = {}) => this._from('salvage:done', 'small', { title: title || 'Salvage from a wreck', sub: sub || '', icon: 'wreck', gold: gold || 0, sound: 'small', useEcho: false }));
     ev.on('career:promote', ({ title, acres } = {}) => this._from('career:promote', 'large', { eyebrow: 'Promoted to the rank of', title: title || 'a new rank', icon: 'crown', sub: acres ? `With a grant of ${fmtInt(acres)} acres` : '', useEcho: false }));
     ev.on('lord:defeated', ({ id } = {}) => {
       const l = game.lords?.def?.(id);

@@ -21,7 +21,7 @@
 // (state.lordsLairs = LAIRS.version). No captain puts to sea while the player is in guarded waters; the avenging
 // pirate is the highest captain whose class fits under the pirate cap of the player's zone + 1, and he appears
 // outside guarded waters.
-import { PIRATE_LORDS, LORD_TUNING, LORD_WORLD } from '../data/fortune.js';
+import { PIRATE_LORDS, LORD_TUNING, LORD_WORLD, lordBounty } from '../data/fortune.js';
 import { SHIP_SPECS } from '../ships/shipModel.js';
 import { GUARDED, LAIRS, ZONE_TIERS, capFor } from '../data/seaZones.js';   // sea tiers
 import { classOf } from '../data/shipTypes.js';
@@ -330,7 +330,8 @@ export class PirateLords {
     const before = this.playerRank();
     Object.assign(e, { defeated: true, how, date: { ...s.date }, dayNum: this.today, rankAt, fameAt: e.fame });
     succession(s, l.id, rankAt, this.today);
-    const gold = Math.round(LORD_TUNING.goldBonus[0] + Math.random() * (LORD_TUNING.goldBonus[1] - LORD_TUNING.goldBonus[0]));
+    const gold = lordBounty(e.fameAt, rankAt);   // grows with his renown on the day (src/data/fortune.js FAME_LOOT)
+    e.bounty = gold;
     s.gold += gold; s.plunder = (s.plunder || 0) + Math.round(gold * 0.5);
     const it = g.fortune?.giveRandomItem?.(2);
     const after = this.playerRank();

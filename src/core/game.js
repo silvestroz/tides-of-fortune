@@ -48,7 +48,8 @@ import { LandBattle } from '../game/landbattle/landBattle.js';   // town attacks
 import { Sneak } from '../game/sneak/sneak.js';                  // infiltration / prison escape
 import { installGpuProbe } from './gpuProbe.js';                   // propose the ultra tier on strong GPUs
 import { SeaLife } from '../world/seaLife.js';                    // dolphins, whale, flying fish, turtle, ray
-import { Discoveries } from '../game/discoveries.js';             // the lookout's finds: places and things adrift
+import { Discoveries } from '../game/discoveries.js';
+import { Salvage } from '../game/salvage.js';                     // wrecks of ships sunk within sight, salvaged with the carpenter             // the lookout's finds: places and things adrift
 import { Badges } from '../game/badges.js';   // achievement badges and titles, kept across careers
 import { Photo } from '../ui/photo.js';       // P: a picture of the 3D view, for the captain's feed
 import { Feed } from '../ui/feed.js';         // the captain's feed on the title screen
@@ -153,6 +154,7 @@ export class Game {
     this.sneak = this.addSystem(new Sneak(this));             // mode 'sneak'
     this.seaLife = QUALITY.tier === 'low' ? null : this.addSystem(new SeaLife(this));   // rare sea animals
     this.discoveries = this.addSystem(new Discoveries(this));   // places and things adrift called out by the lookout
+    this.salvage = this.addSystem(new Salvage(this));           // wrecks that can be salvaged for a while
     this.badges = new Badges(this); this.bootMark('Badges');   // badges and titles (game.badges), counted on events
     this.photo = new Photo(this);   // P: picture of the 3D view, copied inside the frame (see frame())
     this.feed = new Feed(this);     // captain's feed: fetched once the title is shown, idle time

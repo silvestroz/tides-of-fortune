@@ -29,7 +29,7 @@ import { GOODS } from '../data/world.js';
 import { SHIP_TYPES } from '../data/shipTypes.js';
 import { a, fmtInt, theShip, shipDesc, theName, ofName } from '../core/i18n.js';
 import { isKey } from '../core/keys.js';
-import { SPECIALISTS } from '../data/fortune.js';
+import { SPECIALISTS, lordLootMul } from '../data/fortune.js';
 import { itemName } from './fortune.js';
 import { isAssist } from '../data/assist.js';   // “Assisted” mode: boarding carried without a duel
 
@@ -168,6 +168,7 @@ export class Boarding {
   _captureScreen(player, enemy, res) {
     const g = this.game, st = g.state;
     const sp = this.spoils = boardingSpoils(enemy.type, Math.random, { crewEnemy: enemy.crew, crewPlayer: player?.crew, role: enemy.role });
+    if (enemy.lordId && !sp._fame) { sp._fame = true; sp.gold = Math.round(sp.gold * lordLootMul(g.state.lords?.[enemy.lordId]?.fame)); }   // a famous captain's strongbox
     if (enemy.treasure && !sp._treasure) { sp._treasure = true; sp.gold += 4000 + Math.round(Math.random() * 4000); }   // treasure galleon
     const recruits = sp.recruits;
     const fleetFull = (st.fleet?.length || 0) >= 7;

@@ -239,6 +239,20 @@ export class Minimap {
       if (!out) { ctx.setLineDash([u * 0.5, u * 0.4]); ctx.beginPath(); ctx.arc(0, 0, u * 2, 0, TAU); ctx.stroke(); }
       ctx.restore();
     }
+    // wrecks that can still be salvaged (game.salvage.wrecks): a dark hull and mast, ringed while time remains
+    const wr = g.salvage?.wrecks;
+    if (wr?.length && p) {
+      const u = s / (this.expanded ? 70 : 30);
+      for (const w of wr) {
+        const [wx, wz] = W(w.x, w.z);
+        if (Math.hypot(wx - R, wz - R) > R * 0.9) continue;
+        ctx.save(); ctx.translate(wx, wz); ctx.lineWidth = Math.max(1.2, s / 170); ctx.strokeStyle = '#2a1406'; ctx.fillStyle = '#6b4424';
+        ctx.beginPath(); ctx.moveTo(-u * 1.3, 0); ctx.lineTo(u * 1.3, 0); ctx.lineTo(u * 0.8, u * 0.7); ctx.lineTo(-u * 0.8, u * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(u * 0.2, 0); ctx.lineTo(-u * 0.5, -u * 1.4); ctx.stroke();
+        ctx.strokeStyle = '#f2c64a'; ctx.beginPath(); ctx.arc(0, u * 0.1, u * 2, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, 1 - w.t / w.life)); ctx.stroke();
+        ctx.restore();
+      }
+    }
     // edge burn
     const vg = ctx.createRadialGradient(R, R, R * 0.7, R, R, R);
     vg.addColorStop(0, 'rgba(90,50,10,0)'); vg.addColorStop(1, 'rgba(90,50,10,0.45)');
