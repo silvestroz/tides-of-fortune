@@ -113,7 +113,7 @@ export class Discoveries {
   }
   counts() { return { ...this.state.counts }; }
   stats() { return { sailT: this.sailT, next: this._next, last: this._last, enc: this.enc ? { kind: this.enc.kind, x: this.enc.x, z: this.enc.z, t: this.enc.t } : null, marker: this.marker, calls: this.state.calls, misses: this.misses, art: this.art.counts() }; }
-  range() { return DISCOVERY.sightR * (this.game.fortune?.fx?.viewMul ?? 1); }
+  range() { return DISCOVERY.sightR * (this.game.fortune?.fx?.viewMul ?? 1) * (this.game.weatherZones?.visibility ?? 1); }   // mist shortens it
   _tier(x, z) { return this.game.seaZones?.tierAt?.(x, z) ?? 2; }
   _reward(x, z) { return ZONE_TIERS[this._tier(x, z)]?.reward ?? 1; }
   _rng() { const d = this.state; d.n++; return mulberry32((d.seed ^ Math.imul(d.n, 2654435761)) >>> 0); }

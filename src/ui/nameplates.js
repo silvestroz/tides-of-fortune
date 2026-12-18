@@ -160,7 +160,7 @@ export class Nameplates {
     const W = innerWidth, H = innerHeight;
     const seen = new Set();
     // longue-vue (lot 4, game.fortune.fx.viewMul ×1,25 / ×1,5): ships are identified farther away too
-    const R = 1400 * (g.fortune?.fx?.viewMul ?? 1), fade0 = R - 300;
+    const R = 1400 * (g.fortune?.fx?.viewMul ?? 1) * (g.weatherZones?.visibility ?? 1), fade0 = R - 300;
     const hov = this.hovered = on ? null : this._hover(R);
     if (on || hov) {
       cam.updateMatrixWorld();

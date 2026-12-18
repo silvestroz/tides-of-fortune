@@ -258,7 +258,8 @@ export class Audio {
 
     // weather: storm cells and sky storm drive wind, rain, swells
     const wk = p?.weatherKind, sky = g.sky;
-    const storm = Math.max(fin(sky?.storm, 0), wk === 'storm-eye' ? 1 : wk === 'storm-edge' ? 0.65 : wk === 'squall' ? 0.25 : 0);
+    // the calm centre of a storm (weatherZones 'storm-calm') goes quiet under the overcast: rain and wind fall away
+    const storm = wk === 'storm-calm' ? 0.15 : Math.max(fin(sky?.storm, 0), wk === 'storm-eye' ? 1 : wk === 'storm-edge' ? 0.65 : wk === 'squall' ? 0.25 : 0);
     this.storm = storm;
     const rainT = Math.max(fin(sky?.rainIntensity, 0), wk === 'squall' ? 0.5 : 0, storm * 0.9);
     this.rainGain.gain.setTargetAtTime(menu ? 0 : Math.min(0.3, rainT * 0.3), t, 0.8);

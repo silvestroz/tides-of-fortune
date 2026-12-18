@@ -111,7 +111,7 @@ ville hostile.
   calme sur les hauts-fonds, sillages d'écume dessinés dans une texture.
 - **Ciel et météo** : un cycle jour-nuit complet avec levers, couchers et nuits étoilées, un éclairage d'ambiance
   qui suit le ciel, des nuages éclairés par-dessous au crépuscule, des grains et des tempêtes qui se déplacent sur
-  la mer, un vent qui tourne lentement.
+  la mer, un vent qui tient quelques minutes puis saute de 30 à 90°, annoncé par la vigie (`src/world/windShift.js`).
 - **Îles et villes** : relief cuit en parallèle par des Web Workers pendant le chargement, végétation instanciée,
   villes et forts procéduraux découpés en blocs de 60 m pour que seule la partie utile soit dessinée dans les
   ombres.

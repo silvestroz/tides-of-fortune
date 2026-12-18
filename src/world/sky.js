@@ -17,6 +17,8 @@
 //   sky.sunVisibility 0..1 (sun disc not hidden by storm / below horizon) — used by post god-rays
 //   sky.dayLengthSeconds  real seconds per in-game 24 h when time auto-advances (normal play only)
 //   sky.autoAdvance   bool (false when ?tod or ?shot is set)
+//   game.wind.target  when set (living weather, src/world/weatherZones.js) the wind speed and sea state ease to it;
+//                     weatherZones.mist (0..1, local squall / storm) thickens the fog
 //   ?tod=h forces time;  ?weather=clear|cloudy|storm forces weather at startup.
 // Timeline: sunrise 6.0, sunset ~19.4 (19.2 = sun touching the horizon), solar noon 12.7, max elevation ~66°.
 // Global aerial-perspective fog is installed by ./sky/atmosphere.js (patches fog chunks; scene.fog is a FogExp2).
@@ -221,7 +223,7 @@ export class Sky {
     fog.color.copy(this.fogColor);
     // de-haze at altitude (tactical / aerial views keep saturation)
     const camAlt = THREE.MathUtils.smoothstep(g.camera.position.y, 40, 500);
-    fog.density = this.fogBaseDensity * (0.85 + pal.haze * 0.2) * (1 + w.storm * 3.2 + w.rain * 1.2) * (1 - 0.6 * camAlt * (1 - w.storm));
+    fog.density = this.fogBaseDensity * (0.85 + pal.haze * 0.2) * (1 + w.storm * 3.2 + w.rain * 1.2 + (g.weatherZones?.mist || 0) * 2.2) * (1 - 0.6 * camAlt * (1 - w.storm));
     ATMOS.sunDir.x = this.sunDir.x; ATMOS.sunDir.y = this.sunDir.y; ATMOS.sunDir.z = this.sunDir.z;
     // fog toward the sun warms like the sky band + Mie glow (approximation of the dome's horizon)
     const bandW = (0.35 + 0.65 * lowSun) * THREE.MathUtils.smoothstep(this.sunElevation, -20, -1) * (1 - w.overcast * 0.7);
@@ -268,7 +270,13 @@ export class Sky {
     const w = this.w, tw = this.wTarget;
     for (const key of ['coverage', 'cirrus', 'overcast', 'rain', 'storm']) w[key] += (tw[key] - w[key]) * k;
     this.clouds.setCoverage(tw.coverage);
-    if (dt > 0) {
+    if (dt > 0 && g.wind.target != null) {
+      // living weather (src/world/weatherZones.js) owns the force: game.wind.target (m/s) at the player; the sky eases
+      // the wind to it and raises the sea with it (a gale heaps a big swell, a calm lays it down)
+      g.wind.speed += (g.wind.target - g.wind.speed) * k * 0.5;
+      if (g.ocean) g.ocean.seaState += (THREE.MathUtils.clamp((g.wind.target - 4) / 16, 0.1, 1) - g.ocean.seaState) * k * 0.5;
+      this._fromStorm = true;
+    } else if (dt > 0) {
       const targetWind = tw.wind ? Math.max(this._baseWind ?? 9, tw.wind) : this._baseWind;
       if (targetWind != null && this.weather !== 'clear') g.wind.speed += (targetWind - g.wind.speed) * k * 0.5;
       else if (targetWind != null && this.weather === 'clear' && Math.abs(g.wind.speed - targetWind) > 0.05 && this._fromStorm) g.wind.speed += (targetWind - g.wind.speed) * k * 0.5;
