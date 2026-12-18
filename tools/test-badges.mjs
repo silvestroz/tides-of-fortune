@@ -45,9 +45,9 @@ const fresh = () => { mem.clear(); full = false; };
 const earned = g => Object.fromEntries(Object.entries(g.badges.store.earned).map(([k, v]) => [k, v.tier]));
 const evs = (g, k) => g.log.filter(e => e[0] === k).map(e => e[1]);
 
-ok('table: 23 badges in three tiers + 4 hidden, thresholds rising, a title at silver and gold, art for each', () => {
-  assert.strictEqual(BADGES.length, 27);
-  assert.strictEqual(BADGES.filter(b => b.hidden).length, 4);
+ok('table: 23 badges in three tiers + 5 hidden, thresholds rising, a title at silver and gold, art for each', () => {
+  assert.strictEqual(BADGES.length, 28);
+  assert.strictEqual(BADGES.filter(b => b.hidden).length, 5);
   assert.strictEqual(new Set(BADGES.map(b => b.id)).size, BADGES.length);
   for (const b of BADGES) {
     assert.ok(COUNTERS[b.counter], `${b.id}: counter ${b.counter}`);

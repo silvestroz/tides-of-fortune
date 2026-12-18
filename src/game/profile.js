@@ -82,7 +82,7 @@ export class Profile {
     ev.on('lord:defeated', () => this.note('hunt', W.lord, 'lords'));
     // hooks for systems built elsewhere (wrecks, sea creatures): any 'salvage:*' / 'creature:*' event
     ev.onAny?.((name, d) => {
-      if (name.startsWith('salvage:')) { if (d?.result !== 'fail' && d?.ok !== false && !/:(start|fail|lost|sighted)$/.test(name)) this.note('salvage', num(d?.points) || W.salvage, 'wrecks'); }
+      if (name.startsWith('salvage:')) { if (d?.result !== 'fail' && d?.ok !== false && !/:(start|fail|lost|sighted|wreck)$/.test(name)) this.note('salvage', num(d?.points) || W.salvage, 'wrecks'); }
       else if (name.startsWith('creature:')) {
         if (/:(killed|defeated|slain)$/.test(name) || d?.killed || d?.defeated || WIN.has(d?.result)) this.note('hunt', num(d?.points) || W.creature, 'creatures');
       }

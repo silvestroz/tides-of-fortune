@@ -510,6 +510,9 @@ export class LivingWorld {
     if (nk) out.push(nk);
     const sty = this._styleTalk(seed);   // the player's style at sea (its own generator)
     if (sty) out.push(sty);
+    // legendary creatures: the player's deed, or a whaler's myth naming a perilous sea (src/game/creatures.js)
+    const cr = g.creatures?.rumour?.(port, mulberry32(seed + 7717));
+    if (cr) out.push(cr);
     // wars and news
     const recent = s.news.filter(x => now - x.day < 80);
     if (recent.length) out.push({ who: 'the barman', text: recent[Math.floor(r() * Math.min(3, recent.length))].text });
