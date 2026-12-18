@@ -13,7 +13,7 @@ export const VILLAGE = {
   enterR: 400,
   repair: { mul: 1.4, hullCap: 0.9, hullHours: 6, sailHours: 3 },
   trade: { sellK: 0.72, buyK: 0.76 },
-  men: { range: [3, 8], perDay: 1, cost: 20 },
+  men: { range: [3, 8], perDay: 1.5, cost: 20 },
   news: { radius: 5000, lairR: 6500 },
 };
 

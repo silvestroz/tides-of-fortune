@@ -119,7 +119,7 @@ export class Game {
     this.player = null;       // the player's Ship
     this.state = {            // career / life-sim state (phase 2 expands this)
       name: 'Captain', gold: 1200, crew: 40, food: 60, rank: {}, reputation: {},
-      date: { year: 1660, month: 6, day: 1 }, fleet: [], cargo: {},
+      date: { year: 1660, month: 6, day: 1 }, dayLen: 360, fleet: [], cargo: {},
     };
     this.systems = [];
 

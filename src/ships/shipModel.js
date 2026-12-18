@@ -46,7 +46,7 @@ import { HullShape } from './art/hullShape.js';
 import { GeoBuilder, buildClock } from './art/builder.js';
 import { buildHullSteps } from './art/hull.js';
 import { buildRigSteps } from './art/rig.js';
-import { makeHullMaterial, makeSailMaterial, makeFlagMaterial, updateGlobals, GLOBAL } from './art/materials.js';
+import { makeHullMaterial, makeSailMaterial, makeFlagMaterial, updateGlobals, GLOBAL, NIGHT_SHIP } from './art/materials.js';
 import { buildFlagGeometry, getCrewGeometry, getCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial } from './art/extras.js';
 import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
@@ -433,7 +433,8 @@ export function buildShipModel(type, opts = {}) {
     hu.uLampA.value.set(c.x, c.y, c.z, 4.5 + spec.length * 0.09);
   }
   if (info.lights[0]) hu.uLampB.value.set(info.lights[0].x, info.lights[0].y, info.lights[0].z, 5 + spec.length * 0.08);
-  su.uLampA.value = hu.uLampA.value; su.uLampB.value = hu.uLampB.value;
+  su.uLampA.value = hu.uLampA.value; su.uLampB.value = hu.uLampB.value; su.uLit = hu.uLit;
+  const lampBase = [hu.uLampA.value.w, hu.uLampB.value.w];
   // detailed ships (QUALITY.shipDetail): the lanterns reach a little farther and their flame flickers, as a pool
   // that breathes on hull and sails alike (the two materials share these vectors)
   const lampReach = QUALITY.shipDetail ? [hu.uLampA.value.w * LAMP_REACH_DETAIL, hu.uLampB.value.w * LAMP_REACH_DETAIL] : null;
@@ -513,9 +514,18 @@ export function buildShipModel(type, opts = {}) {
         if (w) { hu.uWP.value.set(w[0], w[1], w[2], Math.max(1, w[3])); hu.uWQ.value.set(w[4], w[5], Math.max(0.5, w[6]), 0); hu.uWH.value.set(w[7], w[8], w[9], w[10]); }
         else { hu.uWP.value.set(0, 0, 0, 1); hu.uWH.value.set(0, 0, 0, 0); } }
       glowGeo.setDrawRange(0, hu.uSea.value ? Infinity : info.sternLanterns.length);   // deck lantern: sea only
-      if (lampReach && hu.uSea.value && GLOBAL.uNight.value > 0) {
-        const f = (a) => 1 + 0.05 * Math.sin(t * 11 + a) + 0.035 * Math.sin(t * 23 + a * 2.3) + 0.03 * Math.sin(t * 5.3 + a * 0.7);
-        hu.uLampA.value.w = lampReach[0] * f(lampPhase); hu.uLampB.value.w = lampReach[1] * f(lampPhase + 1.7);
+      // night readability (NIGHT_SHIP): 1 for the player's ship and ships within `near` m of it, 0 beyond `far`
+      let lit = 0;
+      if (hu.uSea.value && GLOBAL.uNight.value > 0) {
+        const pg = window.__game?.player?.model?.group;
+        if (pg === group) lit = 1;
+        else if (pg) { const dd = pg.position.distanceTo(group.position); lit = 1 - THREE.MathUtils.smoothstep(dd, NIGHT_SHIP.near, NIGHT_SHIP.far); }
+      }
+      hu.uLit.value = lit;
+      if (hu.uSea.value && GLOBAL.uNight.value > 0) {
+        const rk = 1 + NIGHT_SHIP.reach * lit;
+        const f = lampReach ? (a) => 1 + 0.05 * Math.sin(t * 11 + a) + 0.035 * Math.sin(t * 23 + a * 2.3) + 0.03 * Math.sin(t * 5.3 + a * 0.7) : () => 1;
+        hu.uLampA.value.w = (lampReach ? lampReach[0] : lampBase[0]) * f(lampPhase) * rk; hu.uLampB.value.w = (lampReach ? lampReach[1] : lampBase[1]) * f(lampPhase + 1.7) * rk;
       }
       // distant level with its own hysteresis: lighter hull geometry, the same sails, no ensign staff (a tenth of a
       // pixel wide), sails and flags culled against the view like the hull (their animation moves them a few pixels

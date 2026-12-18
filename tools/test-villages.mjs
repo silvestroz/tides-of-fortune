@@ -102,7 +102,7 @@ const r2 = await page.evaluate(() => {
   const v = g.islands.getVillage('v_cayman'), p = g.player;
   out.left = !V.isOpen && g.mode === 'sail' && Math.hypot(p.position.x - v.harborPoint.x, p.position.z - v.harborPoint.z) < 5;
   out.saved = !!localStorage.getItem('tof.save.v1');
-  // pool of men: one more the next day
+  // pool of men: 1.5 more per day since the 360 s day (fraction carried): 1 or 2 the next day
   const st = g.state; st.date = { ...st.date, day: st.date.day + 1 };
   out.menNext = V.menOffer(v).avail;
   // chart: villages layer
@@ -112,7 +112,7 @@ const r2 = await page.evaluate(() => {
   return out;
 });
 chk(r2.left && r2.saved, `Échap : ancre levée au mouillage (${r2.left}), sauvegarde (${r2.saved})`);
-chk(r2.menNext === 1, `le lendemain : ${r2.menNext} pêcheur prêt`);
+chk(r2.menNext >= 1 && r2.menNext <= 2, `le lendemain : ${r2.menNext} pêcheur(s) prêt(s)`);
 chk(r2.mapHits === 6, `carte : ${r2.mapHits} villages au calque`);
 chk(!errors.length, `console : ${errors.length ? errors.slice(0, 5).join(' | ') : 'aucune erreur'}`);
 await browser.close();

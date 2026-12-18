@@ -2,7 +2,7 @@
 // Waterline foam skirt: buildFoamGeometry(H), makeFoamMaterial() (userData.u: uSpeed and the hull's local sea
 // surface). The wake astern is not part of the ship: it is foam of the sea itself (src/world/ocean/wakes.js).
 import * as THREE from 'three';
-import { GLOBAL, SEA_GLSL } from './materials.js';
+import { GLOBAL, SEA_GLSL, NIGHT_SHIP } from './materials.js';
 
 // ---------------------------------------------------------------- flags
 // hoists: [{ pos: Vector3, kind: 0 ensign | 1 pennant | 2 jack, L, H }]
@@ -137,16 +137,16 @@ let _glowMat = null;
 export function getGlowMaterial() {
   if (_glowMat) return _glowMat;
   _glowMat = new THREE.ShaderMaterial({
-    uniforms: { uTex: { value: glowTex() }, uNight: GLOBAL.uNight, uTime: GLOBAL.uTime },
+    uniforms: { uTex: { value: glowTex() }, uNight: GLOBAL.uNight, uTime: GLOBAL.uTime, uGlowPx: { value: NIGHT_SHIP.glowPx } },
     vertexShader: /* glsl */`
-      attribute float aSize; uniform float uNight; uniform float uTime; varying float vA;
+      attribute float aSize; uniform float uNight; uniform float uTime; uniform float uGlowPx; varying float vA;
       #include <common>
       #include <fog_pars_vertex>
       void main() {
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         float flick = 0.9 + 0.1 * sin(uTime * 8.0 + position.x * 5.0);
         vA = (0.15 + 0.85 * uNight) * flick;
-        gl_PointSize = aSize * (1.0 + 1.6 * uNight) * 900.0 / max(1.0, -mvPosition.z);
+        gl_PointSize = max(aSize * (1.0 + 1.6 * uNight) * 900.0 / max(1.0, -mvPosition.z), uGlowPx * uNight);   // seen from afar or above: never under uGlowPx at night
         gl_Position = projectionMatrix * mvPosition;
       }`,
     fragmentShader: /* glsl */`

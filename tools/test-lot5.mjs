@@ -27,18 +27,18 @@ await page.evaluate(() => { const g = window.__game; g.hud.menu.close(); g.mode 
   for (const s of [...g.ships]) if (s !== g.player && Math.hypot(s.position.x - g.player.position.x, s.position.z - g.player.position.z) > 800) g.combat._despawn(s); });
 await tick(5);
 
-// 1. time: one day/night cycle of the sky (240 s) = 1 day, the date turns at midnight; provisions at the former pace
+// 1. time: one day/night cycle of the sky (360 s since cycle B) = 1 day, the date turns at midnight; provisions at the former pace
 const r1 = await page.evaluate(() => {
   const g = window.__game, s = g.state, sky = g.sky;
   sky.autoAdvance = true; sky.setTimeOfDay(0.5); g.career.update(0.01);
   const d0 = s.date.year * 372 + s.date.month * 31 + s.date.day, f0 = s.food;
   const len = sky.dayLengthSeconds;
-  for (let i = 0; i < 2400; i++) { sky.setTimeOfDay(sky.timeOfDay + 0.1 * 24 / len); g.career.update(0.1); }   // 240 s
+  for (let i = 0; i < 3600; i++) { sky.setTimeOfDay(sky.timeOfDay + 0.1 * 24 / len); g.career.update(0.1); }   // 360 s
   const d1 = s.date.year * 372 + s.date.month * 31 + s.date.day;
   return { days: d1 - d0, food: f0 - s.food, crew: g.player.crew, len };
 });
-ok(r1.len === 240 && r1.days === 1, `240 s de mer (cycle de ${r1.len} s) = ${r1.days} jour`);
-ok(r1.food >= 1 && r1.food <= Math.ceil(r1.crew / 25 * 240 / 45) + 1, `vivres consommés en 240 s : ${r1.food} (équipage ${r1.crew})`);
+ok(r1.len === 360 && r1.days === 1, `360 s de mer (cycle de ${r1.len} s) = ${r1.days} jour`);
+ok(r1.food >= 1 && r1.food <= Math.ceil(r1.crew / 25 * 360 / 45) + 1, `vivres consommés en 360 s : ${r1.food} (équipage ${r1.crew})`);
 
 // 2. diplomacy: over 6 years, relations change; ports and letters follow
 const r2 = await page.evaluate(() => {

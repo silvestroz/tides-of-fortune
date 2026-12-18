@@ -56,7 +56,7 @@ export class Villages {
     const r = mulberry32((v.seed || 1) * 7919);
     const [m0, m1] = VILLAGE.men.range, cap = m0 + Math.floor(r() * (m1 - m0 + 1));
     const s = st.villages[v.id] ||= { men: cap, day: today };
-    if (today > s.day) { s.men = Math.min(cap, s.men + (today - s.day) * VILLAGE.men.perDay); s.day = today; }
+    if (today > s.day) { const add = (today - s.day) * VILLAGE.men.perDay + (s.menF || 0), w = Math.floor(add); s.menF = add - w; s.men = Math.min(cap, s.men + w); s.day = today; }
     s.cap = cap;
     return s;
   }

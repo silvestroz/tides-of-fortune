@@ -145,7 +145,7 @@ export function sell(game, port, good, qty) {
 
 export function tickMarkets(game, days = 1) {
   const ms = game.state.markets; if (!ms) return;
-  const k = 1 - Math.pow(0.93, days);
+  const k = 1 - Math.pow(0.953, days);   // 0.93 per 240 s day before the 360 s day (0.93^1.5)
   for (const id in ms) for (const g in ms[id]) {
     const e = ms[id][g];
     e.stock = Math.round(e.stock + (e.eq - e.stock) * k);

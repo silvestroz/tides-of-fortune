@@ -28,7 +28,7 @@ function makeGame({ type = 'brig', crew = 60, crewMax = 120, nationality = 'engl
   const log = [];
   const events = { h: {}, on(e, f) { (this.h[e] ||= []).push(f); }, emit(e, p) { log.push([e, p]); for (const f of this.h[e] || []) f(p); } };
   const player = { isPlayer: true, position: { x: 0, z: 0 }, heading: 0, crew, crewMax, type, faction: nationality, name: 'Essai', alive: true };
-  const state = { date: { year: 1662, month: 3, day: 1 }, gold: 1000, food: 10, cargo: {}, fleet: [], name: 'Essai', nationality, shipType: type };
+  const state = { date: { year: 1662, month: 3, day: 1 }, dayLen: 360, gold: 1000, food: 10, cargo: {}, fleet: [], name: 'Essai', nationality, shipType: type };
   const game = { state, events, log, islands: makeIslands(), player, ships: [player], mode: 'sail',
     combat: { spawnAI(o) { const sh = { ...o, position: { x: o.x, z: o.z }, alive: true, ai: { state: 'cruise', waypoint: null }, role: o.role }; game.ships.push(sh); return sh; } },
     removeShip(sh) { const i = game.ships.indexOf(sh); if (i >= 0) game.ships.splice(i, 1); } };
@@ -68,11 +68,11 @@ ok('offres : 3–4 types différents, aucune destination = port d’origine, ni 
       assert.notEqual(m.to, p.id, `${m.kind} ${m.title} proposé à ${p.id}`);
       if (m.to) { const t = port(g, m.to); assert.ok(Math.hypot(t.harborPoint.x - p.harborPoint.x, t.harborPoint.z - p.harborPoint.z) >= MISSIONS.minDist, `${m.title} trop près`); }
       assert.ok(!m.title.includes(p.name) || m.kind === 'hunt', `${m.title} cite ${p.name}`);
-      assert.ok(m.days >= 4 && m.days <= 10, `${m.kind}: ${m.days} jours`);   // deadlines calibrated on the measured speed
-      // feasible: at best ~4 km of straight line per day (brig, fair wind) + 1 day to leave and enter port
+      assert.ok(m.days >= 3 && m.days <= 7, `${m.kind}: ${m.days} jours`);   // deadlines calibrated on the measured speed (days of 360 s)
+      // feasible: at best ~6 km of straight line per 360 s day (brig, fair wind) + 2/3 day to leave and enter port
       if (m.to && (m.kind === 'deliver' || m.kind === 'transport' || m.kind === 'escort')) {
         const t = port(g, m.to), d = Math.hypot(t.harborPoint.x - p.harborPoint.x, t.harborPoint.z - p.harborPoint.z);
-        assert.ok(m.days >= d / 4000 + 1, `${m.kind} ${m.title} : ${m.days} jours pour ${Math.round(d)} m`);
+        assert.ok(m.days >= d / 6000 + 2 / 3, `${m.kind} ${m.title} : ${m.days} jours pour ${Math.round(d)} m`);
         (stats[m.kind] ||= []).push([Math.round(d / 100) / 10, m.days]);
       }
       assert.equal(m.deadline, dn(g.state.date) + m.days);
@@ -244,7 +244,7 @@ ok('trois missions au plus, anciennes sauvegardes, cibles de carte', () => {
   const extra = offerOf(g, port(g, 'bridgetown'), 'hunt', 90);
   assert.equal(g.career.accept(extra), false); assert.match(g.career.refusal, /3 missions/);
   // old save: missions without fromName, kind deliver / hunt / escort / envoy
-  const old = makeGame();
+  const old = makeGame(); delete old.state.dayLen;   // a save of the 240 s day
   old.state.missions = [
     { id: 'mportroyal1_0', kind: 'deliver', nation: 'english', from: 'portroyal', status: 'active', title: 'Plis pour Bridgetown', to: 'bridgetown', toName: 'Bridgetown', days: 4, reward: 700, rep: 6, deadline: dn(old.state.date) + 3 },
     { id: 'mportroyal1_1', kind: 'hunt', target: 'pirate', nation: 'english', from: 'portroyal', status: 'active', title: 'Traquer le forban', count: 1, progress: 0, days: 5, reward: 1500, rep: 10, deadline: dn(old.state.date) + 4 },
@@ -252,7 +252,14 @@ ok('trois missions au plus, anciennes sauvegardes, cibles de carte', () => {
   ];
   // load: deadlines from before the recalibration gain MISSIONS.oldBonus days, once (not missions accepted since)
   old.events.emit('game:loaded'); old.events.emit('game:loaded');
-  assert.equal(old.state.missions[0].deadline, dn(old.state.date) + 3 + (MISSIONS.oldBonus ?? 2)); assert.equal(old.state.missionDelays, 2);
+  // then the 360 s day (17/12/2026): what was left (in 240 s days) is converted to the same real time, rounded up
+  assert.equal(old.state.missions[0].deadline, dn(old.state.date) + Math.ceil((3 + (MISSIONS.oldBonus ?? 2)) / 1.5)); assert.equal(old.state.missionDelays, 2);
+  assert.equal(old.state.missions[1].deadline, dn(old.state.date) + Math.ceil((4 + (MISSIONS.oldBonus ?? 2)) / 1.5)); assert.equal(old.state.dayLen, 360);
+  { const z = makeGame(); delete z.state.dayLen; z.state.missionDelays = 2; z.state.diplomacy = { next: dn(z.state.date) + 3 };
+    z.state.missions = [{ id: 'x', kind: 'hunt', status: 'active', deadline: dn(z.state.date) + 6 }, { id: 'y', kind: 'hunt', status: 'done', deadline: dn(z.state.date) + 6 }];
+    z.events.emit('game:loaded'); z.events.emit('game:loaded');
+    assert.equal(z.state.missions[0].deadline, dn(z.state.date) + 4, 'save 240 s : 6 jours restants -> 4'); assert.equal(z.state.missions[1].deadline, dn(z.state.date) + 6);
+    assert.equal(z.state.diplomacy.next, dn(z.state.date) + 2); }
   { const f = makeGame(); f.state.cargo = {}; f.career.accept(offerOf(f, port(f, 'portroyal'), 'deliver')); const d0 = f.state.missions[0].deadline; f.events.emit('game:loaded'); assert.equal(f.state.missions[0].deadline, d0); }
   sail(old, 3);
   const tg = old.career.missionTargets();

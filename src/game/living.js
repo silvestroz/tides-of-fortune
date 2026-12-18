@@ -27,7 +27,7 @@ import { mulberry32, hashString } from '../core/rng.js';
 import { epochOf, applyEpochShips } from '../data/creation.js';   // character creation: starting epoch
 import { NICK_TALK, BADGE_BY_ID } from '../data/badges.js';   // tavern talk about the player's nickname
 
-const LORDS_NEWS_DAYS = 20;   // tavern: Top 10 news older than this is stale
+const LORDS_NEWS_DAYS = 13;   // tavern: Top 10 news older than this is stale
 const DEFAULT_REL = JSON.parse(JSON.stringify(RELATIONS));   // starting relations (new game)
 const dayNum = d => d.year * 372 + d.month * 31 + d.day;
 const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -508,7 +508,7 @@ export class LivingWorld {
     const nk = this._nickTalk(port, seed);
     if (nk) out.push(nk);
     // wars and news
-    const recent = s.news.filter(x => now - x.day < 120);
+    const recent = s.news.filter(x => now - x.day < 80);
     if (recent.length) out.push({ who: 'the barman', text: recent[Math.floor(r() * Math.min(3, recent.length))].text });
     else {
       const wars = PAIRS.filter(([a, b]) => relation(a, b) < 0), list = wars.map(([a, b]) => `${nationPeople(a)} against ${nationPeople(b)}`).join(', ');

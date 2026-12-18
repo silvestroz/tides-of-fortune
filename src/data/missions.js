@@ -13,19 +13,19 @@ export const MISSIONS = {
   minDist: 1500,             // m: no destination closer than this to the port of origin
   // deadlines (playtest feedback: "3 days for dispatches was very hard"): measured, a brig under full sail makes
   // ~25 m/s world speed on a beam reach (~6 km per 4-minute day) but only ~9 m/s of progress beating upwind
-  // (~2.2 km per day); we count 2.4 km of straight line per day + 1.5 days of margin: an upwind route stays doable.
-  perDay: 2400,              // m of straight line counted per calendar day (tacking, detours, calls)
-  slack: 1.5,                // days added to every deadline (leaving port, entering the destination port)
-  oldBonus: 2,               // days given back, once, to missions accepted before these deadlines (save without missionDelays)
+  // (~2.2 km per 4-minute day); since the 360 s day (17/12/2026, all ×1.5): 3.6 km of straight line per day + 1 day of margin: an upwind route stays doable.
+  perDay: 3600,              // m of straight line counted per calendar day (tacking, detours, calls)
+  slack: 1,                  // days added to every deadline (leaving port, entering the destination port)
+  oldBonus: 2,               // (240 s days, applied before the 360 s migration) days given back, once, to missions accepted before these deadlines (save without missionDelays)
   deep: 6,                   // m: minimum depth of meeting points (hunting zone, castaways): no reef, no bank
   // draw weights of the offers (without replacement: a governor never offers two missions of the same type)
   weights: { deliver: 0.9, hunt: 1.1, escort: 0.9, transport: 1.1, quarry: 1, scout: 0.9, rescue: 0.8 },
-  deliver: { days: [4, 9] },
-  escort: { days: [4, 10], slack: 2.5 },   // the escorted merchant is slow
-  hunt: { pirateDays: 6, nationDays: 8 },
-  transport: { days: [4, 10], reward: [850, 1250], perKm: 45, rep: 7, merit: 2, theftRep: -12, minDist: 2200 },
+  deliver: { days: [3, 6] },
+  escort: { days: [3, 7], slack: 1.7 },   // the escorted merchant is slow
+  hunt: { pirateDays: 4, nationDays: 5 },
+  transport: { days: [3, 7], reward: [850, 1250], perKm: 45, rep: 7, merit: 2, theftRep: -12, minDist: 2200 },
   quarry: {
-    days: [5, 9], rep: 12, merit: 4, smugglerShare: 0.4,
+    days: [4, 6], rep: 12, merit: 4, smugglerShare: 0.4,
     reward: { pirate: [2600, 3800], smuggler: [1800, 2700] },
     spawnRange: 2400,        // m: the captain puts to sea when the player approaches the zone
     zoneR: 900,              // m: cruising radius around the given place (circle on the chart)
@@ -35,8 +35,8 @@ export const MISSIONS = {
       smuggler: [['ketch', 'lugger', 'schooner'], ['schooner', 'brigantine', 'topschooner'], ['topschooner', 'brigantine', 'cutter']] },
     crewF: { pirate: 0.95, smuggler: 0.7 }, gunPower: 1.08, duel: [0.5, 0.68],
   },
-  scout: { days: [4, 10], reward: [800, 1200], perKm: 30, rep: 7, merit: 2.5, near: 600, minDist: 2000 },
-  rescue: { days: [4, 9], reward: [650, 1050], men: [6, 14], rep: 6, merit: 2, near: 400, minDist: 1800, maxDist: 9500 },
+  scout: { days: [3, 7], reward: [800, 1200], perKm: 30, rep: 7, merit: 2.5, near: 600, minDist: 2000 },
+  rescue: { days: [3, 6], reward: [650, 1050], men: [6, 14], rep: 6, merit: 2, near: 400, minDist: 1800, maxDist: 9500 },
 };
 
 // transport cargoes: good = key of GOODS (src/data/world.js), quantity drawn within qty

@@ -32,6 +32,12 @@ export const GLOBAL = {
   uSunWorld: { value: new THREE.Vector3(0, 1, 0) },
   uRopePx: { value: 0 },
 };
+// Night readability (cycle B, 17/12/2026): the player's ship and ships near it (uLit per ship, 1 → 0 between
+// NIGHT_SHIP.near and .far metres from the player, set by shipModel.update) take a cool moonlit fill on hull and
+// sails and stronger, wider lantern pools, so they read at night from the chase camera and from the tactical view
+// above; the sea itself is lifted far less (sky.js NIGHT_LIFT). Lantern glow points keep a minimum size in pixels.
+export const NIGHT_SHIP = { near: 160, far: 480, hullFill: [0.08, 0.1, 0.14], sailFill: [0.09, 0.11, 0.15], lamp: 0.7, reach: 0.5, glowPx: 3.5 };
+const _nf = a => `vec3(${a.map(x => x.toFixed(3)).join(', ')})`;
 // Rope lines are not drawn thinner than ROPE_PX pixels of radius: a 3-sided prism of that circumradius is 1.05 to
 // 1.21 pixel across, the least that leaves no gap along a line whatever its slope. The true radius over that minimum
 // is the rope's real share of the width drawn (k):
@@ -155,7 +161,7 @@ const LAMP_VERT_MAIN = /* glsl */`
   vLampA = (modelViewMatrix * vec4(uLampA.xyz, 1.0)).xyz - mvp;
   vLampB = (modelViewMatrix * vec4(uLampB.xyz, 1.0)).xyz - mvp; }`;
 const LAMP_FRAG = /* glsl */`
-uniform vec4 uLampA; uniform vec4 uLampB; varying vec3 vLampA; varying vec3 vLampB;
+uniform vec4 uLampA; uniform vec4 uLampB; uniform float uLit; varying vec3 vLampA; varying vec3 vLampB;
 float lampPool(vec3 d, float reach, vec3 n) {
   if (reach <= 0.0) return 0.0;
   float q = dot(d, d) / (reach * reach);
@@ -189,7 +195,7 @@ export function makeHullMaterial(skinTex = null, skinRange = null) {
   const detail = !!QUALITY.shipDetail;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.5 });
   const u = { uHullDmg: { value: 0 }, uSailDmg: { value: 0 }, uDuel: { value: 0 }, uWear: { value: HULL_WEAR.base }, uWood: { value: getWoodTex(detail) }, uSkin: { value: skinTex || greyTex() }, uPiv: pivUniform(),
-    uSea: { value: 0 }, uLampA: { value: new THREE.Vector4() }, uLampB: { value: new THREE.Vector4() },
+    uSea: { value: 0 }, uLit: { value: 0 }, uLampA: { value: new THREE.Vector4() }, uLampB: { value: new THREE.Vector4() },
     uSkinR: { value: new THREE.Vector2(skinRange?.[0] ?? 0, skinRange?.[1] ?? 0) },
     // local sea surface around the ship (set by shipModel.update from the ship's buoyancy samples); the default is
     // the flat sea y = 0 (port stages, duel deck, moored hulls)
@@ -413,8 +419,10 @@ ${detail ? RELIEF_GLSL : ''}  normal = shipPerturb(-vViewPosition, normal, dH, f
     totalEmissiveRadiance += uSunCol * diffuseColor.rgb * glint * 2.4 * gk * (1.0 - uNight);
     // lantern light pools at night (stern lanterns, deck lantern)
 ${detail ? `    vec3 lg = (lampGlow(vLampA, uLampA.w, normal) + 0.8 * lampGlow(vLampB, uLampB.w, normal)) * uNight * (1.0 - hole);
-    totalEmissiveRadiance += diffuseColor.rgb * lg * 2.2;` : `    float lp = (lampPool(vLampA, uLampA.w, normal) + 0.8 * lampPool(vLampB, uLampB.w, normal)) * uNight * (1.0 - hole);
-    totalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COL} * lp * 2.2;`}
+    totalEmissiveRadiance += diffuseColor.rgb * lg * 2.2 * (1.0 + ${NIGHT_SHIP.lamp.toFixed(2)} * uLit);` : `    float lp = (lampPool(vLampA, uLampA.w, normal) + 0.8 * lampPool(vLampB, uLampB.w, normal)) * uNight * (1.0 - hole);
+    totalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COL} * lp * 2.2 * (1.0 + ${NIGHT_SHIP.lamp.toFixed(2)} * uLit);`}
+    // moonlit fill near the player (NIGHT_SHIP): the hull keeps its colours at night, stronger on faces turned up
+    totalEmissiveRadiance += diffuseColor.rgb * ${_nf(NIGHT_SHIP.hullFill)} * uNight * uLit * (0.7 + 0.3 * max(0.0, vNY)) * (1.0 - subm) * (1.0 - hole * 0.7);
   }
 }`);
   };
@@ -499,7 +507,7 @@ export function makeSailMaterial(color) {
   const u = {
     uSet: { value: 1 }, uFill: { value: 1 }, uSide: { value: 1 }, uLuff: { value: 0 }, uGust: { value: 0.5 },
     uSailDmg: { value: 0 }, uColor: { value: new THREE.Color(color) }, uCanvas: { value: getCanvasTex() }, uPiv: pivUniform(), uFac: { value: new THREE.Color(1, 1, 1) }, uEmb: { value: getEmblemTex() }, uEmbIdx: { value: 0 },
-    uSea: { value: 0 }, uLampA: { value: new THREE.Vector4() }, uLampB: { value: new THREE.Vector4() },
+    uSea: { value: 0 }, uLit: { value: 0 }, uLampA: { value: new THREE.Vector4() }, uLampB: { value: new THREE.Vector4() },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -607,7 +615,8 @@ if (abs(fract(vFV.y) - 0.25) < 0.05) {
   // lantern light on the lower canvas at night
   if (uSea > 0.5) {
     float lp = (lampPool(vLampA, uLampA.w, Nn) + 0.8 * lampPool(vLampB, uLampB.w, Nn)) * uNight * (1.0 - vFurl * 0.5);
-    totalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COL} * lp * 2.4;
+    totalEmissiveRadiance += diffuseColor.rgb * ${LAMP_COL} * lp * 2.4 * (1.0 + ${NIGHT_SHIP.lamp.toFixed(2)} * uLit);
+    totalEmissiveRadiance += diffuseColor.rgb * ${_nf(NIGHT_SHIP.sailFill)} * uNight * uLit * (1.0 - vFurl * 0.4);   // moonlit canvas (NIGHT_SHIP)
   }
   float rim = pow(1.0 - abs(ndv), 3.0) * (1.0 - vFurl);
   totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.16, 0.15, 0.2) + uSunCol * rim * 0.25) * (1.0 - uNight * 0.85);
