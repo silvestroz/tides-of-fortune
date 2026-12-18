@@ -26,3 +26,8 @@ Not rescaled (time skipped ashore, or calendar only): prison and marooning sente
 `state.dayLen` = 360 in a new game. A save without it (240 s day) is migrated once on `game:loaded`
 (`Career._migrateDayLen`): active mission deadlines and the next diplomacy draw keep the same real time left
 (remaining days ÷ 1.5, rounded up). Time of day, date, age and hull wear are stored as such and stay valid.
+
+## Sun and moon path: stability (18/12/2026)
+- The path flickered frame to frame: the flecks re-rolled 6x a second on a hard step and their cells (and the glitter cells) shifted with the detail normal. Now: two time slices cross-faded (2.5 Hz), cells anchored to the sea surface (no detail-normal offset in the cell index), column built from a flatter normal (`mix(up, N, 0.45)`).
+- Moon road narrower (azimuth exponent ×2.2 under the moon), column ×0.32 of the day's, highlights ×0.55, lobe slightly rougher. Ship lighting (NIGHT_SHIP / NIGHT_LIFT) untouched. Day/golden hour: same look.
+- Measure: `/home/claude/rt-scripts/glint2.mjs` (manual 1/60 s steps, mean |ΔR| over the lower half). Software rendering only gives the wave motion; validate the shimmer on a real GPU.

@@ -115,7 +115,7 @@ if (process.argv.includes('--browser')) {
   await ev(() => {
     const e = window.__game.events;
     for (let i = 0; i < 6; i++) e.emit('boarding:end', { result: 'captured', enemy: null });
-    for (let i = 0; i < 3; i++) e.emit('ship:sunk', { ship: {} });
+    for (let i = 0; i < 3; i++) e.emit('ship:sunk', { ship: { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 } } });   // stand-ins the HUD can place
     e.emit('landbattle:end', { result: { winner: 'player' } });
     e.emit('trade', { side: 'sell', profit: 1200 }); e.emit('career:mission', { status: 'done' });
     e.emit('salvage:done', {}); e.emit('creature:killed', {});

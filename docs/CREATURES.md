@@ -37,3 +37,7 @@ Nothing is fetched, built or compiled before the first creature of a session (se
 - `?creature=kraken|serpent|whale`: one at once, anywhere at sea.
 - `?shot=creature&kind=…&pose=fight|strike|stalk|dead&view=chase|detail&d=70&live=1`.
 - `node tools/test-creatures.mjs [--node] [--shots folder]`.
+
+## Showcase framing and whale (18/12/2026)
+- `?shot=creature`: the camera stands off the brig's beam, ahead of its rigging and low (7–9 m), so the creature is the subject and no sail crosses it (whale: closer, lookAt 1.5 m, fov 42).
+- Whale rides higher (base −0.55 m instead of −1.2 m, the head lifts 1.4 m when surfaced) and its hide is more mottled grey: it reads as a whale, not a white stripe.

@@ -144,7 +144,7 @@ function whaleGeo() {
     const k = u / 0.55; return [0.55 + 2.6 * Math.pow(k, 0.7), 0.65 + 2.85 * Math.pow(k, 0.7)];
   };
   B.tube(C, 0, 13, 60, 22, prof, (u, a, sa) => {
-    let c = mix3(bone, grey, fbm(u * 18, a * 2) * 0.55 + (sa < -0.4 ? 0.25 : 0));
+    let c = mix3(bone, grey, 0.18 + fbm(u * 18, a * 2) * 0.7 + (sa < -0.4 ? 0.3 : 0));
     const sc = Math.abs(Math.sin(u * 55 + Math.cos(a) * 6 + vnoise(u * 9, a * 3) * 4));   // old harpoon and squid scars
     if (sc > 0.985 && sa > -0.3) c = mix3(c, scar, 0.8);
     if (fbm(u * 30 + 7, a * 4) > 0.72 && u > 0.6) c = mix3(c, barn, 0.85);   // barnacles on the head

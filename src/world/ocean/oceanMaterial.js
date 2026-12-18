@@ -337,7 +337,7 @@ void main() {
   // normal and a wider lobe there (the path stays as a soft sheet + glitter)
   float NdotH = max( dot( normalize( mix( N, vec3( 0.0, 1.0, 0.0 ), altF * 0.6 ) ), H ), 0.0 );
   // normal variance the pixel cannot resolve widens the lobe (otherwise sub-pixel facets alias into white streaks)
-  float a0 = mix( 0.035, 0.09, uSeaState );
+  float a0 = mix( 0.035, 0.09, uSeaState ) + uIsMoon * 0.02;   // a touch rougher under the moon: fewer pixels flicking on/off
   float a = sqrt( a0 * a0 + min( footprint * 0.02, 0.09 ) + ( 1.0 - detFade ) * 0.004 + altF * 0.012 );
   float a2 = a * a;
   float dd = NdotH * NdotH * ( a2 - 1.0 ) + 1.0;
@@ -350,11 +350,11 @@ void main() {
   // glitter: sparse facets catching the light, shimmering in time
   // glitter cells grow in octaves with the pixel footprint so the sparkle stays legible from the battle camera
   float gS = exp2( floor( log2( max( 1.0, footprint * 5.0 ) ) ) );
-  vec2 gcell = floor( ( vP0 * 2.0 + uGlitOff + dn * 2.0 ) / gS );
+  vec2 gcell = floor( ( vP0 * 2.0 + uGlitOff ) / gS );   // fix-glint: no detail-normal offset (cells re-rolled as it moved)
   float gh = hash12( gcell );
   float tw = 0.5 + 0.5 * sin( uTime * ( 3.0 + gh * 8.0 ) + gh * 60.0 );
   // round flecks (square hash cells read as square dots from the high camera): circular mask inside the cell, jittered
-  vec2 gloc = fract( ( vP0 * 2.0 + uGlitOff + dn * 2.0 ) / gS ) - 0.5 - ( hash12( gcell + 7.1 ) - 0.5 ) * 0.4;
+  vec2 gloc = fract( ( vP0 * 2.0 + uGlitOff + dn * 0.6 ) / gS ) - 0.5 - ( hash12( gcell + 7.1 ) - 0.5 ) * 0.4;
   float gl = smoothstep( mix( 0.86, 0.975, alt ), 1.0, gh * tw ) * smoothstep( 0.42, 0.12, length( gloc ) );
   float glitterLobe = pow( NdotH, mix( 150.0, 50.0, smoothstep( 50.0, 900.0, dist ) ) );
   float subPix = 1.0 - smoothstep( 0.12, 0.45, footprint / gS ) * 0.85;   // glitter cells: fade once they go sub-pixel
@@ -365,14 +365,18 @@ void main() {
   // the moon lays its path at any elevation it reaches (shorter and narrower the higher it rides): the night sea's one
   // bright feature, a broken silver road of flecks toward the moon
   float pathK = max( lowSun, uIsMoon * ( 1.0 - smoothstep( 0.35, 0.85, uLightDir.y ) ) );
-  vec3 Rv = reflect( -V, normalize( mix( vec3( 0.0, 1.0, 0.0 ), N, 0.7 ) ) );
+  vec3 Rv = reflect( -V, normalize( mix( vec3( 0.0, 1.0, 0.0 ), N, 0.45 ) ) );   // fix-glint: a flatter normal for the path (high-frequency facets made it fizz pixel to pixel)
   float az = dot( normalize( Rv.xz + 1e-4 ), normalize( uLightDir.xz + 1e-4 ) );
-  float colAz = pow( max( az, 0.0 ), 600.0 * ( 1.0 - pathK * 0.6 ) );
+  float colAz = pow( max( az, 0.0 ), 600.0 * ( 1.0 - pathK * 0.6 ) * mix( 1.0, 2.2, uIsMoon ) );   // the moon road: narrower
   float colEl = exp( -abs( Rv.y - uLightDir.y ) * mix( 30.0, 4.5, pathK ) );   // gfx-ultra: longer golden path at sunset
-  float column = colAz * colEl * pathK * ( 0.6 + 2.5 * smoothstep( 0.82, 1.0, NdotH ) ) * ( 1.0 - uIsMoon * 0.5 );
+  float column = colAz * colEl * pathK * ( 0.6 + 2.5 * smoothstep( 0.82, 1.0, NdotH ) ) * ( 1.0 - uIsMoon * 0.68 );
   // sparkling flecks inside the column (warm white by day, silver under the moon), stretched toward the viewer
-  float fl = hash12( floor( vec2( vP0.x * 1.3, vP0.y * 1.3 ) + uGlitOff * 0.65 + dn * 6.0 ) + floor( uTime * 6.0 ) * 0.37 );
-  float flecks = smoothstep( 0.8, 1.0, fl ) * subPix * colAz * pathK * mix( 6.0, 9.0, uIsMoon ) * ( 1.0 - smoothstep( 200.0, 3000.0, dist ) );
+  // fix-glint: the flecks used to re-roll 6x a second on a hard step (and their cells jumped with the detail normal):
+  // two time slices now cross-fade smoothly, cells anchored to the sea surface
+  vec2 flc = floor( vP0 * 1.3 + uGlitOff * 0.65 + dn * 1.5 );
+  float ft = uTime * 2.5, ff = fract( ft ), fs = floor( ft );
+  float fl = mix( smoothstep( 0.8, 1.0, hash12( flc + fs * 0.37 ) ), smoothstep( 0.8, 1.0, hash12( flc + ( fs + 1.0 ) * 0.37 ) ), smoothstep( 0.0, 1.0, ff ) );
+  float flecks = fl * subPix * colAz * pathK * mix( 6.0, 6.5, uIsMoon ) * ( 1.0 - smoothstep( 200.0, 3000.0, dist ) );
   // HDR highlights are capped: an unbounded GGX peak (D ~ 1/(pi a^2) ~ 260) times a bright key light feeds the bloom
   // with single-pixel spikes that smear into streaks; the cap keeps a strong but bounded sun path
   // the broad sheen lobe is capped separately and low: it covers a large solid angle, so with a high sun it washed the
@@ -381,6 +385,7 @@ void main() {
   // lower the cap at grazing view angles (the sun path stays, as flecks/glitter rather than a white sheet)
   float graze = 1.0 - smoothstep( 0.04, 0.3, V.y );
   float hl = min( spec + glitter * F * 6.0 + column * ( 2.4 + 0.6 * uIsMoon ), mix( 4.0 - 1.6 * lowSun, 1.3 + 0.3 * uIsMoon, graze ) ) + min( sheen, mix( 0.25, 0.1, graze ) );
+  hl *= 1.0 - uIsMoon * 0.45;   // fix-glint: the moon's road read as broad white plates behind the ship
   col += specCol * hl * shadow * cloudSh * lightUp;
   col += mix( vec3( 1.0, 0.957, 0.84 ), vec3( 0.86, 0.93, 1.0 ), uIsMoon ) * uLightCol * min( flecks, 2.2 ) * cloudSh * lightUp;
 

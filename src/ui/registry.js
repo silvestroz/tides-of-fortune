@@ -35,6 +35,7 @@ export class Registry {
       if (e.target.closest?.('[data-c="close"]')) return this.close();
       const nk = e.target.closest?.('[data-nick]');
       if (nk && !nk.disabled) { this.game.badges?.wear?.(nk.dataset.nick || null); this.game.audio?.play?.('ui:select'); this._refresh(); return; }
+      if (e.target.closest?.('[data-c="style"]')) { e.preventDefault(); this.el.querySelector('.pr-wrap')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
       if (e.target.closest?.('[data-c="badges"]')) { e.preventDefault(); this.el.querySelector('.bdg-sec')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     });
   }
@@ -149,7 +150,7 @@ export class Registry {
     const h = health(st, fo?.fx), sb = scoreBreakdown(st), tr = retireTrade(sb.total);
     return `<div class="board-sheet registry tof-parch">
       <h2>Ledger of captains</h2>
-      <div class="cap-line">${esc(withNick(`Captain ${st.name || ''}`, st.nickname))}${g.badges ? `<a href="#" data-c="badges">Badges and titles (${g.badges.counts().earned}) ↓</a>` : ''}</div>
+      <div class="cap-line">${esc(withNick(`Captain ${st.name || ''}`, st.nickname))}${g.profile ? `<a href="#" data-c="style">Your style at sea ↓</a>` : ''}${g.badges ? `<a href="#" data-c="badges">Badges and titles (${g.badges.counts().earned}) ↓</a>` : ''}</div>
       ${this._top10()}
       <div class="rule"></div>
       <div class="cols3">

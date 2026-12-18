@@ -15,7 +15,7 @@ const PAINTED = new Map();
 const pinned = (m) => m;   // key -> { c: colour canvas, n: normal canvas }
 function canvas(size, draw, h = size) {
   const c = document.createElement('canvas'); c.width = size; c.height = h;
-  draw(c.getContext('2d'), size, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), size, h);   // read back (normal map / grain): CPU-side texture
   return c;
 }
 // the kit's own painting (256 px), redrawn at 2x then worn at full resolution

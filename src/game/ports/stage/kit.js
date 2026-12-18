@@ -12,7 +12,7 @@ const TAU = Math.PI * 2;
 
 function canvas(size, draw, h = size) {
   const c = document.createElement('canvas'); c.width = size; c.height = h;
-  draw(c.getContext('2d'), size, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), size, h);   // read back (normal map / grain): CPU-side texture
   return c;
 }
 

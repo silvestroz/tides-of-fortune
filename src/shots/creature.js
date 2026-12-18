@@ -39,7 +39,11 @@ async function stage(game, kind, { pose = 'fight', view = 'chase', d = 70, live 
     game.cameraRig.setShot({ position: [tx + Math.sin(a) * 60, 9, tz - Math.cos(a) * 60], lookAt: [tx, 4, tz], fov: 44 });
   } else if (!live) {
     const dx = tx - P.x, dz = tz - P.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
-    game.cameraRig.setShot({ position: [P.x - ux * 42 - uz * 30, 15, P.z - uz * 42 + ux * 30], lookAt: [tx, 5, tz], fov: 50 });
+    // the creature is the subject: the camera stands off the brig's beam, ahead of its rigging, low over the water, so
+    // the ship stays a framing element at the edge and nothing of the sails crosses the creature
+    const k = kind === 'whale' ? 0.45 : 0.3, sd = kind === 'whale' ? 26 : 34, cy = kind === 'whale' ? 7 : kind === 'serpent' ? 8 : 9;
+    const ly = kind === 'whale' ? 1.5 : kind === 'serpent' ? 7 : 6;
+    game.cameraRig.setShot({ position: [P.x + ux * dl * k - uz * sd, cy, P.z + uz * dl * k + ux * sd], lookAt: [tx, ly, tz], fov: kind === 'whale' ? 42 : 48 });
   }
   for (let i = 0; i < 4; i++) game.step(1 / 30);
   return c;
