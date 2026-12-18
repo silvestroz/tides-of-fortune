@@ -66,6 +66,24 @@ de la bataille à terre, cartes du duel `.da-card`, touches `.prompt .key`.
 **Règles** : ne jamais coder une couleur de bouton en dur dans une nouvelle interface, reprendre `.btn` ou les jetons
 `--cta-*` ; un bouton = une action ; pas d'opacité sur un bouton désactivé (voir les états).
 
+## Port interiors (gouverneur, marché, taverne, chantier) — passe du 17/12/2026
+Code : `src/game/ports/stage/` (kit.js = kit de base, aussi utilisé en mer par l'habillage du pont : on n'y touche pas ;
+kitPlus.js = la passe intérieurs, `upgradeKit(kit)` appelé par stage.js ; scenes.js = les lieux ; stage.js = rendu,
+ombre douce, étalonnage). La passe vit dans le chunk paresseux du port : bundle principal inchangé.
+- Matériaux : bois, pavés, plâtre, pierre, marbre, tuiles agrandis en 2× (1× en Performance), lambris peint en 2×, puis passe
+  d'usure pleine résolution (grain, rayures, taches) ; normal map dérivée. Toiles et normal maps gardées pour la
+  session (`PAINTED`) : 2e lieu, 2e port, duel = aucune repeinture.
+- Lumière : `k.shaft(from, to, {w, h, spread, color, opacity})` = faisceau de fenêtre additif + poussière
+  (`k.motes`), `windowTone(game)` donne vitres et faisceau selon l'heure (blanc chaud le jour, orangé à l'aube et au
+  crépuscule, rai bleu la nuit). `k.haze` = fumée/brume. Lanternes, bougies et âtre inchangés.
+- Étalonnage : `stage.js` multiplie l'image par un vignettage sépia + grain léger (pas de grain en Performance),
+  réglé par lieu (`grade: { vig, warm }`, `grade: false` pour l'ôter). Un triangle plein écran, pas de cible de rendu.
+- Figurants : postures `wipe` (chiffon), `smoke` (pipe), `read` (rouleau), `weigh` (balance), `carry` (planche),
+  `sit: true` combinable ; balancement d'appui pour tous (enveloppe de `k.npc` dans kitPlus). Accessoires posés sur l'os
+  `prop` de figure.js. Matériaux des faisceaux et passe d'étalonnage gardés pour la session : 2e visite sans compilation.
+- Répétitions (livres, fanions, membrures, rondins, herbes, poissons) en `k.inst` (une draw call).
+- Vérif : `node tools/test-interiors.mjs [--soft] [--quality low]`, captures `node tools/shot-port.mjs --out <dir>`.
+
 ## Technical rules
 - Three.js r186 (`import * as THREE from 'three'`, addons from `three/addons/...`). No external asset files,
   no network fetches at runtime: everything procedural (geometry, canvas textures, shaders, WebAudio).

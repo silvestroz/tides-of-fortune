@@ -4,8 +4,37 @@
 // rendering back to the world (the harbour vista). Uses real time for animation, so it plays while the sim is frozen.
 import { setFigureFill } from '../../duel/figure.js';
 import { Kit } from './kit.js';
+import { upgradeKit } from './kitPlus.js';
 import { BUILDERS } from './scenes.js';
 import { precompile } from '../../../core/precompile.js';
+import * as THREE from 'three';
+import { QUALITY } from '../../../core/constants.js';
+
+// 17/12 interiors pass — light post-process drawn straight over the stage's frame (no render target, one
+// full-screen triangle, kept for the session so it never recompiles): painted-canvas vignette warmed toward sepia at the edges, a touch of film grain (not in
+// Performance), multiplied over the image. st.grade: { vig, warm } per stage.
+function gradePass() {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending,
+    blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendEquation: THREE.AddEquation,
+    uniforms: { uT: { value: 0 }, uVig: { value: 0.45 }, uWarm: { value: 0.5 }, uGrain: { value: 0.035 }, uAsp: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform float uT, uVig, uWarm, uGrain, uAsp; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 q = vUv - vec2(0.42, 0.5); q.x *= uAsp;            // centred on the subject (left of the UI column)
+        float v = smoothstep(0.25, 1.05, length(q));
+        vec3 edge = mix(vec3(1.0), vec3(0.93, 0.80, 0.62), uWarm); // sepia toward the corners
+        vec3 m = mix(vec3(1.0), edge * (1.0 - uVig), v);
+        float g = (h(gl_FragCoord.xy + fract(uT) * 97.) - 0.5) * uGrain;
+        gl_FragColor = vec4(m * (1.0 + g), 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
+  const scene = new THREE.Scene(); scene.add(mesh);
+  return { scene, cam: new THREE.Camera(), mat, dispose() { geo.dispose(); mat.dispose(); } };
+}
 
 export class PortStage {
   constructor(game) { this.game = game; this.cur = null; this.kind = null; }
@@ -15,7 +44,7 @@ export class PortStage {
     this.clear();
     const B = BUILDERS[kind];
     if (!B) return;
-    const kit = new Kit(1000 + (port?.id?.length || 0) * 31 + kind.length);
+    const kit = upgradeKit(new Kit(1000 + (port?.id?.length || 0) * 31 + kind.length));
     const st = B({ kit, port, game: this.game });
     st.kit = kit; st.t0 = performance.now(); st.last = st.t0;
     st.base = st.camera.position.clone();
@@ -79,6 +108,12 @@ export class PortStage {
     const sh = r.shadowMap.enabled; r.shadowMap.enabled = !!st.shadows; if (st.shadows) r.shadowMap.needsUpdate = true;
     const fp = setFigureFill(st.fill ?? 0.13);   // the extras' lamp, faces out of the shadow
     r.render(st.scene, cam);
+    if (st.grade !== false) {
+      const P = (this._grade ||= gradePass()), u = P.mat.uniforms, gd = st.grade || {};
+      u.uT.value = t; u.uVig.value = gd.vig ?? 0.42; u.uWarm.value = gd.warm ?? 0.55; u.uAsp.value = W / H;
+      u.uGrain.value = QUALITY.tier === 'low' ? 0 : 0.035;
+      const ac = r.autoClear; r.autoClear = false; r.render(P.scene, P.cam); r.autoClear = ac;
+    }
     setFigureFill(1, fp);
     r.shadowMap.enabled = sh;
   }
