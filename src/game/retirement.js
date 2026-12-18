@@ -1,6 +1,6 @@
 // End of career: health (age + wounds), voluntary retirement (at a governor's) or forced (age, health at zero),
 // final score screen with a retirement trade, local hall of fame (localStorage 'tof.halloffame': { name, nick?, total,
-// trade, date, at, assist? }), the captain's nickname and the badges earned in this career (game.badges).
+// trade, date, at, assist?, style? (the captain's archetype, game.profile) }), the captain's nickname and the badges earned in this career (game.badges).
 // API: scoreBreakdown(state, lordsDefeated?, topLord?) -> { rows:[[label, detail, pts]], total }
 //   health(state, fx?) -> 0..100 · readHallOfFame() -> entries, best first (the title menu's “Honours”)
 //   new Retirement(game) (system) · retire(reason) · isRetired
@@ -9,6 +9,7 @@ import { SCORE, AGEING, retireTrade, PIRATE_LORDS } from '../data/fortune.js';
 import { a, fmtInt, withNick } from '../core/i18n.js';
 import { badgeCellHtml } from '../ui/badgeArt.js';   // badges of this career
 import { formatDate } from '../ui/hud.js';
+import { radarSvg } from './profile.js';   // the captain's style at sea
 
 const SAVE_KEY = 'tof.save.v1', HOF_KEY = 'tof.halloffame';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -93,7 +94,8 @@ export class Retirement {
       health: `Your wounds have got the better of you. The surgeon is adamant: you will never go to sea again.`,
     }[reason] || '';
     let hof = readHallOfFame();
-    const entry = { name: st.name, ...(st.nickname ? { nick: st.nickname } : {}), total: sb.total, trade: trade.title, date: { ...st.date }, at: Date.now(), ...(st.assist ? { assist: true } : {}) };   // “Assisted” career
+    const sm = g.profile?.summary?.(), arch = sm && sm.arch.key !== 'untried' ? sm.arch : null;
+    const entry = { name: st.name, ...(st.nickname ? { nick: st.nickname } : {}), ...(arch ? { style: arch.name } : {}), total: sb.total, trade: trade.title, date: { ...st.date }, at: Date.now(), ...(st.assist ? { assist: true } : {}) };   // “Assisted” career
     hof.push(entry); hof.sort((a, b) => b.total - a.total); hof = hof.slice(0, 8);
     try { localStorage.setItem(HOF_KEY, JSON.stringify(hof)); localStorage.removeItem(SAVE_KEY); } catch { /* no storage */ }
     g.events.emit('career:retire', { reason, total: sb.total, trade: trade.title });   // game.badges counts the final score here
@@ -112,10 +114,11 @@ export class Retirement {
       <div class="rule"></div>
       <div class="trade"><div class="tl">Your retirement</div><div class="tt">${trade.title}</div><p>${trade.text}</p>
         ${trade.next ? `<div class="tn">You were ${fmtInt(trade.next[0] - sb.total)} points short of ending as ${a(trade.next[1].toLowerCase())}.</div>` : ''}</div>
+      ${sm ? `<div class="rule"></div><h3>Your style at sea</h3><div class="pr-sec">${radarSvg(sm, { size: 190 })}<div class="pr-txt"><div class="pr-arch">${esc(sm.arch.name)}</div><div class="pr-line">${arch ? `They will remember a captain who ${esc(arch.line)}.` : 'You left the sea before the quays could make up their minds about you.'}</div></div></div>` : ''}
       ${strip}
       <div class="rule"></div>
       <h3>Roll of honour</h3>
-      <ol class="hof">${hof.map(h => `<li class="${h === entry ? 'me' : ''}"><span>${esc(withNick(h.name, h.nick))}</span><em>${esc(h.trade)}${h.assist ? ' · assisted' : ''}</em><b>${fmtInt(h.total)}</b></li>`).join('')}</ol>
+      <ol class="hof">${hof.map(h => `<li class="${h === entry ? 'me' : ''}"><span>${esc(withNick(h.name, h.nick))}</span><em>${esc(h.trade)}${h.style ? ` · <span class="pr-tag">${esc(h.style)}</span>` : ''}${h.assist ? ' · assisted' : ''}</em><b>${fmtInt(h.total)}</b></li>`).join('')}</ol>
       <div class="choices"><button data-c="new">New career</button></div>
     </div>`;
     this.el.classList.add('on');

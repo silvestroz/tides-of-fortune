@@ -25,7 +25,8 @@ import { getPace } from '../ships/ship.js';
 import { a as article, nationPeople, nationAdj, shipDesc, fmtInt, NBSP, MONTHS } from '../core/i18n.js';
 import { mulberry32, hashString } from '../core/rng.js';
 import { epochOf, applyEpochShips } from '../data/creation.js';   // character creation: starting epoch
-import { NICK_TALK, BADGE_BY_ID } from '../data/badges.js';   // tavern talk about the player's nickname
+import { NICK_TALK, BADGE_BY_ID } from '../data/badges.js';
+import { PROFILE_TALK, PROFILE_RULES } from '../data/profile.js';   // tavern talk about the player's style (game.profile)   // tavern talk about the player's nickname
 
 const LORDS_NEWS_DAYS = 13;   // tavern: Top 10 news older than this is stale
 const DEFAULT_REL = JSON.parse(JSON.stringify(RELATIONS));   // starting relations (new game)
@@ -507,6 +508,8 @@ export class LivingWorld {
     // the player, by the nickname he wears (a separate generator: the draws above do not move)
     const nk = this._nickTalk(port, seed);
     if (nk) out.push(nk);
+    const sty = this._styleTalk(seed);   // the player's style at sea (its own generator)
+    if (sty) out.push(sty);
     // wars and news
     const recent = s.news.filter(x => now - x.day < 80);
     if (recent.length) out.push({ who: 'the barman', text: recent[Math.floor(r() * Math.min(3, recent.length))].text });
@@ -525,6 +528,18 @@ export class LivingWorld {
     return out;
   }
   // one line about the player by his nickname, for NICK_TALK.chance of the visits (src/data/badges.js)
+  // the player's archetype (game.profile), now and then
+  _styleTalk(seed) {
+    const g = this.game, sm = g.profile?.summary?.();
+    if (!sm || sm.arch.key === 'untried') return null;
+    const w = mulberry32(seed + 70607), pk = a => a[Math.floor(w() * a.length)];
+    if (w() >= PROFILE_RULES.rumourChance) return null;
+    const s = g.state, arch = sm.arch.name;
+    const name = `Captain ${s.name || 'Thorne'}`;
+    const c = { name, arch, AArch: article(arch)[0].toUpperCase() + article(arch).slice(1), line: sm.arch.line, top: (sm.top?.name || 'the sea').toLowerCase() };
+    return { who: pk(PROFILE_TALK.who), style: true, text: pk(PROFILE_TALK.lines)(c) };
+  }
+
   _nickTalk(port, seed) {
     const g = this.game, s = g.state, nick = s.nickname;
     if (!nick) return null;

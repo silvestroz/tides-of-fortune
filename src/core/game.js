@@ -51,6 +51,7 @@ import { SeaLife } from '../world/seaLife.js';                    // dolphins, w
 import { Discoveries } from '../game/discoveries.js';
 import { Salvage } from '../game/salvage.js';                     // wrecks of ships sunk within sight, salvaged with the carpenter             // the lookout's finds: places and things adrift
 import { Badges } from '../game/badges.js';   // achievement badges and titles, kept across careers
+import { Profile } from '../game/profile.js';
 import { Photo } from '../ui/photo.js';       // P: a picture of the 3D view, for the captain's feed
 import { Feed } from '../ui/feed.js';         // the captain's feed on the title screen
 import { startPortFor, startPose } from '../data/creation.js';    // character creation: starting port
@@ -156,6 +157,7 @@ export class Game {
     this.discoveries = this.addSystem(new Discoveries(this));   // places and things adrift called out by the lookout
     this.salvage = this.addSystem(new Salvage(this));           // wrecks that can be salvaged for a while
     this.badges = new Badges(this); this.bootMark('Badges');   // badges and titles (game.badges), counted on events
+    this.profile = new Profile(this);   // the captain's style at sea (game.profile), counted on events, descriptive only
     this.photo = new Photo(this);   // P: picture of the 3D view, copied inside the frame (see frame())
     this.feed = new Feed(this);     // captain's feed: fetched once the title is shown, idle time
     this.occlusion = this.addSystem(new ShipOcclusion(this));   // ships behind islands are not drawn (?occlusion=0)
