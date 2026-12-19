@@ -511,7 +511,7 @@
   letter-spacing: 0.04em; word-spacing: 0.3em; padding: 0.12em 0.7em; border-radius: 1em; background: rgba(20,12,6,0.55); color: #f1e2b8; display: flex; gap: 0.4em; }
 .helm .tacline[hidden] { display: none; }
 .helm .tacline { width: max-content; }
-.helm .tacline .up { color: #b9e08a; } .helm .tacline .dn { color: #ffb39a; } .helm .tacline .rep { color: #f3cf6a; } .helm .tacline i { opacity: 0.5; font-style: normal; }
+.helm .tacline .tl-up { color: #b9e08a; } .helm .tacline .tl-dn { color: #ffb39a; } .helm .tacline .tl-rep { color: #f3cf6a; } .helm .tacline i { opacity: 0.5; font-style: normal; }
 .helm .row.rof, .helm .row.tac { display: none; }
 #hud .hint { bottom: 0.55em; font-size: 0.85em; opacity: 0.8; }
 #hud .hint .kc { font-size: 0.85em; min-width: 1.5em; height: 1.45em; }
@@ -972,3 +972,43 @@ body:has(.menu-layer.show) .prompt-rail > .lb-prompt { display: none; }
 /* windows under ~1480 px: the key help and the mission reminder rise above the helm compass (lot C made it 128 px),
    the reminder above the help (it used to overlap it by a few pixels) */
 @media (max-width: 1480px) { #hud .hint { bottom: calc(var(--cp, 128px) + 0.9em); } #hud .mission-brief { bottom: calc(var(--cp, 128px) + 3.6em); } }
+
+/* ======================================================================================================
+   UI lot fit (19/12/2026) — texts inside their boxes (tools/test-fit.mjs)
+   ====================================================================================================== */
+/* short labels and titles never leave one word alone on their last line */
+#ui { text-wrap: pretty; }
+#hud .target .ttype, #hud .target .tname { text-wrap: balance; }
+/* ammunition: the key number on its own disc beside the icon, no longer over it */
+.helm .ammo .glyph { width: auto; padding: 0 0.12em 0 0.04em; display: inline-flex; align-items: center; gap: 0.1em; }
+.helm .ammo .glyph .k { position: static; font-size: max(0.62em, 12px); min-width: 1.2em; height: 1.2em; line-height: 1.2em; border-radius: 50%; text-align: center;
+  font-family: var(--sc); color: var(--ink); background: rgba(42,28,16,0.14); }
+#hud .helm .ammo .glyph.on .k { color: #fff3dc; background: #8e1b1b; }
+.helm .ammorow { gap: 0.15em; }
+.helm .ammo-name { margin-left: 0.15em; white-space: nowrap; }
+/* broadsides: each side named (Port / Starboard), its bar and its state (Ready, 45 %) under the name */
+#hud .helm .cell.guns { width: 13.4em; }
+.helm .row.guns { gap: 0.5em; }
+.helm .rl { align-items: center; gap: 0.3em; min-width: 0; }
+.helm .rl .rcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.08em; }
+.helm .rl-s .rcol { align-items: flex-end; }
+.helm .rl .side { font-family: var(--sc); font-size: max(0.82em, 12px); line-height: 1; color: var(--ink-soft); letter-spacing: 0.02em; }
+.helm .rl .rline { display: flex; align-items: center; gap: 0.25em; width: 100%; }
+.helm .rl .rline .rbar { flex: 1; min-width: 1em; }
+.helm .rl .st { min-width: 0; font-size: max(0.82em, 12px); line-height: 1; white-space: nowrap; }
+/* the reward panel (level 4, right, full height) takes the right of the screen: the chart and the key help step aside */
+#ui:has(.rw-layer.on) #hud .chart, #ui:has(.rw-layer.on) #hud .hint { visibility: hidden; }
+/* journal: the watch and the date never leave the date alone on a line */
+.journal li .j-when { text-wrap: balance; }
+/* lot fit, pass 2: target type and guns on two lines; one column per broadside (name, bar, state), a thin rule
+   between them; unselected ammo keys on an opaque disc (≥ 3:1 against the parchment, digit ≥ 4.5:1) */
+#hud .target .ttype .tt-t, #hud .target .ttype .tt-g { display: block; }
+#hud .helm .ammo .glyph .k { color: #fff3dc; background: #6b4a2a; }
+#hud .helm .ammo .glyph.on .k { color: #fff3dc; background: #8e1b1b; }
+#hud .helm .row.guns { gap: 0; align-items: stretch; }
+#hud .helm .rl { flex: 1; padding: 0 0.35em; }
+#hud .helm .rl-s { border-left: 1px solid rgba(70,42,14,0.45); }
+#hud .helm .rl .rcol { gap: 0.12em; }
+#hud .helm .rl .rbar { flex: none; width: 100%; }
+#hud .helm .rl-p .rcol { align-items: flex-start; }
+#hud .helm .rl { gap: 0.45em; }

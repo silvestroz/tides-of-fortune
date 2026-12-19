@@ -31,12 +31,12 @@ export class Compass {
     // ---- rotating card ----
     let card = '';
     // dark degree band (UI audit lot A): the letters and degrees sit in cream on dark ink, readable at helm size
-    const R_BAND = 56;
-    card += `<path d="M0 ${-R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${-R_FACE}ZM0 ${-R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${-R_BAND}Z" fill="#24180c" fill-rule="evenodd"/>`;
-    card += `<circle r="${R_BAND}" fill="none" stroke="#c9a24a" stroke-width="1.2"/>`;
+    const R_BAND = 54;
+    card += `<path d="M0 ${-R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${-R_FACE}ZM0 ${-R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${-R_BAND}Z" fill="#24180c" fill-rule="evenodd" data-fit="band"/>`;
+    card += `<circle r="${R_BAND}" fill="none" stroke="#c9a24a" stroke-width="1.2" data-fit="ring"/>`;
     // degree ring (outer edge of the band; none under the cardinal letters)
     for (let i = 0; i < 360; i += 5) {
-      if (i % 90 === 0) continue;
+      if (i % 90 <= 5 || i % 90 >= 85) continue;   // none under the cardinal letters' plates
       const a = i * Math.PI / 180, long = i % 30 === 0, mid = i % 10 === 0;
       const [x0, y0] = pol(R_FACE - 0.5, a), [x1, y1] = pol(R_FACE - (long ? 6 : mid ? 4 : 2.5), a);
       card += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#f3e6c4" stroke-width="${long ? 1.4 : 0.8}"/>`;
@@ -57,20 +57,21 @@ export class Compass {
     for (let i = 0; i < 4; i++) card += star(46, 9, Math.PI / 4 + i * Math.PI / 2, '#d7c08c', '#3d2a17');
     for (let i = 0; i < 4; i++) card += star(i === 0 ? 55 : 53, 12, i * Math.PI / 2, i === 0 ? '#c94a3a' : '#efe0b8', i === 0 ? '#7a1414' : '#2a1c10');
     card += `<circle r="8" fill="#e9d8ae" stroke="#2a1c10" stroke-width="0.8"/><circle r="5" fill="none" stroke="#2a1c10" stroke-width="0.5"/>`;
-    // labels (UI lot C): cardinal letters and one degree number per quadrant, upright (counter-rotated each time the
-    // heading changes), each on a small plate of the band's own colour drawn above the wind vane, so that the vane
-    // passes under them; hidden while they would sit under the heading readout. 38 and 24 units: 19 and 12 px at the
-    // helm's 128 px minimum (hud.css --cp).
+    // labels (UI lot fit): the four cardinal letters only, each upright (the text is counter-rotated with the heading)
+    // on a round plate of the band's colour that lies wholly inside the band (radius 13 at 69: 56 to 82, the band
+    // runs from 54 to 84), so that it touches neither the band's edges nor the readout, now inside the rose, nor the
+    // wind needle, which stops at the band. 24 units = 12.3 px at the helm's 128 px minimum (hud.css --cp). The degree
+    // numbers (45 / 135 / 225 / 315) could not stay at 12 px without crossing the band: the readout gives the heading.
     const labels = [];
     let lbls = '';
-    const lab = (t, a, r, fs, w, fill, ff, fw = '') => {
-      const [x, y] = pol(r, a * Math.PI / 180), h = fs * 0.9;
+    const R_LBL = (R_FACE + R_BAND) / 2, R_PLATE = 13;
+    const lab = (t, a, fs, fill, ff) => {
+      const [x, y] = pol(R_LBL, a * Math.PI / 180);
       labels.push({ a: a * Math.PI / 180, x, y });
-      lbls += `<g class="lb"><rect x="${(x - w / 2).toFixed(2)}" y="${(y - h / 2).toFixed(2)}" width="${w}" height="${h.toFixed(1)}" rx="3" fill="#24180c"/>`
-        + `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="${ff}" font-size="${fs}"${fw} fill="${fill}">${t}</text></g>`;
+      lbls += `<g class="lb"><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${R_PLATE}" fill="#24180c"/>`
+        + `<text x="${x.toFixed(2)}" y="${(y + 1).toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="${ff}" font-size="${fs}" fill="${fill}">${t}</text></g>`;
     };
-    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => lab(t, a, R_FACE - 14.5, 38, 30, t === 'N' ? '#ffb39a' : '#f6ead0', "'IM Fell English SC', Georgia, serif"));
-    [45, 135, 225, 315].forEach(a => lab(a, a, R_FACE - 15, 24, 42, '#e2cf9f', "'Spectral', Georgia, serif", ' font-weight="600"'));
+    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => lab(t, a, 24, t === 'N' ? '#ffb39a' : '#f6ead0', "'IM Fell English SC', Georgia, serif"));
 
     // ---- bezel ticks (fixed) ----
     let bezel = '';
@@ -121,8 +122,8 @@ export class Compass {
         
         <g class="vane">
           <g class="vane-body">
-            <path d="M0 ${-R_FACE - 1} L0 -12" stroke="#f6ecd2" stroke-width="6.5" stroke-linecap="round" stroke-opacity="0.9"/>
-            <path d="M0 ${-R_FACE - 1} L0 -12" stroke="#0f4a5e" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M0 ${-R_BAND + 3} L0 -12" stroke="#f6ecd2" stroke-width="6.5" stroke-linecap="round" stroke-opacity="0.9"/>
+            <path d="M0 ${-R_BAND + 3} L0 -12" stroke="#0f4a5e" stroke-width="3.6" stroke-linecap="round"/>
             <path d="M0 -6 L-9.5 -25 L0 -20 L9.5 -25 Z" fill="#0f4a5e" stroke="#f6ecd2" stroke-width="1.2"/>
             <g class="barbs" stroke="#0f4a5e" stroke-width="2.2" stroke-linecap="round"></g>
           </g>
@@ -137,12 +138,12 @@ export class Compass {
       </g>
       <path d="M0 ${-R_BEZ - 6} L-7 ${-R_BEZ + 6} L0 ${-R_BEZ + 2} L7 ${-R_BEZ + 6} Z" fill="#8e1b1b" stroke="#2a0606" stroke-width="1"/>
       <circle r="${R_FACE}" fill="url(#${id}glass)" pointer-events="none"/>
-      <g class="nogo-lbl" transform="translate(0 -34)"><rect x="-64" y="-13" width="128" height="26" rx="4" fill="#f6ead0" stroke="#7e1414" stroke-width="1.5"/><text y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="24" fill="#7e1414">head to wind</text></g>
+      <g class="nogo-lbl" transform="translate(0 -16)"><rect x="-37" y="-27" width="74" height="54" rx="10" fill="#f6ead0" stroke="#7e1414" stroke-width="1.5"/><text text-anchor="middle" font-family="'IM Fell English SC', Georgia, serif" font-size="24" fill="#7e1414"><tspan x="0" y="-4">head</tspan><tspan x="0" y="19">to wind</tspan></text></g>
       <g class="findmark" visibility="hidden"><path d="M0 ${-R_FACE + 6} L-11 ${-R_BEZ - 4} Q0 ${-R_BEZ - 9} 11 ${-R_BEZ - 4} Z" fill="#ffd34a" stroke="#2a1406" stroke-width="2.4" stroke-linejoin="round"/><circle cy="${-R_BEZ + 1}" r="2.6" fill="#2a1406"/></g>
       <g class="windmark"><path d="M0 ${-R_FACE - 1} L-6.5 ${-R_BEZ + 0.5} Q0 ${-R_BEZ + 4} 6.5 ${-R_BEZ + 0.5} Z" fill="#1f6a82" stroke="#f6ecd2" stroke-width="1.2"/></g>
-      <g class="readout" transform="translate(0 ${R_FACE - 32})">
-        <rect x="-48" y="-21" width="96" height="42" rx="4" fill="#24180c" stroke="url(#${id}brass)" stroke-width="2"/>
-        <text class="hdg" x="0" y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="38" fill="#f6ead0" letter-spacing="0.4">045°</text>
+      <g class="readout" transform="translate(0 28)">
+        <rect x="-34" y="-16" width="68" height="32" rx="7" fill="#24180c" stroke="url(#${id}brass)" stroke-width="1.6"/>
+        <text class="hdg" x="0" y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="30" fill="#f6ead0">045°</text>
       </g>`;
     parent.appendChild(svg);
     this.svg = svg;
@@ -159,8 +160,8 @@ export class Compass {
     for (const p of [this.rp, this.rs]) { const L = p.getTotalLength?.() || 240; p.style.strokeDasharray = `${L} ${L}`; p._len = L; }
     this._arc = { P0, P1, S0, S1, RR };
     this._guns = -1; this._barbs = -1; this._nogoA = null; this._last = {};
-    this.R_FACE = R_FACE;
-    this.labels = labels.map((l, i) => ({ ...l, el: svg.querySelectorAll('.lbls .lb')[i], hid: false, rot: null }));
+    this.R_FACE = R_FACE; this.R_BAND = R_BAND;
+    this.labels = labels.map((l, i) => ({ ...l, el: svg.querySelectorAll('.lbls .lb text')[i] }));
   }
 
   _pips(n) {
@@ -195,25 +196,22 @@ export class Compass {
       // wedge drawn at bearing 0 (inside the vane group's rotation would double-rotate; so build in card space via vane angle)
     }
     this.nogo.setAttribute('d', sector(10, this.R_FACE - 1, from - noGo, from + noGo));
-    // labels upright and clear of the readout (one write per label, only when the heading moves by half a degree)
+    // labels upright (one write per label, only when the heading moves by half a degree): the text turns, its round
+    // plate does not need to
     const T = Math.PI * 2, norm = v => ((v % T) + T) % T, hq = Math.round(deg(heading) * 2) / 2;
     if (hq !== this._hq) {
       this._hq = hq;
-      for (const l of this.labels) {
-        const hid = Math.abs(norm(l.a - heading) - Math.PI) < 1.35;   // within ±77° of astern: under the readout
-        if (hid !== l.hid) { l.hid = hid; l.el.setAttribute('visibility', hid ? 'hidden' : 'visible'); }
-        if (!hid) l.el.setAttribute('transform', `rotate(${hq} ${l.x.toFixed(2)} ${l.y.toFixed(2)})`);
-      }
+      for (const l of this.labels) l.el.setAttribute('transform', `rotate(${hq} ${l.x.toFixed(2)} ${l.y.toFixed(2)})`);
     }
     // “head to wind”: an upright warning on its cream plate above the card's centre, shown only while the bow is inside
-    // the no-go wedge (the sail cell says “In irons” too); 12 px needs half the card's width, so not all the time
+    // the no-go wedge (the sail cell says “In irons” too); on two lines inside the rose, clear of the band and the readout
     const rel = norm(from - heading), hid = !(rel < noGo || rel > T - noGo);
     if (hid !== this._nogoHid) { this._nogoHid = hid; this.nogoLbl.setAttribute('visibility', hid ? 'hidden' : 'visible'); }
     // barbs: one per ~2.5 m/s (half barb each 1.25)
     const kn = windSpeed * 1.944, n = Math.max(0, Math.min(8, Math.round(kn / 5)));
     if (n !== this._barbs) {
       this._barbs = n;
-      let s = '', y = -this.R_FACE + 5;
+      let s = '', y = -this.R_BAND + 6;
       for (let i = 0; i < Math.floor(n / 2); i++, y += 5) s += `<line x1="0" y1="${y}" x2="9" y2="${y - 6}"/>`;
       if (n % 2) s += `<line x1="0" y1="${y}" x2="5" y2="${y - 3.4}"/>`;
       this.barbs.innerHTML = s;

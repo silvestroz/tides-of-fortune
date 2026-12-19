@@ -22,10 +22,22 @@ shoal alert, which takes the band over its occupant (held, clock stopped). The r
 ## Helm compass
 
 At least 128 px (`--cp: max(128px, 7.9em)`), rising above the bar like a binnacle; the status pill sits above it.
-Labels upright (counter-rotated with the heading), each on a plate of the band's colour above the wind vane, hidden
-while under the heading readout: N E S W (19 px) and 45 / 135 / 225 / 315 (12 px; the eight numbers every 30° could
-not reach 12 px without touching). “head to wind” (12 px, cream plate) shows only while the bow is inside the no-go
-wedge. The compass is no longer on test-contrast's allow list.
+Lot fit: only N E S W (24 units = 12.3 px at 128 px), upright, each on a round plate (r 13 at 69) that lies wholly
+inside the dark band (54–84), so no label crosses a ring; no ticks under the plates. The wind needle stops at the band
+(the bezel's blue mark gives the direction), the heading readout (60×28, 26 units) sits inside the rose, under the
+ship mark, so labels are never hidden. “head to wind” on two lines inside the rose, only in the no-go wedge.
+
+## Text fit (lot fit, `tools/test-fit.mjs`)
+
+Inside the components: ink out of its box (nearest clipping or painted ancestor, own plate for SVG), clipped or
+ellipsised text, text × text and text × icon / gauge / key cap collisions (> 1 px), one-word last lines in short labels,
+SVG labels against the shapes of their SVG (`data-fit` marks the structural lines under a plated label), and the chart's
+canvas labels (minimap publishes `minimap.fit`: label and marker boxes). Ten scenes × five sizes, annotated captures
+`fit-*.png`. Rules that came out of it: `#ui { text-wrap: pretty }`; ammo keys on discs beside the icons; broadsides
+named Port / Starboard above their bar and state; target type and gun count on two lines (“Spanish frigate” / “28 guns”); heading readout 68×32, 30 units (15.4 px at 128 px); one column per broadside (name, bar, state) with a thin rule between; ammo key discs opaque;
+chart labels (wind, ports, villages, islands) on parchment plates, placed clear of every marker (cached sprites, no font
+set on the visible canvas); status pill classes `tl-up/dn/rep` (port.css styles bare `.up` as a grid row); chart and
+key help hidden while the reward panel is open.
 
 ## Messages (lot B: `src/ui/messages.js`)
 
