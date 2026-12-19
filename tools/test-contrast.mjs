@@ -158,10 +158,12 @@ for (const s of STATES) for (let attempt = 0; attempt < 2; attempt++) try {
       if (el.closest('svg') && el.tagName.toLowerCase() !== 'text' && el.tagName.toLowerCase() !== 'tspan') continue;
       const own = [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ');
       if (!own) continue;
-      if (roots && !roots.some(r => r.contains(el))) continue;   // port scenes: only their own layers (the sea HUD has its own scenes)
+      if (roots && !roots.some(r => r.contains(el))) continue;
+  // port scenes: only their own layers (the sea HUD has its own scenes)
       const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
       const cs = getComputedStyle(el); if (cs.visibility === 'hidden') continue;
-      let op = 1, clip = false; for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const c = getComputedStyle(e); op *= +c.opacity; if (c.display === 'none') op = 0; if ((c.backgroundClip || c.webkitBackgroundClip) === 'text' && e === el) clip = true; }
+      // scrolled out of its list (under a panel's footer): not visible, not measured
+      { let hid = false; const cy0 = (r.top + r.bottom) / 2; for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const ac = getComputedStyle(a); if (/(auto|scroll|hidden)/.test(ac.overflowY)) { const ar = a.getBoundingClientRect(); if (r.top < ar.top - 1 || r.bottom > ar.bottom + 1 || cy0 < ar.top) { hid = true; break; } } } if (hid) continue; }       let op = 1, clip = false; for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const c = getComputedStyle(e); op *= +c.opacity; if (c.display === 'none') op = 0; if ((c.backgroundClip || c.webkitBackgroundClip) === 'text' && e === el) clip = true; }
       if (op < 0.05) continue;
       // covered by another layer (e.g. HUD under the chart or a modal): skip
       const cx = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2));

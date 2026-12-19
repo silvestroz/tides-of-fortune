@@ -531,7 +531,7 @@
    (colour + dashed rim instead); 13 px floor; a visible keyboard focus everywhere (3:1). Layout unchanged.
    Checked by tools/test-contrast.mjs --group port.
    ====================================================================================================== */
-.port-layer { --focus-ink: #24180c; --focus-gold: #f1d488; --ctl-edge: rgba(74,52,32,0.85); }
+.port-layer { --focus-ink: #24180c; --focus-gold: #fff3c8; --ctl-edge: rgba(74,52,32,0.85); }
 
 /* --- backdrops: darker top band and left column over the 3D (day and night) --- */
 .port-shade { background:
@@ -614,3 +614,10 @@
 .mrow .gn, .mrow .tr, .mrow .hv, .mrow .mg { line-height: 0.98; }
 .mrow .gn small, .mrow .tr small, .mrow .hv small, .mrow .mg small { line-height: 1; margin-top: 0; }
 .mrow { padding-top: 0; padding-bottom: 0; }
+/* focus on the gilded menu and the location links: gold ring (beats the generic ink ring) */
+.port-layer .bm:focus-visible, .port-layer .ll:focus-visible { outline: 2px solid var(--focus-gold); outline-offset: 2px; background: rgba(12,8,4,0.6); }
+.port-layer .bm.leave .key { font-size: max(0.8em, 13px); }
+/* price buttons: a firmer rim (they sit on the gold row of goods in the hold too); the sell knob in light paper + ink */
+.pb { box-shadow: inset 0 0 0 1px #5a3c14; }
+.pb.sell .chev { background: #f6ead0; color: var(--ink); box-shadow: inset 0 0 0 1px #5a3c14; }
+.pb.sell:disabled .chev { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }

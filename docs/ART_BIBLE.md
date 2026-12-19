@@ -54,6 +54,15 @@ Bloc final de `src/ui/hud.css` (`:root, #ui`), à réutiliser partout (port, ter
   combat, port, carte, journal, menu) et échoue sous 4,5:1 (3:1 dès 24 px) ou sous 12 px ; exceptions commentées dans
   sa liste `ALLOW`.
 
+### Écran du port, village, offre d'infiltration (lot port, 19/12/2026)
+- Mêmes jetons que le lot A (bloc final de `src/ui/port/port.css`, `village.css`, `sneak.css`) : encre `--ink`, encre secondaire `--ink-2`, encres de statut bon/mauvais/or, plancher 13 px à 1366×768.
+- Texte posé sur la 3D : en-tête de lieu (ville · lieu + onglets) sur un voile sombre local de ton plaque, ombres haute et gauche (accueil) renforcées, dialogue sur plaque 0,85.
+- Focus clavier : anneau encre 2 px sur parchemin, anneau or 2 px (+ voile) sur la 3D ; lignes du marché comprises.
+- État inactif : couleur `--ink-2` + liseré pointillé (boutons de prix, transferts d'escadre, officiers absents), jamais d'opacité.
+- Contrôles sur parchemin : liseré ≥ 3:1 (boutons de prix, sélecteurs de type, couleurs, voiles) ; pistes de barres cerclées.
+- Tendance du marché : flèche ▲ ▼ ◆ + pourcentage signé, en plus de la couleur.
+- Recette : `node tools/test-contrast.mjs --soft --group port` (chaque onglet de jour et de nuit, repaire, port hostile, escadre, survols, village, offre d'infiltration) ; contrôle aussi focus (3:1), bords des boutons (3:1, WCAG 1.4.11), états rendus par transparence et textes < 13 px.
+
 ### Boutons (23/10/2026 : l'or estampé des villages de pêcheurs devient le défaut)
 **Bouton d'action principal** : classe `.btn` (fiches d'abordage et de prise : `.board-sheet button` ; tableaux serrés :
 `.vb` de `village.css`). C'est le bouton de toute action, dans toutes les interfaces : menus et création, port, villages,
