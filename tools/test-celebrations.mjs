@@ -5,6 +5,7 @@
 // journal); the centre of the screen stays clear; the right sound cue is requested (and, when the audio context runs,
 // one stinger only). Also: queue in story order (prize + promotion), suspension behind the journal, the toast banner
 // waiting on the ribbon, unprofitable and share-out sales not celebrated, zero console errors.
+// The reward panel (src/ui/rewards.js) is switched off here, so the fallback ribbons of those events are checked.
 // Usage: node tools/test-celebrations.mjs [--shots folder] [--sizes 1366x768,1600x900] [--q "quality=low"]
 // The full checks run at the first size; the next sizes only capture the screenshots. Render loop stopped: the HUD and
 // the celebrations are stepped by hand (celebrations.advance). Exit code 1 on any failure or console error.
@@ -47,6 +48,7 @@ for (const [si, [W, H]] of SIZES.entries()) {
     g.audio.start();
     const a = g.audio, orig = a._sting.bind(a); a.stingLog = []; a._sting = (k, f) => { if (k) a.stingLog.push(k); orig(k, f); };
     g.state.gold = 5000;
+    g.rewards.allowed = false;   // the ribbons alone here: the reward panel that takes missions, promotions, Top 10 and treasures is tested by test-reward-panel.mjs
   });
   // one frame: game, HUD (toasts) and celebrations stepped by `secs`
   const step = (secs = 0.05) => ev(s => { const g = window.__game; g.step(0); g.hud.update(1 / 60); g.hud.celebrations.advance(s); g.input.endFrame(); }, secs);

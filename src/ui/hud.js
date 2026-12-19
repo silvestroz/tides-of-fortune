@@ -29,6 +29,7 @@ import { ResourceBar } from './resourceBar.js';
 import { ShoalAlert } from './shoalAlert.js';
 import { MissionBrief } from './missionBrief.js';   // reminder of the missions under way (bottom right)
 import { Hints } from './hints.js';   // onboarding: contextual hints + early-career goals
+import { Rewards } from './rewards.js';   // reward panel: collector (the panel itself is loaded at the first reward)
 import { Celebrations } from './celebrations.js';   // celebrations of successes, dark signatures of misfortunes
 import { flagSVG, factionColor } from './flags.js';
 import { relation } from '../combat/factions.js';
@@ -134,6 +135,7 @@ export class HUD {
     this.shoal = new ShoalAlert(game, el);  // shoal warning (depth under the keel)
     this.missions = new MissionBrief(game, el);   // discreet reminder of the missions under way (missionBrief.js)
     this.hints = new Hints(game, el);       // onboarding: hint card (bottom left) + goal line (top centre)
+    game.rewards = this.rewards = new Rewards(game);
     this.celebrations = new Celebrations(game, el);
     const q = s => el.querySelector(s);
     this.$ = {
@@ -270,6 +272,7 @@ export class HUD {
   update(dt) {
     this.menu.update?.(dt);
     this.hints?.update();   // onboarding: runs even with the HUD hidden (goals tracked in port); the card is suspended there
+    this.rewards?.update();
     this.celebrations?.update();   // shown in port and on the captivity sheets too, where the HUD is hidden
     if (!this.visible) return;
     const g = this.game, p = g.player, st = g.state || {};
