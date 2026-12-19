@@ -206,7 +206,7 @@ function analyse() {
       for (let a = 0; a < N; a++) for (let b = 0; b < M; b++) {
         const x = u.unit.l + 1 + (u.unit.r - u.unit.l - 2) * a / (N - 1), y = u.unit.t + 1 + (u.unit.b - u.unit.t - 2) * b / (M - 1);
         const inInk = x >= u.ink.l && x <= u.ink.r && y >= u.ink.t && y <= u.ink.b;
-        if (inInk || (pinv && u.plateEl.isPointInFill(new DOMPoint(x, y).matrixTransform(pinv)))) pts.push([x, y]);
+        if (pinv ? u.plateEl.isPointInFill(new DOMPoint(x, y).matrixTransform(pinv)) : inInk) pts.push([x, y]);   // a plated label: its plate (the text in it is checked above)
       }
       for (const s of shapes) {
         if (u.own.includes(s) || u.el.parentElement?.contains(s) && s.parentElement === u.el.parentElement) continue;

@@ -31,7 +31,7 @@ export class Compass {
     // ---- rotating card ----
     let card = '';
     // dark degree band (UI audit lot A): the letters and degrees sit in cream on dark ink, readable at helm size
-    const R_BAND = 56;
+    const R_BAND = 54;
     card += `<path d="M0 ${-R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${-R_FACE}ZM0 ${-R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${-R_BAND}Z" fill="#24180c" fill-rule="evenodd" data-fit="band"/>`;
     card += `<circle r="${R_BAND}" fill="none" stroke="#c9a24a" stroke-width="1.2" data-fit="ring"/>`;
     // degree ring (outer edge of the band; none under the cardinal letters)
@@ -58,13 +58,13 @@ export class Compass {
     for (let i = 0; i < 4; i++) card += star(i === 0 ? 55 : 53, 12, i * Math.PI / 2, i === 0 ? '#c94a3a' : '#efe0b8', i === 0 ? '#7a1414' : '#2a1c10');
     card += `<circle r="8" fill="#e9d8ae" stroke="#2a1c10" stroke-width="0.8"/><circle r="5" fill="none" stroke="#2a1c10" stroke-width="0.5"/>`;
     // labels (UI lot fit): the four cardinal letters only, each upright (the text is counter-rotated with the heading)
-    // on a round plate of the band's colour that lies wholly inside the band (radius 12.5 at 70: 57.5 to 82.5, the band
-    // runs from 56 to 84), so that it touches neither the band's edges nor the readout, now inside the rose, nor the
+    // on a round plate of the band's colour that lies wholly inside the band (radius 13 at 69: 56 to 82, the band
+    // runs from 54 to 84), so that it touches neither the band's edges nor the readout, now inside the rose, nor the
     // wind needle, which stops at the band. 24 units = 12.3 px at the helm's 128 px minimum (hud.css --cp). The degree
     // numbers (45 / 135 / 225 / 315) could not stay at 12 px without crossing the band: the readout gives the heading.
     const labels = [];
     let lbls = '';
-    const R_LBL = (R_FACE + R_BAND) / 2, R_PLATE = 12.5;
+    const R_LBL = (R_FACE + R_BAND) / 2, R_PLATE = 13;
     const lab = (t, a, fs, fill, ff) => {
       const [x, y] = pol(R_LBL, a * Math.PI / 180);
       labels.push({ a: a * Math.PI / 180, x, y });
