@@ -50,3 +50,14 @@
   max-width: 28em; transition: opacity 0.5s; box-shadow: 0 0.2em 0.6em rgba(0,0,0,0.4); }
 .vslip.good { border-left: 0.25em solid #6a9a50; } .vslip.bad { border-left: 0.25em solid #c0463a; }
 .vslip.out { opacity: 0; }
+
+/* Port lot (19/12/2026): shared tokens (hud.css lot A) — status inks, 13 px floor, focus ring, slips on plate 0.85 */
+.vcol .zt.t1, .vcol ul.news li.good { color: var(--good-ink); } .vcol .zt.t3, .vcol ul.news li.bad { color: var(--bad-ink); }
+.vcol footer .purse b { color: var(--gold-ink); }
+.vcol h2 small, .vcol table.trade tr.hd td, .vcol table.trade td.n small { font-size: max(0.82em, 13px); color: var(--ink-2); }
+.vcol .kc { font-size: max(0.85em, 13px); }
+.vcol .vb:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.vcol .vb:disabled { color: var(--ink-2); border-style: dashed; border-color: rgba(74,52,32,0.7); }
+.vslip { background: var(--plate); box-shadow: var(--plate-ring), 0 0.2em 0.6em rgba(0,0,0,0.4); color: var(--on-plate); }
+.vslip.good { border-left-color: var(--good-light); } .vslip.bad { border-left-color: var(--bad-light); }
+.village-layer::before { background: linear-gradient(90deg, rgba(20,12,6,0.62) 0, rgba(20,12,6,0.3) 34em, rgba(20,12,6,0) 46em); }
