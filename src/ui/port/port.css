@@ -621,3 +621,8 @@
 .pb { box-shadow: inset 0 0 0 1px #5a3c14; }
 .pb.sell .chev { background: #f6ead0; color: var(--ink); box-shadow: inset 0 0 0 1px #5a3c14; }
 .pb.sell:disabled .chev { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+/* price buttons: a 2 px rim (1 px vanished on the gold rows of goods in the hold); the sell knob without its own ring */
+.pb { box-shadow: inset 0 0 0 2px #5a3c14; }
+.pb.sell .chev { box-shadow: none; background: #fbf3dc; }
+.pb:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #3a2408, 0 0 0.6em rgba(255,200,90,0.5); }
+.pb.sell:disabled .chev, .pb.buy:disabled .chev { box-shadow: none; }
