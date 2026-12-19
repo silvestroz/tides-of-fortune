@@ -24,12 +24,7 @@ const W = 1600, H = 900, TOL = 0.12, MIN_PX = 12;
 const ALLOW = [
   // the port and title wordmarks are painted with a gradient fill (background-clip: text): measured colour is meaningless
   { re: /\.port-title|\.title-word|h1\.logo/, why: 'gradient wordmark (background-clip: text), checked by eye' },
-  // helm compass rose (svg.compass): the card is ~80 px wide at 900 px of height, so the eight degree numbers between
-  // the cardinals cannot reach 12 px within their 30° arc, nor can 'head to wind' within the no-go wedge (the sail
-  // cell says 'In irons' in full size). By construction every label is cream #f6ead0 / #e2cf9f on the #24180c band
-  // (>= 11:1) and the heading readout is 38 units on #24180c; the sampled background is polluted by the rotating
-  // vane and the readout's brass rim, hence the exception. Enlarging the compass belongs to lot C (zones).
-  { re: /svg\.compass/, why: 'helm compass rose: size bound by the helm layout, contrast by construction' },
+  // (the helm compass left this list in lot C: it grew to 128 px at least, its labels are 12 px or more)
 ];
 
 const pushMsgs = `(() => { const t = window.__game.hud.toasts;

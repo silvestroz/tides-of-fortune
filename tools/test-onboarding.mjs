@@ -319,6 +319,7 @@ check('prologue: no ordinary hint slips in while the mate speaks', s.vis === 0 &
 // an urgent hint (storm) still shows, stacked above the mate's panel
 await ev(() => window.__game.hud.hints.trigger('storm'));
 await adv(2.2);
+await ev(() => document.querySelectorAll('.hint-card, .mate-guide').forEach(e => e.getAnimations().forEach(a => a.finish())));   // resting place, not mid-slide
 s = await hs();
 check('prologue: an urgent hint shows above the mate’s panel (no overlap)', s.cur === 'storm' && s.rect && s.mateRect && s.rect.bottom <= s.mateRect.top + 1, `${s.cur} ${s.rect && Math.round(s.rect.bottom)} / ${s.mateRect && Math.round(s.mateRect.top)}`);
 await ev(() => window.__game.hud.hints.dismiss());

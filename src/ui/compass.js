@@ -57,16 +57,20 @@ export class Compass {
     for (let i = 0; i < 4; i++) card += star(46, 9, Math.PI / 4 + i * Math.PI / 2, '#d7c08c', '#3d2a17');
     for (let i = 0; i < 4; i++) card += star(i === 0 ? 55 : 53, 12, i * Math.PI / 2, i === 0 ? '#c94a3a' : '#efe0b8', i === 0 ? '#7a1414' : '#2a1c10');
     card += `<circle r="8" fill="#e9d8ae" stroke="#2a1c10" stroke-width="0.8"/><circle r="5" fill="none" stroke="#2a1c10" stroke-width="0.5"/>`;
-    // cardinal letters, large, cream on the band (north in red-light)
-    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => {
-      const [x, y] = pol(R_FACE - 14.5, a * Math.PI / 180);
-      card += `<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="38" fill="${t === 'N' ? '#ffb39a' : '#f6ead0'}">${t}</text>`;
-    });
-    // degrees between them, as large as the arc allows (the exact heading is the readout below)
-    [30, 60, 120, 150, 210, 240, 300, 330].forEach(a => {
-      const [x, y] = pol(R_FACE - 14, a * Math.PI / 180);
-      card += `<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" text-anchor="middle" dominant-baseline="central" font-family="'Spectral', Georgia, serif" font-size="19" font-weight="600" fill="#e2cf9f">${a}</text>`;
-    });
+    // labels (UI lot C): cardinal letters and one degree number per quadrant, upright (counter-rotated each time the
+    // heading changes), each on a small plate of the band's own colour drawn above the wind vane, so that the vane
+    // passes under them; hidden while they would sit under the heading readout. 38 and 24 units: 19 and 12 px at the
+    // helm's 128 px minimum (hud.css --cp).
+    const labels = [];
+    let lbls = '';
+    const lab = (t, a, r, fs, w, fill, ff, fw = '') => {
+      const [x, y] = pol(r, a * Math.PI / 180), h = fs * 0.9;
+      labels.push({ a: a * Math.PI / 180, x, y });
+      lbls += `<g class="lb"><rect x="${(x - w / 2).toFixed(2)}" y="${(y - h / 2).toFixed(2)}" width="${w}" height="${h.toFixed(1)}" rx="3" fill="#24180c"/>`
+        + `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="${ff}" font-size="${fs}"${fw} fill="${fill}">${t}</text></g>`;
+    };
+    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => lab(t, a, R_FACE - 14.5, 38, 30, t === 'N' ? '#ffb39a' : '#f6ead0', "'IM Fell English SC', Georgia, serif"));
+    [45, 135, 225, 315].forEach(a => lab(a, a, R_FACE - 15, 24, 42, '#e2cf9f', "'Spectral', Georgia, serif", ' font-weight="600"'));
 
     // ---- bezel ticks (fixed) ----
     let bezel = '';
@@ -114,7 +118,7 @@ export class Compass {
       <g class="card">
         ${card}
         <path class="nogo" d="" fill="#8e1b1b" fill-opacity="0.28" stroke="#8e1b1b" stroke-opacity="0.9" stroke-width="1" stroke-dasharray="3 2"/>
-        <g class="nogo-lbl"><text y="-34" text-anchor="middle" font-family="'IM Fell English SC', Georgia, serif" font-size="14" fill="#7e1414" stroke="#f6ead0" stroke-width="3.5" paint-order="stroke">head to wind</text></g>
+        
         <g class="vane">
           <g class="vane-body">
             <path d="M0 ${-R_FACE - 1} L0 -12" stroke="#f6ecd2" stroke-width="6.5" stroke-linecap="round" stroke-opacity="0.9"/>
@@ -123,6 +127,7 @@ export class Compass {
             <g class="barbs" stroke="#0f4a5e" stroke-width="2.2" stroke-linecap="round"></g>
           </g>
         </g>
+        <g class="lbls">${lbls}</g>
       </g>
       </g>
       <!-- fixed overlays -->
@@ -132,6 +137,7 @@ export class Compass {
       </g>
       <path d="M0 ${-R_BEZ - 6} L-7 ${-R_BEZ + 6} L0 ${-R_BEZ + 2} L7 ${-R_BEZ + 6} Z" fill="#8e1b1b" stroke="#2a0606" stroke-width="1"/>
       <circle r="${R_FACE}" fill="url(#${id}glass)" pointer-events="none"/>
+      <g class="nogo-lbl" transform="translate(0 -34)"><rect x="-64" y="-13" width="128" height="26" rx="4" fill="#f6ead0" stroke="#7e1414" stroke-width="1.5"/><text y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="24" fill="#7e1414">head to wind</text></g>
       <g class="findmark" visibility="hidden"><path d="M0 ${-R_FACE + 6} L-11 ${-R_BEZ - 4} Q0 ${-R_BEZ - 9} 11 ${-R_BEZ - 4} Z" fill="#ffd34a" stroke="#2a1406" stroke-width="2.4" stroke-linejoin="round"/><circle cy="${-R_BEZ + 1}" r="2.6" fill="#2a1406"/></g>
       <g class="windmark"><path d="M0 ${-R_FACE - 1} L-6.5 ${-R_BEZ + 0.5} Q0 ${-R_BEZ + 4} 6.5 ${-R_BEZ + 0.5} Z" fill="#1f6a82" stroke="#f6ecd2" stroke-width="1.2"/></g>
       <g class="readout" transform="translate(0 ${R_FACE - 32})">
@@ -154,6 +160,7 @@ export class Compass {
     this._arc = { P0, P1, S0, S1, RR };
     this._guns = -1; this._barbs = -1; this._nogoA = null; this._last = {};
     this.R_FACE = R_FACE;
+    this.labels = labels.map((l, i) => ({ ...l, el: svg.querySelectorAll('.lbls .lb')[i], hid: false, rot: null }));
   }
 
   _pips(n) {
@@ -188,7 +195,20 @@ export class Compass {
       // wedge drawn at bearing 0 (inside the vane group's rotation would double-rotate; so build in card space via vane angle)
     }
     this.nogo.setAttribute('d', sector(10, this.R_FACE - 1, from - noGo, from + noGo));
-    this.nogoLbl.setAttribute('transform', `rotate(${(deg(from) + 24).toFixed(1)})`);
+    // labels upright and clear of the readout (one write per label, only when the heading moves by half a degree)
+    const T = Math.PI * 2, norm = v => ((v % T) + T) % T, hq = Math.round(deg(heading) * 2) / 2;
+    if (hq !== this._hq) {
+      this._hq = hq;
+      for (const l of this.labels) {
+        const hid = Math.abs(norm(l.a - heading) - Math.PI) < 1.35;   // within ±77° of astern: under the readout
+        if (hid !== l.hid) { l.hid = hid; l.el.setAttribute('visibility', hid ? 'hidden' : 'visible'); }
+        if (!hid) l.el.setAttribute('transform', `rotate(${hq} ${l.x.toFixed(2)} ${l.y.toFixed(2)})`);
+      }
+    }
+    // “head to wind”: an upright warning on its cream plate above the card's centre, shown only while the bow is inside
+    // the no-go wedge (the sail cell says “In irons” too); 12 px needs half the card's width, so not all the time
+    const rel = norm(from - heading), hid = !(rel < noGo || rel > T - noGo);
+    if (hid !== this._nogoHid) { this._nogoHid = hid; this.nogoLbl.setAttribute('visibility', hid ? 'hidden' : 'visible'); }
     // barbs: one per ~2.5 m/s (half barb each 1.25)
     const kn = windSpeed * 1.944, n = Math.max(0, Math.min(8, Math.round(kn / 5)));
     if (n !== this._barbs) {

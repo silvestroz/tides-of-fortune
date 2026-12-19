@@ -43,7 +43,7 @@ const STYLE = `
 // fixed interface that plates keep clear of (direct #hud children or their pills); [selector, 'top' = may push a plate down]
 const OBSTACLES = [
   ['.ledger-strip', 1], ['.res-band', 1], ['.toasts .toast', 1], ['.goal-line', 1], ['.chart', 1], ['.chart .legend', 1], ['.target', 1],
-  ['.shoal-alert', 1], ['.banner', 1], ['.prompt', 0], ['.helm .bar', 0], ['.helm .tacline', 0], ['.helm .cam-pill', 0],
+  ['.shoal-alert', 1], ['.banner', 1], ['.prompt-rail .prompt', 1], ['.helm .bar', 0], ['.helm .tacline', 0], ['.helm .cam-pill', 0],
   ['.hint-card', 0], ['.mate-guide', 0], ['.mission-brief', 0], ['.hint', 0],
 ];
 const GAP = 5;   // px kept between a plate and anything else
@@ -145,6 +145,14 @@ export class Nameplates {
         const cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.1) continue;
         list.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, top: !!top });
+      }
+      // the top band's celebrations live in their own layer (over the port screen too): kept clear likewise
+      const cl = document.querySelector('.cel-layer');
+      if (cl && !this._seen.has(cl)) { this._seen.add(cl); this._mo.observe(cl, { childList: true }); }
+      for (const el of cl?.children || []) {
+        if (!el.classList.contains('cel') || el.classList.contains('held')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 2 && r.height > 2) list.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, top: true });
       }
     }
     this.obst = list; this._dirty = false;

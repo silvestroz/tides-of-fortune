@@ -202,11 +202,12 @@
   border-top: 1px solid rgba(60,36,14,0.3); margin-top: 0.3em; padding-top: 0.25em; }
 
 /* ---------- port prompt (top, under the goal line; distance-faded, never below 0.85) ---------- */
-.prompt { position: absolute; left: 50%; top: var(--prompt-top, 3.1em); transform: translateX(-50%); padding: 0.3em 0.95em 0.34em; border-radius: 2em;
+.prompt { position: relative; padding: 0.3em 0.95em 0.34em; border-radius: 2em;
   display: flex; align-items: center; gap: 0.55em; white-space: nowrap; font-size: max(0.98em, 13px); opacity: var(--near, 1);
   box-shadow: inset 0 0 0.8em rgba(110,66,18,0.5), 0 0.2em 0.6em rgba(0,0,0,0.4), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(201,162,74,0.7);
-  transition: opacity 0.4s, transform 0.4s cubic-bezier(.2,.8,.2,1); animation: tofPromptPulse 2.4s ease-in-out infinite; }
-.prompt.off { opacity: 0; transform: translate(-50%, -0.8em); animation: none; }
+  animation: tofPromptIn 0.35s cubic-bezier(.2,.8,.2,1) both, tofPromptPulse 2.4s 0.35s ease-in-out infinite; }
+.prompt.off { display: none; }
+@keyframes tofPromptIn { from { opacity: 0; transform: translateY(-0.6em); } }
 @keyframes tofPromptPulse { 50% { box-shadow: inset 0 0 0.8em rgba(110,66,18,0.5), 0 0.2em 1.1em rgba(255,200,110,0.55), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(241,212,136,1); } }
 .prompt .key { font-family: var(--sc); display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 0.3em;
   border-radius: 0.3em; background: var(--brass-grad-v); color: #2a1a06; box-shadow: 0 0.12em 0 #4a3108, 0 0.15em 0.3em rgba(0,0,0,0.4); }
@@ -403,11 +404,9 @@
 
 /* boarding prompt (B) — same place as the port prompt (top centre); glows red when alongside; when both show,
    the port prompt steps under it */
-.prompt.board:not(.off) ~ .prompt:not(.off) { top: calc(var(--prompt-top, 3.1em) + 2.6em); }
 .prompt.board b { color: var(--blood); }
 .prompt.board:not(.ready) { filter: saturate(0.6); opacity: 0.85; }
 .prompt.board.ready { box-shadow: 0 0 0 0.12em #6e1010, 0 0 1.4em rgba(200, 40, 30, 0.55); }
-.prompt.board.off { opacity: 0; }
 .row.rof { font-style: italic; font-size: 0.82em; color: var(--blood); opacity: 0.85; justify-content: center; line-height: 1; }
 .row.rof[hidden] { display: none; }
 /* weather gauge / repairs / dismasting status line */
@@ -449,7 +448,7 @@
 .ledger-strip .gold, .ledger-strip .supplies, .ledger-strip .gold + .sep, .ledger-strip .date + .sep { display: none; }   /* moved to .res-band */
 .log { top: 8.4em; }   /* below the resource band */
 /* ---------- shoal alert ---------- */
-.shoal-alert { position: absolute; left: 50%; top: 7.5em; transform: translateX(-50%); display: flex; gap: 0.55em; align-items: center;
+.shoal-alert { position: absolute; left: 50%; top: var(--band-top); transform: translateX(-50%); display: flex; gap: 0.55em; align-items: center;
   padding: 0.3em 0.95em; border-radius: 0.3em; font-size: 1.1em; color: #3a2408; transition: opacity 0.4s ease;
   box-shadow: inset 0 0 1em rgba(110,66,18,0.5), 0 0.2em 0.6em rgba(0,0,0,0.4), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(201,162,74,0.7); }
 .shoal-alert.off { opacity: 0; pointer-events: none; }
@@ -539,15 +538,8 @@
 
 /* ---------- banner (major announcements): top centre, just under the goal line, compact; the prompts step under it ---------- */
 /* width: what the ledger and resource band (≈ 41em on the left) leave free, mirrored; on narrow screens it drops below the band */
-.banner { position: absolute; left: 50%; top: 3em; transform: translateX(-50%); width: max-content; max-width: min(46em, max(20em, calc(100vw - 84em))); transition: opacity 0.5s, transform 0.6s cubic-bezier(.2,.9,.3,1.1); }
-/* set on the prompts, not on #hud: a custom property on #hud is inherited by the whole HUD, and changing it restyled all
-   of it (30-40 ms in software rendering, forced inside a frame by the minimap's text); --bh is set on them likewise */
-#hud.banner-on .prompt { --prompt-top: calc(3.6em + var(--bh, 3.4em)); }
-@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .banner { top: 7.9em; max-width: min(46em, 86vw); } #hud.banner-on .prompt { --prompt-top: calc(8.5em + var(--bh, 3.4em)); } }
-/* a centred prompt that would reach the resource band (narrow window, long port name or mission): both prompts step
-   under the band (hud.js _fitPrompts) */
-#hud .prompt.low { --prompt-top: 8.5em; }
-#hud.banner-on .prompt.low { --prompt-top: calc(8.5em + var(--bh, 3.4em)); }
+.banner { position: absolute; left: 50%; top: var(--band-top); transform: translateX(-50%); width: max-content; max-width: min(46em, max(20em, calc(100vw - 84em))); transition: opacity 0.5s, transform 0.6s cubic-bezier(.2,.9,.3,1.1); }
+@media (max-aspect-ratio: 3/2), (max-width: 1480px) { .banner { max-width: min(46em, 86vw); } }
 .banner.off { opacity: 0; transform: translate(-50%, -0.8em) scale(0.96); }
 .banner.on { opacity: 1; animation: bannerIn 0.7s cubic-bezier(.2,.9,.3,1.15) both; }
 @keyframes bannerIn { from { opacity: 0; transform: translate(-50%, -1em) scaleX(0.6); } }
@@ -803,9 +795,8 @@
 .mission-brief .mb-o .kc { flex: none; font-family: var(--sc); font-style: normal; line-height: 1.15; padding: 0 0.32em; border: 1px solid rgba(233,215,168,0.6); border-radius: 0.2em; font-size: max(0.85em, 11px); color: #fbf0d0; }
 .mission-brief .mb-more { font-family: var(--txt); font-style: italic; font-size: max(0.85em, 11.5px); color: #d9c38f; margin-top: 0.1em; }
 
-/* the shoal alert drops below the prompts when a banner takes the top of the screen */
-.shoal-alert { transition: opacity 0.4s ease, top 0.35s ease; }
-.banner.on ~ .shoal-alert { top: 33%; }
+/* the shoal alert takes the top band over its occupant (topBand.js), which is held (hidden) meanwhile */
+.banner.held { visibility: hidden; }
 
 /* F prompt — what entering the port achieves for a mission (“· hand over the dispatches”) */
 .prompt .pmis { color: #7a3d0c; font-style: italic; }
@@ -940,3 +931,38 @@
 .mi .note { color: var(--on-plate-2); }
 /* key digit at the corner of the ammo / sail glyphs: on its own paper chip, no longer straddling the glyph's rim */
 #hud .helm .glyph .k { background: var(--paper); border-radius: var(--r-s); padding: 0 0.12em; line-height: 1; right: -0.3em; bottom: -0.38em; }
+
+/* ======================================================================================================
+   UI lot C (19/12/2026) — reserved screen zones. No two zones overlap; nothing is placed by case-by-case offsets.
+     level 0  world labels (ship plates): in the scene, kept clear of every zone below (nameplates.js OBSTACLES)
+     level 1  one status pill above the helm bar (.helm .tacline) + the chart legend; goal line top centre (0.95em)
+     level 2  toasts, top left column under the resource band (8.4em), 2 at most
+     level 2b one prompt rail under the top band, fixed order B > F > V on two lines at most (B, then F and V)
+     level 3  the top band (--band-top), one occupant: banner, celebration, shoal alert (topBand.js)
+     level 4  the reward panel, right, full height (rewardPanel.css)
+   Narrow windows (aspect ≤ 3:2 or ≤ 1480 px wide): the band drops under the resource band. The rail keeps clear of the
+   toasts' column (max-width): under ~1200 px, F and V no longer fit side by side and V takes a third line.
+   ====================================================================================================== */
+#ui { --band-top: 3.3em; }
+/* the band needs ≈ 30em between the resource band and the chart: below ~1480 px it drops under the resource band */
+@media (max-aspect-ratio: 3/2), (max-width: 1480px) { #ui { --band-top: 7.9em; } }
+.prompt-rail { position: absolute; left: 50%; top: 3.4em; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 46em);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5em 0.6em; pointer-events: none; }
+.prompt-rail.low { top: 8.5em; }
+.prompt-rail > .prompt.board { order: 1; }
+.prompt-rail > .prompt:not(.board):not(.v-prompt) { order: 3; }
+.prompt-rail > .v-prompt { order: 4; }
+/* B on its own first line; F and V share the second one */
+.prompt-rail::before { content: ''; order: 2; flex-basis: 100%; height: 0; }
+.prompt-rail:has(> .prompt.board.off)::before, .prompt-rail:not(:has(> .prompt.board)):before { display: none; }
+/* V (town assault, landBattle.js) wears the same pill as F and B */
+.prompt-rail > .lb-prompt { position: relative; left: auto; bottom: auto; transform: none; font-family: var(--txt); border-radius: 2em; }
+.prompt-rail > .lb-prompt .key { font-family: var(--sc); font-size: 1em; min-width: 1.7em; height: 1.7em; padding: 0 0.3em; margin: 0; display: inline-grid; place-items: center;
+  border-radius: 0.3em; background: linear-gradient(180deg, #fbe7a6 0%, #e2c070 60%, #c9a24a 100%); color: var(--ink); box-shadow: 0 0.12em 0 #4a3108, 0 0.15em 0.3em rgba(0,0,0,0.4); }
+.prompt-rail > .lb-prompt b { color: var(--bad-ink); }
+body:has(.menu-layer.show) .prompt-rail > .lb-prompt { display: none; }
+/* helm compass (lot C): large enough for its degree numbers and “head to wind” to reach 12 px (24 of its 250 units:
+   128 px at least); it rises above the bar like a binnacle, the status pill steps above it */
+.helm { --cp: max(128px, 7.9em); }
+.helm .compass-wrap { width: var(--cp); height: var(--cp); margin: calc(3.9em - var(--cp)) -0.3em -0.1em; }
+.helm .tacline { bottom: calc(100% + var(--cp) - 4.3em); }

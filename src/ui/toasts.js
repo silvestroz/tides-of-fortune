@@ -14,8 +14,8 @@
 // Queue: at most MAX visible toasts (2; MAX_FROZEN in ?frozen screenshots), the rest waits; lifetime by importance;
 // an info still waiting after QUEUE_STALE ms is dropped from the screen (it stays in the journal).
 // Toasts carry no ship's-bell line on screen (the journal keeps it); every toast is fully opaque (no fading stack).
-// Banner: one at a time, under the goal line at the top (never over the ships); #hud gets .banner-on meanwhile so
-// the F / B prompts step down below it. It waits while a celebration holds the top (celebrations.topBusy).
+// Banner: one at a time, in the top band (topBand.js: under the goal line, never over the ships; the prompt rail steps
+// under it). It waits while a celebration holds the top (celebrations.topBusy) or the shoal alert has the band.
 // Journal: the last 60 messages with ship's-bell time and date, opened with J at sea (Esc / J close).
 // API: new Toasts(game, hudEl) · push(text, kind, opts) · update(real) · journal.open()/close()/toggle()
 import { isKey } from '../core/keys.js';
@@ -144,17 +144,18 @@ export class Toasts {
       else if (now > this._laterT) for (const l of this.later.splice(0)) this.push(l.text, l.kind, l.opts);
     }
     // banner: one at a time
-    if (this._bOn && !this.keep && now > this._bT) { this._bOn = false; this.banner.className = 'banner off'; this._bGap = now + 450; this.hudEl?.classList.remove('banner-on'); }
-    if (!this._bOn && this.bq.length && now > (this._bGap || 0) && !this.game.hud?.celebrations?.topBusy) {
+    const band = this.game.hud?.band, dtB = now - (this._bLast || now); this._bLast = now;
+    // the shoal alert takes the top band: the banner is held meanwhile, its clock stopped
+    if (this._bOn) { const held = !!band?.alertOn; this.banner.classList.toggle('held', held); if (held) this._bT += dtB; }
+    if (this._bOn && !this.keep && now > this._bT) { this._bOn = false; this.banner.className = 'banner off'; this._bGap = now + 450; band?.release('banner'); }
+    if (!this._bOn && this.bq.length && now > (this._bGap || 0) && !this.game.hud?.celebrations?.topBusy && !band?.alertOn) {
       const b = this.bq.shift();
       this._bOn = true; this._bText = b.text; this._bT = now + LIFE.major + Math.min(1800, b.text.length * 20);
-      this.hudEl?.classList.add('banner-on');
       const [head, ...rest] = splitHead(b.text);
       this.banner.innerHTML = `<div class="b-inner tof-parch"><i class="b-orn l"></i><span class="b-ico">${TOAST_ICONS[b.topic] || TOAST_ICONS.major}</span>
         <div class="b-txt"><div class="b-head">${esc(head)}</div>${rest.length ? `<div class="b-sub">${esc(rest.join(' '))}</div>` : ''}</div><i class="b-orn r"></i></div>`;
       this.banner.className = `banner on ${b.tone}`;
-      // the prompts step under it (--bh on the prompts themselves: on #hud it restyled the whole HUD, see hud.css)
-      requestAnimationFrame(() => { const h = `${this.banner.offsetHeight || 0}px`; for (const p of this.hudEl?.querySelectorAll('.prompt') || []) p.style.setProperty('--bh', h); });
+      band?.claim('banner', this.banner);   // the prompt rail steps under it (topBand.js)
       this.game.audio?.play?.('ui:page');
     }
   }

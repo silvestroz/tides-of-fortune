@@ -40,7 +40,9 @@ export class LandBattle {
     this.sel = new Set(); this.paused = false;
     const root = game.uiRoot || document.body;
     const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; root.appendChild(d); return d; };
-    this.prompt = el('lb-prompt tof-parch off');
+    // V: third prompt of the HUD's prompt rail (top centre, order B > F > V; hud.css), on its own without a HUD
+    this.prompt = el('lb-prompt prompt v-prompt tof-parch off');
+    game.hud?.rail?.appendChild(this.prompt);
     this.panel = el('lb-screen');
     this.hud = el('lb-hud off');
     this.box = el('lb-box');

@@ -1,9 +1,9 @@
 // Celebrations: the one component that marks the player's successes and misfortunes on screen, with a sound.
 // Four levels:
-//   'small'   a painted medallion pops under the resource band (at sea; the toasts step down meanwhile) or under the
-//             tabs over the 3D stage (in port), with a short caption; a glint (sfx 'cel:small').
-//   'medium'  a parchment ribbon at the top centre (under the F / B prompts, between the resource band and the chart;
-//             never over the ships nor any HUD element; one-line title, caption on two lines at most), coins flying from
+//   'small'   a painted medallion pops in the top band (at sea) or under the tabs over the 3D stage (in port), with a
+//             short caption; a glint (sfx 'cel:small').
+//   'medium'  a parchment ribbon in the top band (topBand.js: top centre under the goal line, the prompt rail stepping
+//             under it; never over the ships nor any HUD element; one-line title, caption on two lines at most), coins flying from
 //             it into the gold counter; the short fanfare (music stinger 'victory') and coins (sfx 'cel:coins').
 //   'large'   the same ribbon, taller and gilded, with a wax seal stamped on its left end; the full fanfare (stinger
 //             'fanfare') and the seal's thud (sfx 'cel:seal').
@@ -174,7 +174,7 @@ export class Celebrations {
   }
   // the top ribbon is in use or about to be (the toast banner waits; a ribbon queued for over 20 s no longer holds it)
   get topBusy() {
-    const top = c => c.level !== 'small' && !c.sheet;
+    const top = c => !c.sheet;   // every level at sea lives in the top band (small medallions too)
     return (!!this.current && top(this.current)) || this.queue.some(c => top(c) && now() - c._t < 20000);
   }
   // tests: advance the clock by `secs` seconds
@@ -198,6 +198,7 @@ export class Celebrations {
       || g.duel?.active || g.landBattle?.active || g.sneak?.active || g.career?.mutinyUI?.isOpen || g.retirement?.isRetired) return true;
     if (item?.sheet) return !this._sheetEl();   // stamped on the captivity / shipwreck sheet while it is open
     if (g.boarding?.active) return true;
+    if (h?.band?.alertOn && this._ctx() === 'sea') return true;   // the shoal alert has the top band
     if (g.ports?.isOpen || g.villages?.isOpen) return false;
     return g.mode !== 'sail' || h?.visible === false;
   }
@@ -234,7 +235,7 @@ export class Celebrations {
     const next = this.queue[0];
     if (this.game.rewards?.absorbs?.(next.tag)) { this.queue.shift(); return; }   // told by the reward panel after all
     if (this._blocked(next)) return;
-    if (next.level !== 'small' && !next.sheet && this.game.hud?.toasts?._bOn) return;   // the toast banner holds the top
+    if (!next.sheet && this.game.hud?.toasts?._bOn) return;   // the toast banner holds the top band
     this._show(this.queue.shift());
   }
 
@@ -283,8 +284,8 @@ export class Celebrations {
     this.el.appendChild(el);
     c.el = el; this.current = c;
     this._place(c);
-    // the toasts step down under a small medallion at sea (the F / B prompts keep their place: the ribbon sits below)
-    if (ctx === 'sea' && c.level === 'small') this.hudEl?.classList.add('cel-small-on');
+    // at sea every level-3 celebration is the top band's occupant: the prompt rail steps under it (topBand.js)
+    if (ctx === 'sea') this.game.hud?.band?.claim('cel', el);
     if (c.gold && c.level !== 'small' && c.level !== 'dark') this._coins(c);
     this.game.audio?.celebrate?.(c.sound, { gold: !!c.gold });
     this.log.push({ level: c.level, title: c.title, sub: c.sub, sound: c.sound, ctx: c.sheet ? 'sheet' : ctx, tag: c.tag || null, t: now() });
@@ -292,15 +293,11 @@ export class Celebrations {
     this.game.events?.emit?.('celebration:show', { level: c.level, title: c.title, sound: c.sound });
   }
 
-  // position: CSS (at sea: top centre under the F / B prompts, lower when both show; under the resource band; in port:
-  // over the 3D stage), except on a sheet: just above it, else beside its top left corner (never over its text)
+  // position: CSS (at sea: the top band, --band-top, the prompt rail stepping under it; in port: over the 3D stage),
+  // except on a sheet: just above it, else beside its top left corner (never over its text)
   _place(c) {
     const el = c.el;
-    if (!c.sheet) {
-      if (c.ctx === 'sea' && c.level !== 'small' && this.hudEl?.querySelector('.prompt.board:not(.off)')) el.classList.add('low');
-      if (c.ctx === 'sea' && c.level !== 'small' && this.hudEl?.querySelector('.prompt.low:not(.off)')) el.classList.add('under');   // prompts under the resource band
-      return;
-    }
+    if (!c.sheet) return;
     const r = this._sheetEl()?.getBoundingClientRect(), em = parseFloat(getComputedStyle(el).fontSize) || 13, size = 7.2 * em;
     if (!r) return;
     if (r.top >= size) { el.style.left = `${r.left + r.width / 2}px`; el.style.top = `${r.top}px`; el.classList.add('above'); }
@@ -337,6 +334,6 @@ export class Celebrations {
   _end() {
     const c = this.current; if (!c) return;
     c.el.remove(); this.current = null; this._gap = CEL_TIMING.gap;
-    this.hudEl?.classList.remove('cel-small-on');
+    this.game.hud?.band?.release('cel');
   }
 }
