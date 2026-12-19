@@ -25,7 +25,10 @@
 //   covers(tag) · take(tag, text)              echo protocol (below) · advance(secs) (tests) · on · log · current · queue
 // Emits 'celebration:show' { level, title, sound } when one appears.
 // Wired events (one table, EVENT_LEVELS in the code): 'boarding:end' captured / sunk → medium, released → small;
-//   'career:mission' done → medium; 'treasure:dug' → medium; 'treasure:piece' → small; 'career:promote' → large;
+//   'career:mission' done, 'career:promote', 'lord:defeated' and 'treasure:dug' are handed to the reward panel
+//   (src/ui/rewards.js, game.rewards) when it is on: their ribbons are dropped, and so are the badges, map pieces and
+//   Top 10 strongbox told in the same panel (rewards.absorbs(tag)); the queue waits while a panel is due or open.
+//   Without the panel (?shot= scenes): 'career:mission' done → medium; 'treasure:dug' → medium; 'treasure:piece' → small; 'career:promote' → large;
 //   'lord:defeated' → large; 'discovery:found' / 'encounter:resolved' (the lookout's finds) → small;
 //   'career:mutiny' lost or given in → dark; 'player:downfall' (boarding.js, captivity and
 //   shipwreck sheets) → dark; 'trade' → small when a sale is profitable (SALE).
@@ -167,7 +170,7 @@ export class Celebrations {
   fishedUp({ title = 'Hauled up from the sea', sub = '', icon = 'net', gold = 0 } = {}) { return this.celebrate('small', { title, sub, icon, gold, sound: 'small' }); }
   badge({ tier = 'bronze', name = 'A badge', line = '', icon = 'laurel' } = {}) {
     const t = ['bronze', 'silver', 'gold'].includes(tier) ? tier : 'bronze';
-    return this.celebrate('large', { eyebrow: `${t[0].toUpperCase() + t.slice(1)} badge unlocked`, title: name, sub: line ? `New title: ${line}` : '', icon, tier: t });
+    return this.celebrate('large', { tag: 'badge', eyebrow: `${t[0].toUpperCase() + t.slice(1)} badge unlocked`, title: name, sub: line ? `New title: ${line}` : '', icon, tier: t });
   }
   // the top ribbon is in use or about to be (the toast banner waits; a ribbon queued for over 20 s no longer holds it)
   get topBusy() {
@@ -190,6 +193,7 @@ export class Celebrations {
 
   _blocked(item) {
     const g = this.game, h = g.hud;
+    if (g.rewards?.busy) return true;   // the reward panel is due or open (src/ui/rewards.js)
     if (!g.player || h?.menu?.isOpen || h?.toasts?.journal?.isOpen || g.registry?.isOpen || g.hold?.isOpen || g.worldMap?.isOpen
       || g.duel?.active || g.landBattle?.active || g.sneak?.active || g.career?.mutinyUI?.isOpen || g.retirement?.isRetired) return true;
     if (item?.sheet) return !this._sheetEl();   // stamped on the captivity / shipwreck sheet while it is open
@@ -205,7 +209,7 @@ export class Celebrations {
     // the pending events of one moment get their echoed captions, then join the queue in story order
     if (this.pending.length) {
       // several echoes of one event at once (map pieces from one prize…): only the last one is told
-      const all = this.pending.splice(0), batch = all.filter((p, i) => p.tag !== 'treasure:piece' || !all.slice(i + 1).some(o => o.tag === p.tag)).map(p => this._resolve(p));
+      const rw = this.game.rewards, all = this.pending.splice(0).filter(p => !rw?.absorbs?.(p.tag)), batch = all.filter((p, i) => p.tag !== 'treasure:piece' || !all.slice(i + 1).some(o => o.tag === p.tag)).map(p => this._resolve(p));
       batch.sort((a, b) => STORY[a.level] - STORY[b.level]);
       this.queue.push(...batch);
       while (this.queue.length > CEL_TIMING.maxQueue) {
@@ -228,6 +232,7 @@ export class Celebrations {
     this._gap -= real;
     if (this._gap > 0 || !this.queue.length) return;
     const next = this.queue[0];
+    if (this.game.rewards?.absorbs?.(next.tag)) { this.queue.shift(); return; }   // told by the reward panel after all
     if (this._blocked(next)) return;
     if (next.level !== 'small' && !next.sheet && this.game.hud?.toasts?._bOn) return;   // the toast banner holds the top
     this._show(this.queue.shift());
