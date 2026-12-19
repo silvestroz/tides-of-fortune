@@ -152,8 +152,8 @@ export class Minimap {
     // the wind label's font is set once and kept in the context's state (set outside save/restore): assigning a font
     // to a canvas in the page brings the page's styles up to date first, and after a HUD change (a banner) that was
     // a restyle of the whole HUD inside the frame, ten times a second it is the same string
-    const font = `italic ${Math.max(Math.round(12 * this._dpr), Math.round(s / 19))}px 'Spectral', Georgia, serif`;
-    if (this._font !== font) { ctx.font = this._font = font; }
+    // labels (wind, ports, villages) are drawn as cached sprites (_sprite): no font is ever set on this context
+    const marks = [], M = (kind, x, y, rx, ry = rx) => marks.push({ kind, l: x - rx, t: y - ry, r: x + rx, b: y + ry });
     const R = s / 2, k = R / this.range;
     const cx = p?.position?.x ?? 0, cz = p?.position?.z ?? 0;
     const W = (x, z) => [R + (x - cx) * k, R + (z - cz) * k];
@@ -180,7 +180,9 @@ export class Minimap {
       if (sh === p || sh.alive === false) continue;
       const [sx, sz] = W(sh.position.x, sh.position.z);
       if ((sx - R) ** 2 + (sz - R) ** 2 > (R * 0.96) ** 2) continue;
-      this._shipGlyph(ctx, sx, sz, sh.heading, s / (this.expanded ? 45 : 19), factionColor(sh.faction), sh.struck);
+      const gs = s / (this.expanded ? 45 : 19);
+      this._shipGlyph(ctx, sx, sz, sh.heading, gs, factionColor(sh.faction), sh.struck);
+      M('ship', sx, sz, gs);
     }
 
     // locked/near target ring
@@ -189,12 +191,15 @@ export class Minimap {
       const [tx, tz] = W(tg.position.x, tg.position.z);
       ctx.save(); ctx.strokeStyle = '#8e1b1b'; ctx.lineWidth = Math.max(1.5, s / 130); ctx.setLineDash([s / 50, s / 80]);
       ctx.beginPath(); ctx.arc(tx, tz, s / 13, 0, TAU); ctx.stroke(); ctx.restore();
+      M('target ring', tx, tz, s / 13 + 1);
     }
     // player: course line + glyph
     if (p) {
       ctx.save(); ctx.setLineDash([s / 60, s / 90]); ctx.strokeStyle = 'rgba(142,27,27,0.75)'; ctx.lineWidth = Math.max(1, s / 260);
       ctx.beginPath(); ctx.moveTo(R, R); ctx.lineTo(R + Math.sin(p.heading) * R * 0.8, R - Math.cos(p.heading) * R * 0.8); ctx.stroke(); ctx.restore();
-      this._shipGlyph(ctx, R, R, p.heading, s / (this.expanded ? 36 : 15), '#f6ecd2', false, true);
+      const ps = s / (this.expanded ? 36 : 15);
+      this._shipGlyph(ctx, R, R, p.heading, ps, '#f6ecd2', false, true);
+      M('player', R, R, ps);
     }
 
     // wind arrow (upper-left quadrant, flows across the chart)
@@ -205,8 +210,7 @@ export class Minimap {
     for (const off of [-s / 70, s / 70]) { ctx.beginPath(); ctx.moveTo(off, L * 0.6); ctx.bezierCurveTo(off + s / 80, L * 0.2, off - s / 80, -L * 0.1, off, -L * 0.45); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(0, -L * 0.85); ctx.lineTo(-s / 36, -L * 0.35); ctx.lineTo(s / 36, -L * 0.35); ctx.closePath(); ctx.fill();
     ctx.restore();
-    ctx.fillStyle = 'rgba(31,74,90,0.95)'; ctx.textAlign = 'center';   // font: set above
-    ctx.fillText(`${Math.round(ws * 1.944)} kn`, ax, ay + L * 0.95);
+    M('wind arrow', ax, ay, L * 0.85);
 
     // small printed compass rose (lower-left)
     {
@@ -222,6 +226,7 @@ export class Minimap {
         ctx.restore();
       }
       ctx.restore();
+      M('compass rose', rx, ry, rr);
     }
     // the lookout's find (game.discoveries.marker): a gold star where it lies, or a pointer on the rim when beyond range
     const fm = g.discoveries?.marker;
@@ -238,6 +243,7 @@ export class Minimap {
       ctx.closePath(); ctx.fill(); ctx.stroke();
       if (!out) { ctx.setLineDash([u * 0.5, u * 0.4]); ctx.beginPath(); ctx.arc(0, 0, u * 2, 0, TAU); ctx.stroke(); }
       ctx.restore();
+      M('find', fx, fz, out ? u * 1.5 : u * 2);
     }
     // wrecks that can still be salvaged (game.salvage.wrecks): a dark hull and mast, ringed while time remains
     const wr = g.salvage?.wrecks;
@@ -251,7 +257,41 @@ export class Minimap {
         ctx.beginPath(); ctx.moveTo(u * 0.2, 0); ctx.lineTo(-u * 0.5, -u * 1.4); ctx.stroke();
         ctx.strokeStyle = '#f2c64a'; ctx.beginPath(); ctx.arc(0, u * 0.1, u * 2, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, 1 - w.t / w.life)); ctx.stroke();
         ctx.restore();
+        M('wreck', wx, wz, u * 2);
       }
+    }
+    // labels: each tries its places in turn (under, over, right, left of its mark) and takes the first that touches no
+    // marker, no other label and stays inside the disc; failing that, the one that overlaps least
+    {
+      const labels = [], fsW = Math.max(Math.round(12 * this._dpr), Math.round(s / 19));
+      const pad = Math.max(2, s / 160);
+      labels.push({ text: `${Math.round(ws * 1.944)} kn`, kind: 'wind', x: ax, y: ay, rx: L * 0.85, ry: L * 0.85, font: `italic ${fsW}px 'Spectral', Georgia, serif`, ink: 'rgba(24,58,72,1)' });
+      for (const c of this._chartMarks || []) {
+        const [mx, mz] = W(c.x, c.z);
+        if ((mx - R) ** 2 + (mz - R) ** 2 > R * R) continue;
+        if (c.kind !== 'island') marks.push({ kind: c.kind, l: mx + c.l, t: mz + c.t, r: mx + c.r, b: mz + c.b });
+        if (c.text) labels.push({ text: c.text, kind: c.kind, x: mx + (c.l + c.r) / 2, y: mz + (c.t + c.b) / 2, rx: (c.r - c.l) / 2, ry: (c.b - c.t) / 2, font: c.font, ink: c.ink });
+      }
+      const placed = [], over = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      const inDisc = b => [[b.l, b.t], [b.r, b.t], [b.l, b.b], [b.r, b.b]].every(([x, y]) => (x - R) ** 2 + (y - R) ** 2 < (R * 0.95) ** 2);
+      for (const lb of labels) {
+        const sp = this._sprite(lb.text, lb.font, lb.ink), w = sp.width, h = sp.height;
+        const cands = [[lb.x - w / 2, lb.y + lb.ry + pad], [lb.x - w / 2, lb.y - lb.ry - pad - h], [lb.x + lb.rx + pad, lb.y - h / 2], [lb.x - lb.rx - pad - w, lb.y - h / 2],
+          [lb.x + lb.rx * 0.5, lb.y + lb.ry + pad], [lb.x - lb.rx * 0.5 - w, lb.y + lb.ry + pad], [lb.x + lb.rx * 0.5, lb.y - lb.ry - pad - h], [lb.x - lb.rx * 0.5 - w, lb.y - lb.ry - pad - h]];
+        let best = null, bestCost = Infinity;
+        for (const [x, y] of cands) {
+          const b = { l: x, t: y, r: x + w, b: y + h };
+          let cost = inDisc(b) ? 0 : w * h;
+          for (const m of marks) cost += over(b, m);
+          for (const q of placed) cost += over(b, q) * 2;
+          if (cost < bestCost) { bestCost = cost; best = b; }
+          if (!cost) break;
+        }
+        best.text = lb.text; placed.push(best);
+        ctx.drawImage(sp, Math.round(best.l), Math.round(best.t));
+      }
+      // for tools/test-fit.mjs: label and marker boxes in canvas pixels
+      this.fit = { labels: placed.map(b => ({ text: b.text, box: { l: b.l, t: b.t, r: b.r, b: b.b } })), marks: marks.map(m => ({ kind: m.kind, box: { l: m.l, t: m.t, r: m.r, b: m.b } })) };
     }
     // edge burn
     const vg = ctx.createRadialGradient(R, R, R * 0.7, R, R, R);
@@ -282,7 +322,7 @@ export class Minimap {
     this._drawZones(ctx, s, R, k, cx, cz, W);
 
     // islands
-    const list = g.islands?.list || [];
+    const list = g.islands?.list || [], islandNames = [];
     ctx.lineJoin = 'round';
     for (const isl of list) {
       const rr = (isl.radius || 200) * 1.8;
@@ -315,14 +355,13 @@ export class Minimap {
       ctx.restore();
       ctx.strokeStyle = '#3a2814'; ctx.lineWidth = Math.max(1.2, s / 260); ctx.stroke(path);
       // name
-      if (isl.name && this.expanded && (isl.radius || 200) * k > s * 0.03) {
-        ctx.font = `italic ${Math.max(Math.round(13 * this._dpr), Math.round(s / 22))}px 'IM Fell English', Georgia, serif`;
-        ctx.fillStyle = 'rgba(42,28,16,0.85)'; ctx.textAlign = 'center';
-        ctx.fillText(isl.name, icx, icz + (isl.radius || 200) * k + s / 20);
-      }
+      if (isl.name && this.expanded && (isl.radius || 200) * k > s * 0.03)
+        islandNames.push({ kind: 'island', x: isl.x, z: isl.z + (isl.radius || 200) + 20 / k, l: 0, t: 0, r: 0, b: 0, text: isl.name, ink: 'rgba(42,28,16,0.95)',
+          font: `italic ${Math.max(Math.round(13 * this._dpr), Math.round(s / 22))}px 'IM Fell English', Georgia, serif` });
     }
 
-    // ports
+    // ports (their names are placed with the other labels in draw(), clear of the markers)
+    const cm = this._chartMarks = islandNames;
     for (const port of g.islands?.ports || []) {
       const [sx, sz] = W(port.x, port.z);
       if ((sx - R) ** 2 + (sz - R) ** 2 > R * R) continue;
@@ -334,9 +373,8 @@ export class Minimap {
       ctx.beginPath(); ctx.moveTo(sx, sz - u * 1.8); ctx.lineTo(sx, sz - u * 3.6); ctx.stroke();
       ctx.fillStyle = factionColor(port.faction);
       ctx.beginPath(); ctx.moveTo(sx, sz - u * 3.6); ctx.lineTo(sx + u * 1.8, sz - u * 3.1); ctx.lineTo(sx, sz - u * 2.6); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.font = `${Math.max(Math.round(13 * this._dpr), Math.round(s / (this.expanded ? 34 : 15)))}px 'IM Fell English SC', Georgia, serif`; ctx.textAlign = 'center';
-      ctx.lineWidth = s / 90; ctx.strokeStyle = 'rgba(239,223,182,0.9)'; ctx.strokeText(port.name, sx, sz + u * 3.4);
-      ctx.fillStyle = '#2a1c10'; ctx.fillText(port.name, sx, sz + u * 3.4);
+      cm.push({ kind: 'port', x: port.x, z: port.z, l: -u * 1.7, t: -u * 3.7, r: u * 1.9, b: u * 1.3, text: port.name, ink: '#2a1c10',
+        font: `${Math.max(Math.round(13 * this._dpr), Math.round(s / (this.expanded ? 34 : 15)))}px 'IM Fell English SC', Georgia, serif` });
     }
 
     // fishing villages: palm-roofed hut, no flag
@@ -348,10 +386,29 @@ export class Minimap {
       ctx.beginPath(); ctx.rect(sx - u * 1.1, sz - u * 0.2, u * 2.2, u * 1.3); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(sx - u * 1.6, sz - u * 0.2); ctx.lineTo(sx, sz - u * 1.7); ctx.lineTo(sx + u * 1.6, sz - u * 0.2); ctx.closePath();
       ctx.fillStyle = '#7a5a2a'; ctx.fill(); ctx.stroke();
-      ctx.font = `italic ${Math.max(Math.round(12 * this._dpr), Math.round(s / (this.expanded ? 38 : 17)))}px 'IM Fell English', Georgia, serif`; ctx.textAlign = 'center';
-      ctx.lineWidth = s / 90; ctx.strokeStyle = 'rgba(239,223,182,0.9)'; ctx.strokeText(v.name, sx, sz + u * 3.2);
-      ctx.fillStyle = '#3a2a1a'; ctx.fillText(v.name, sx, sz + u * 3.2);
+      cm.push({ kind: 'village', x: v.x, z: v.z, l: -u * 1.7, t: -u * 1.8, r: u * 1.7, b: u * 1.2, text: v.name, ink: '#3a2a1a',
+        font: `italic ${Math.max(Math.round(12 * this._dpr), Math.round(s / (this.expanded ? 38 : 17)))}px 'IM Fell English', Georgia, serif` });
     }
+  }
+
+  // a label on its parchment plate, drawn once into its own small canvas (out of the page: setting its font is cheap)
+  _sprite(text, font, ink) {
+    const key = font + '|' + ink + '|' + text, m = this._sprites ||= new Map();
+    let c = m.get(key);
+    if (c) return c;
+    if (m.size > 48) m.clear();
+    c = document.createElement('canvas');
+    let x = c.getContext('2d'); x.font = font;
+    const fs = parseFloat(font.match(/(\d+(?:\.\d+)?)px/)[1]), px = Math.round(fs * 0.35), py = Math.round(fs * 0.12);
+    c.width = Math.ceil(x.measureText(text).width) + px * 2; c.height = Math.round(fs * 1.25) + py * 2;
+    x = c.getContext('2d'); x.font = font;   // resizing resets the context
+    const r = Math.min(c.height / 2, fs * 0.4);
+    x.beginPath(); x.roundRect(0.5, 0.5, c.width - 1, c.height - 1, r);
+    x.fillStyle = 'rgba(244,232,200,0.92)'; x.fill(); x.lineWidth = 1; x.strokeStyle = 'rgba(60,40,20,0.55)'; x.stroke();
+    x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(text, c.width / 2, c.height / 2 + fs * 0.04);
+    m.set(key, c);
+    return c;
   }
 
   _shipGlyph(ctx, x, y, h, size, color, struck, player) {

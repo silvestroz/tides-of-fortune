@@ -112,8 +112,8 @@ export class HUD {
               <span class="glyph" data-a="round">${ICONS.round}<span class="k">1</span></span>
               <span class="glyph" data-a="chain">${ICONS.chain}<span class="k">2</span></span>
               <span class="glyph" data-a="grape">${ICONS.grape}<span class="k">3</span></span></span><span class="ammo-name">Round shot</span></div>
-            <div class="row guns"><span class="rl rl-p" title="Port broadside">${kc('KeyQ', 'kc sm')}<span class="rbar"><i></i></span><span class="st">ready</span></span>
-              <span class="rl rl-s" title="Starboard broadside"><span class="st">ready</span><span class="rbar"><i></i></span>${kc('KeyE', 'kc sm')}</span></div>
+            <div class="row guns"><span class="rl rl-p" title="Port broadside">${kc('KeyQ', 'kc sm')}<span class="rcol"><span class="side">Port</span><span class="rline"><span class="rbar"><i></i></span><span class="st">ready</span></span></span></span>
+              <span class="rl rl-s" title="Starboard broadside"><span class="rcol"><span class="side">Starboard</span><span class="rline"><span class="st">ready</span><span class="rbar"><i></i></span></span></span>${kc('KeyE', 'kc sm')}</span></div>
           </div>
           <div class="cell acts tof-parch">
             <span class="act a-rep off" title="Emergency repairs"><span class="kc sm">R</span><span class="al">Repair</span></span>
@@ -370,7 +370,7 @@ export class HUD {
       const key = parts.map(x => x.join(':')).join('|');
       if (this._cache.tac !== key && this.$.tac) {
         this._cache.tac = key; this.$.tac.hidden = !parts.length;
-        this.$.tac.innerHTML = parts.map(([c, t]) => `<span class="${c}">${t}</span>`).join('<i>·</i>');
+        this.$.tac.innerHTML = parts.map(([c, t]) => `<span class="tl-${c}">${t}</span>`).join('<i>·</i>');
       }
       // gaining / losing the weather gauge: one message, from combat._gaugeNote (hysteresis, fighting foe only)
     }
@@ -451,7 +451,8 @@ export class HUD {
         this._cache.tShip = best;
         this.$.tflag.innerHTML = flagSVG(best.faction, { w: 42, h: 28 });
         this.$.tname.textContent = best.name && best.name !== 'Unnamed' ? best.name : 'Unknown ship';
-        this.$.ttype.textContent = `${shipDesc(best.faction, best.type, true)} · ${best.guns ?? '?'} guns`;
+        // type and guns: the gun count never leaves “guns” alone on a line (no-break space, balanced lines)
+        this.$.ttype.textContent = `${shipDesc(best.faction, best.type, true)}, ${best.guns ?? "?"}\u00a0guns`;
         this.$.target.querySelector('.inner').style.boxShadow = `inset 0.3em 0 0 ${factionColor(best.faction)}, inset 0 0 1.4em rgba(110,66,18,0.55)`;
       }
       const f = [clamp01(best.hull / (best.hullMax || 1)), clamp01(best.sails ?? 1), clamp01((best.crew ?? 0) / (best.crewMax || 1))];
