@@ -136,6 +136,8 @@ export class Celebrations {
       this._from('lord:defeated', 'large', { eyebrow: l ? `Top 10 captain defeated · ${l.nick}` : 'Top 10 captain defeated', title: l?.name || 'A famous pirate', icon: 'swords', gold: true, trimHead: true });
     });
     ev.on('career:mutiny', ({ choice, won, first } = {}) => {
+      // told on the mutiny screen's level-4 outcome sheet (src/game/mutiny.js): the roundel is stamped on it, no ribbon
+      if (game.career?.mutinyUI?.telling) { if (!(choice === 'duel' && won)) this._from('career:mutiny', 'dark', { title: 'Mutiny', icon: 'blades', sound: 'mutiny', tone: 'bad', sheet: true }); return; }
       if (choice === 'duel' && won) {
         if (first) this._from('career:mutiny', 'medium', { eyebrow: 'Mutiny put down', title: 'The deck is yours again', icon: 'blades' });
         return;
@@ -199,6 +201,7 @@ export class Celebrations {
   _blocked(item) {
     const g = this.game, h = g.hud;
     if (g.rewards?.busy) return true;   // the reward panel is due or open (src/ui/rewards.js)
+    if (item?.sheet && g.career?.mutinyUI?.result) return !this._sheetEl();   // the mutiny's outcome sheet
     if (!g.player || h?.menu?.isOpen || h?.toasts?.journal?.isOpen || g.registry?.isOpen || g.hold?.isOpen || g.worldMap?.isOpen
       || g.duel?.active || g.landBattle?.active || g.sneak?.active || g.career?.mutinyUI?.isOpen || g.retirement?.isRetired) return true;
     if (item?.sheet) return !this._sheetEl();   // stamped on the captivity / shipwreck sheet while it is open
@@ -207,7 +210,11 @@ export class Celebrations {
     if (g.ports?.isOpen || g.villages?.isOpen) return false;
     return g.mode !== 'sail' || h?.visible === false;
   }
-  _sheetEl() { const s = this.game.boarding?.screen; return s?.classList.contains('on') ? s.querySelector('.board-sheet') : null; }
+  _sheetEl() {
+    const s = this.game.boarding?.screen, m = this.game.career?.mutinyUI;
+    if (m?.result && m.el?.classList.contains('on')) return m.el.querySelector('.rw-frame');
+    return s?.classList.contains('on') ? s.querySelector('.board-sheet') : null;
+  }
   _ctx() { const g = this.game; return g.ports?.isOpen ? 'port' : g.villages?.isOpen ? 'village' : 'sea'; }
 
   _tick(real) {
@@ -306,6 +313,9 @@ export class Celebrations {
     if (!c.sheet) return;
     const r = this._sheetEl()?.getBoundingClientRect(), em = parseFloat(getComputedStyle(el).fontSize) || 13, size = 7.2 * em;
     if (!r) return;
+    if (this._sheetEl()?.classList.contains('rw-frame')) {   // level-4 sheet on the right: beside it, under the screen's top edge
+      el.style.left = `${r.left}px`; el.style.top = `${Math.max(r.top, 0.8 * em) + 0.6 * em}px`; el.classList.add('beside'); return;
+    }
     if (r.top >= size) { el.style.left = `${r.left + r.width / 2}px`; el.style.top = `${r.top}px`; el.classList.add('above'); }
     else { el.style.left = `${r.left}px`; el.style.top = `${r.top}px`; el.classList.add('beside'); }
   }

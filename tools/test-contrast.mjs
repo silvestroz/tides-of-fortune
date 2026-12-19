@@ -43,6 +43,11 @@ const STATES = [
   { id: 'map', q: 'shot=hud&tod=11', keys: ['m'], ev: [] },
   { id: 'journal', q: 'shot=hud&tod=11', ev: [pushMsgs], keys: ['j'] },
   { id: 'menu', q: 'shot=hud&menu=1', ev: [] },
+  // level-4 sheets (UI lot D: the reward panel's frame for the great events, defeats included)
+  { id: 'shipwreck', q: 'shot=sailing', play: 2.5, ev: [`(() => { const g = window.__game, p = g.player; g.state.fleet = []; p.hull = 0; p.sinking = true; g.boarding._shipwreckScreen(p); })()`] },
+  { id: 'prison', q: 'shot=sailing', play: 2.5, ev: [`(() => { const g = window.__game; g.boarding._captivityScreen(g.player, { faction: 'spain', _captain: { name: 'Don Test' }, alive: false }, { cause: 'struck' }); })()`] },
+  { id: 'mutiny', q: 'shot=sailing', play: 2.5, ev: [`(() => window.__game.career.mutinyUI.open())()`] },
+  { id: 'mutiny-outcome', q: 'shot=sailing', play: 2.5, ev: [`(() => { const m = window.__game.career.mutinyUI; m.open(); m._act('yield'); })()`] },
 ];
 const only = args.only ? args.only.split(',') : null;
 

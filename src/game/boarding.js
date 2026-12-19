@@ -27,6 +27,7 @@ import { makeManifest, bestFill, move as tsMove, bulkOf, valueOf, rows as tsRows
 import { GOOD_ICON } from '../ui/port/art.js';
 import { GOODS } from '../data/world.js';
 import { SHIP_TYPES } from '../data/shipTypes.js';
+import { sheetHtml, asPanelHost, preloadPanel } from '../ui/panelSheet.js';
 import { a, fmtInt, theShip, shipDesc, theName, ofName } from '../core/i18n.js';
 import { isKey } from '../core/keys.js';
 import { SPECIALISTS, lordLootMul } from '../data/fortune.js';
@@ -60,19 +61,20 @@ export class Boarding {
       if (!attacker?.isPlayer && !defender?.isPlayer) return;
       if (this.active || game.duel?.active) return;
       const enemy = attacker.isPlayer ? defender : attacker;
+      preloadPanel(game);   // a lost duel ends on a level-4 sheet
       this.begin(game.player, enemy);
     });
     // player's ship went down: shipwreck sheet after a short beat, then rescue to a friendly port
     game.events.on('ship:sunk', ({ ship } = {}) => {
       if (!ship?.isPlayer || this._wrecked) return;
-      this._wrecked = true;
+      this._wrecked = true; preloadPanel(game);   // the level-4 sheet's code, during the beat
       setTimeout(() => this._shipwreckScreen(ship), 1500);
     });
     // player struck her colours: the enemy takes possession after a short beat
     game.events.on('ship:struck', ({ ship } = {}) => {
       if (!ship?.isPlayer || this._captive) return;
       const captor = ship.controller?.nearestEnemy?.(1500) || ship.lastAttacker;
-      this._captive = true;
+      this._captive = true; preloadPanel(game);
       setTimeout(() => this._captivityScreen(ship, captor, { cause: 'struck' }), 1800);
     });
     const root = game.uiRoot || document.body;
@@ -177,6 +179,7 @@ export class Boarding {
     this._tsRow = 0;
     const how = res.reason === 'pressed' ? 'Backed against the mast, he threw down his sword.' : res.reason === 'assist' ? 'Your men have carried the deck; her captain hands you his sword.' : 'Her captain lies bleeding on his own deck.';
     this._pause(true);
+    this.screen.classList.remove('rw-host', 'rw-wait');   // the prize sheet keeps its centred layout (transshipment table)
     this.screen.innerHTML = `<div class="board-sheet capture">
       <h2>${escHtml((s => s[0].toUpperCase() + s.slice(1))(theShip(enemy)))} is taken!</h2>
       <div class="sub">${how} The ${shipDesc(enemy.faction, enemy.type)} strikes her colours to ${escHtml(player?.name ? theName(player.name) : 'your ship')}.</div>
@@ -348,16 +351,23 @@ export class Boarding {
     const outro = pirate
       ? 'They put you ashore on a deserted beach with a cask of water and a longboat. From a few wrecks, your men pull out a lugger: small, but the fastest of ships, she crosses the reefs and slips between the hunters.'
       : `Once the ransom is paid, ${player.name ? theName(player.name) : 'your ship'} is handed back to you, plundered and half dismasted${near ? `, at anchor off ${near.name}` : ''}.${fast ? ' You may also leave her with the squadron and slip away on a lugger, the fastest of ships, discreet until her first gunshot.' : ''}`;
-    this.screen.innerHTML = `<div class="board-sheet">
-      <h2>${pirate ? 'Marooned on an island!' : 'Prisoner!'}</h2>
-      <div class="sub">${escHtml(lede)}</div>
-      <div class="rule"></div>
-      <table>${rows}</table>
-      <div class="rule"></div>
-      <div class="sub">${escHtml(outro)}</div>
-      <div class="choices">${fast ? '<button data-c="fast">Slip away on a lugger</button>' : ''}<button data-c="ok">${pirate ? 'Put to sea again' : 'Regain your freedom'}</button>${jail ? `<button data-c="escape" title="Infiltration: reach the quay unseen">Attempt an escape</button>` : ''}</div>
-      ${jail ? `<div class="sub">${g.fortune?.fx?.lockpick ? `Your ${g.fortune.fx.lockpick >= 2 ? 'lockpicking kit' : 'skeleton key'} was not found when they searched you.` : 'A failed escape lengthens the sentence.'}</div>` : ''}
-    </div>`;
+    const key = fast ? 'fast' : 'ok';   // Enter / Space: the existing default
+    this.screen.innerHTML = sheetHtml({ tone: 'loss', size: 'normal', cls: 'board-sheet',
+      ribbon: pirate ? 'Marooned on an island!' : 'Prisoner!',
+      title: pirate ? `Put ashore by ${capName}` : `In the hands of ${capName}`,
+      sub: lede,
+      rows: pirate
+        ? [['Ship, cargo and guns', 'taken', 'bad'], ['Gold carried off by the pirates', fmtInt(goldLost), 'bad'], ['Men marooned with you', crewLeft], ['Days on the beach', days]]
+        : [['Ransom and fine', fmtInt(goldLost), 'bad'], ['Cargo seized', 'all', 'bad'], ['Men freed with you', crewLeft], ['Days in the cells', days]],
+      text: [outro],
+      choices: [
+        fast && { attr: 'data-c="fast"', label: 'Slip away on a lugger', primary: key === 'fast', key: key === 'fast' ? 'Enter' : null },
+        { attr: 'data-c="ok"', label: pirate ? 'Put to sea again' : 'Regain your freedom', primary: key === 'ok', key: key === 'ok' ? 'Enter' : null },
+        jail && { attr: 'data-c="escape"', label: 'Attempt an escape', title: 'Infiltration: reach the quay unseen' },
+      ].filter(Boolean),
+      notes: [jail ? (g.fortune?.fx?.lockpick ? `Your ${g.fortune.fx.lockpick >= 2 ? 'lockpicking kit' : 'skeleton key'} was not found when they searched you.` : 'A failed escape lengthens the sentence.') : ''],
+    });
+    asPanelHost(g, this.screen);
     this.screen.classList.add('on');
     g.events.emit('player:downfall', { kind });
     const done = (o = {}) => {
@@ -490,21 +500,20 @@ export class Boarding {
     const crewLeft = Math.max(8, Math.round((player.crewMax || player.crew || 20) * 0.3));
     const fast = this._canEscapeBoat();   // leave on a fast lugger, the old ship refloated and sent to the squadron
     this._pause(true);
-    this.screen.innerHTML = `<div class="board-sheet">
-      <h2>Shipwreck!</h2>
-      <div class="sub">The ship sinks beneath your feet. Clinging to the wreckage, the survivors are picked up by a passing fisherman.</div>
-      <div class="rule"></div>
-      <table>
-        <tr><td>Gold lost with the ship</td><td class="n">${fmtInt(goldLost)}</td></tr>
-        <tr><td>Cargo lost</td><td class="n">all</td></tr>
-        <tr><td>Survivors</td><td class="n">${crewLeft}</td></tr>
-        <tr><td>Ashore</td><td class="n">a month</td></tr>
-      </table>
-      <div class="rule"></div>
-      <div class="sub">${near ? `At ${escHtml(near.name)}, you gather a tired hull and a skeleton crew.` : 'You gather a tired hull and a skeleton crew.'}</div>
-      ${fast ? `<div class="sub">Or else slip away on a lugger, the fastest of ships: she crosses the reefs, outruns the hunters and stays discreet until her first gunshot. ${escHtml(player.name ? theName(player.name, true) : 'Your ship')}, refloated, will wait with the squadron.</div>` : ''}
-      <div class="choices">${fast ? '<button data-c="fast">Slip away on a lugger</button>' : ''}<button data-c="ok">${fast ? 'Refloat your ship' : 'Put to sea again'}</button></div>
-    </div>`;
+    const ship = player.name ? theName(player.name, true) : 'Your ship';
+    this.screen.innerHTML = sheetHtml({ tone: 'loss', size: 'normal', cls: 'board-sheet',
+      ribbon: 'Shipwreck!', title: `${ship} goes down`,
+      sub: 'The ship sinks beneath your feet. Clinging to the wreckage, the survivors are picked up by a passing fisherman.',
+      rows: [['Gold lost with the ship', fmtInt(goldLost), 'bad'], ['Cargo lost', 'all', 'bad'], ['Survivors', crewLeft], ['Ashore', 'a month']],
+      text: [near ? `At ${near.name}, you gather a tired hull and a skeleton crew.` : 'You gather a tired hull and a skeleton crew.'],
+      choices: [
+        fast && { attr: 'data-c="fast"', label: 'Slip away on a lugger', primary: true, key: 'Enter',
+          sub: `The fastest of ships: she crosses the reefs, outruns the hunters and stays discreet until her first gunshot. ${ship}, refloated, will wait with the squadron.` },
+        { attr: 'data-c="ok"', label: fast ? 'Refloat your ship' : 'Put to sea again', primary: !fast, key: fast ? null : 'Enter',
+          sub: fast ? 'A tired hull and a skeleton crew, under your own colours.' : '' },
+      ].filter(Boolean),
+    });
+    asPanelHost(g, this.screen);
     this.screen.classList.add('on');
     g.events.emit('player:downfall', { kind: 'shipwreck' });
     const done = (choice) => {
