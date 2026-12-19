@@ -34,7 +34,7 @@ ellipsised text, text × text and text × icon / gauge / key cap collisions (> 1
 SVG labels against the shapes of their SVG (`data-fit` marks the structural lines under a plated label), and the chart's
 canvas labels (minimap publishes `minimap.fit`: label and marker boxes). Ten scenes × five sizes, annotated captures
 `fit-*.png`. Rules that came out of it: `#ui { text-wrap: pretty }`; ammo keys on discs beside the icons; broadsides
-named Port / Starboard above their bar and state; target type “Spanish frigate, 28 guns” (no-break space, balanced);
+named Port / Starboard above their bar and state; target type and gun count on two lines (“Spanish frigate” / “28 guns”); heading readout 68×32, 30 units (15.4 px at 128 px); one column per broadside (name, bar, state) with a thin rule between; ammo key discs opaque;
 chart labels (wind, ports, villages, islands) on parchment plates, placed clear of every marker (cached sprites, no font
 set on the visible canvas); status pill classes `tl-up/dn/rep` (port.css styles bare `.up` as a grid row); chart and
 key help hidden while the reward panel is open.

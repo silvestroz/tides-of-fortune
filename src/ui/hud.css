@@ -1000,3 +1000,15 @@ body:has(.menu-layer.show) .prompt-rail > .lb-prompt { display: none; }
 #ui:has(.rw-layer.on) #hud .chart, #ui:has(.rw-layer.on) #hud .hint { visibility: hidden; }
 /* journal: the watch and the date never leave the date alone on a line */
 .journal li .j-when { text-wrap: balance; }
+/* lot fit, pass 2: target type and guns on two lines; one column per broadside (name, bar, state), a thin rule
+   between them; unselected ammo keys on an opaque disc (≥ 3:1 against the parchment, digit ≥ 4.5:1) */
+#hud .target .ttype .tt-t, #hud .target .ttype .tt-g { display: block; }
+#hud .helm .ammo .glyph .k { color: #fff3dc; background: #6b4a2a; }
+#hud .helm .ammo .glyph.on .k { color: #fff3dc; background: #8e1b1b; }
+#hud .helm .row.guns { gap: 0; align-items: stretch; }
+#hud .helm .rl { flex: 1; padding: 0 0.35em; }
+#hud .helm .rl-s { border-left: 1px solid rgba(70,42,14,0.45); }
+#hud .helm .rl .rcol { gap: 0.12em; }
+#hud .helm .rl .rbar { flex: none; width: 100%; }
+#hud .helm .rl-p .rcol { align-items: flex-start; }
+#hud .helm .rl { gap: 0.45em; }

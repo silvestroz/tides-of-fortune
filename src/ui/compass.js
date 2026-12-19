@@ -141,9 +141,9 @@ export class Compass {
       <g class="nogo-lbl" transform="translate(0 -16)"><rect x="-37" y="-27" width="74" height="54" rx="10" fill="#f6ead0" stroke="#7e1414" stroke-width="1.5"/><text text-anchor="middle" font-family="'IM Fell English SC', Georgia, serif" font-size="24" fill="#7e1414"><tspan x="0" y="-4">head</tspan><tspan x="0" y="19">to wind</tspan></text></g>
       <g class="findmark" visibility="hidden"><path d="M0 ${-R_FACE + 6} L-11 ${-R_BEZ - 4} Q0 ${-R_BEZ - 9} 11 ${-R_BEZ - 4} Z" fill="#ffd34a" stroke="#2a1406" stroke-width="2.4" stroke-linejoin="round"/><circle cy="${-R_BEZ + 1}" r="2.6" fill="#2a1406"/></g>
       <g class="windmark"><path d="M0 ${-R_FACE - 1} L-6.5 ${-R_BEZ + 0.5} Q0 ${-R_BEZ + 4} 6.5 ${-R_BEZ + 0.5} Z" fill="#1f6a82" stroke="#f6ecd2" stroke-width="1.2"/></g>
-      <g class="readout" transform="translate(0 27)">
-        <rect x="-30" y="-14" width="60" height="28" rx="4" fill="#24180c" stroke="url(#${id}brass)" stroke-width="1.6"/>
-        <text class="hdg" x="0" y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="26" fill="#f6ead0">045°</text>
+      <g class="readout" transform="translate(0 28)">
+        <rect x="-34" y="-16" width="68" height="32" rx="7" fill="#24180c" stroke="url(#${id}brass)" stroke-width="1.6"/>
+        <text class="hdg" x="0" y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="30" fill="#f6ead0">045°</text>
       </g>`;
     parent.appendChild(svg);
     this.svg = svg;

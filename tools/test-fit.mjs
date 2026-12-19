@@ -196,8 +196,14 @@ function analyse() {
       const d = Math.max(u.plate.l - u.ink.l, u.ink.r - u.plate.r, u.plate.t - u.ink.t, u.ink.b - u.plate.b);
       if (d > 1) add('overflow', u, u.ink, `${d.toFixed(1)} px out of its plate`);
     }
+    // unit × unit: by their real shapes (a round plate is not its box): a grid of one unit's points inside the other
+    const inUnit = (u, x, y) => { if (u.plateEl) { const m = u.plateEl.getScreenCTM()?.inverse(); if (m && u.plateEl.isPointInFill(new DOMPoint(x, y).matrixTransform(m))) return true; }
+      return x >= u.ink.l && x <= u.ink.r && y >= u.ink.t && y <= u.ink.b; };
+    const grid = u => { const g = []; for (let a = 0; a <= 10; a++) for (let b = 0; b <= 6; b++) { const x = u.unit.l + (u.unit.r - u.unit.l) * a / 10, y = u.unit.t + (u.unit.b - u.unit.t) * b / 6; if (inUnit(u, x, y)) g.push([x, y]); } return g; };
     for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) {
-      const v = inter(units[i].unit, units[j].unit); if (v > 1) add('collide', units[i], units[i].unit, `${v.toFixed(1)} px into “${units[j].txt}”`, units[j].unit);
+      const A = units[i], B = units[j]; if (inter(A.unit, B.unit) <= 1) continue;
+      const n = grid(A).filter(([x, y]) => inUnit(B, x, y)).length + grid(B).filter(([x, y]) => inUnit(A, x, y)).length;
+      if (n) add('collide', A, A.unit, `${n} pts into “${B.txt}”`, B.unit);
     }
     const shapes = [...svg.querySelectorAll('path, circle, rect, line, polygon, ellipse, polyline')].filter(s => !s.closest('defs, clipPath, mask, pattern, marker') && shown(s) && getComputedStyle(s).visibility !== 'hidden');
     for (const u of units) {
