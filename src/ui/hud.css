@@ -983,7 +983,7 @@ body:has(.menu-layer.show) .prompt-rail > .lb-prompt { display: none; }
 .helm .ammo .glyph { width: auto; padding: 0 0.12em 0 0.04em; display: inline-flex; align-items: center; gap: 0.1em; }
 .helm .ammo .glyph .k { position: static; font-size: max(0.62em, 12px); min-width: 1.2em; height: 1.2em; line-height: 1.2em; border-radius: 50%; text-align: center;
   font-family: var(--sc); color: var(--ink); background: rgba(42,28,16,0.14); }
-.helm .ammo .glyph.on .k { color: #fff3dc; background: var(--blood); }
+#hud .helm .ammo .glyph.on .k { color: #fff3dc; background: #8e1b1b; }
 .helm .ammorow { gap: 0.15em; }
 .helm .ammo-name { margin-left: 0.15em; white-space: nowrap; }
 /* broadsides: each side named (Port / Starboard), its bar and its state (Ready, 45 %) under the name */
