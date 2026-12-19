@@ -192,7 +192,7 @@ ok('événements et absences : un saut de 90 jours compte pour LORD_WORLD.jumpDa
   const k = key => g.log.filter(([e]) => e === key).length;
   assert.ok(k('lords:fallen') > 0 && k('lords:newcomer') === k('lords:fallen'), `${k('lords:fallen')} / ${k('lords:newcomer')}`);
   const j = g.log.filter(([e, d]) => e === 'notify' && d.topic === 'lord');
-  assert.ok(j.every(([, d]) => d.logOnly || d.key === 'lords:rank'), 'pas de bandeau pour les nouvelles du monde');
+  assert.ok(j.every(([, d]) => d.level === 1 || d.logOnly || d.key === 'lords:rank'), 'pas de bandeau pour les nouvelles du monde');
   console.log(`      300 jours : ${k('lords:fallen')} disparus, ${k('lords:leader')} changements de n° 1, ${j.length} lignes au journal`);
 });
 

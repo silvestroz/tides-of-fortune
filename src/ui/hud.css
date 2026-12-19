@@ -966,3 +966,9 @@ body:has(.menu-layer.show) .prompt-rail > .lb-prompt { display: none; }
 .helm { --cp: max(128px, 7.9em); }
 .helm .compass-wrap { width: var(--cp); height: var(--cp); margin: calc(3.9em - var(--cp)) -0.3em -0.1em; }
 .helm .tacline { bottom: calc(100% + var(--cp) - 4.3em); }
+/* UI lot B: level 4 (reward panel) holds the toasts; the journal counts a message repeated (×2…) */
+.toasts.held { visibility: hidden; }
+.journal .j-n { font-family: var(--sc); font-weight: normal; color: var(--ink-2); margin-left: 0.2em; white-space: nowrap; }
+/* windows under ~1480 px: the key help and the mission reminder rise above the helm compass (lot C made it 128 px),
+   the reminder above the help (it used to overlap it by a few pixels) */
+@media (max-width: 1480px) { #hud .hint { bottom: calc(var(--cp, 128px) + 0.9em); } #hud .mission-brief { bottom: calc(var(--cp, 128px) + 3.6em); } }

@@ -1,6 +1,6 @@
 // HUD lives in DOM inside game.uiRoot (#ui). Shows: compass + wind, speed/sail setting, hull/sails/crew,
 // broadside reload, gold/date, notifications (listens to 'notify'), minimap.
-// API: hud.update(dt), hud.notify(text, kind), hud.show(bool)
+// API: hud.update(dt), hud.notify(text, kind, opts), hud.message(level, text, opts) (messages.js), hud.show(bool)
 // Extended API:
 //   hud.showMenu(screen='title'|'captain'|'settings'|'controls'|'pause'), hud.menu (Menu)
 //   hud.minimap (Minimap; .range metres), hud.compass (Compass)
@@ -37,6 +37,7 @@ import { threatOf } from '../data/seaZones.js';   // sea tiers: threat pill
 import { isAssist } from '../data/assist.js';   // “Assisted” mode: “Auto” broadsides, “Cease fire” reminder
 import { reducedMotion } from '../core/motion.js';
 import { TopBand } from './topBand.js';
+import { LEVEL } from './messages.js';
 import { MONTHS, fmtInt, fmtNum, shipDesc, shipType, theShip, ofShip, pointOfSail } from '../core/i18n.js';
 
 const AMMO_NAMES = { round: 'Round shot', chain: 'Chain shot', grape: 'Grapeshot' };
@@ -142,6 +143,9 @@ export class HUD {
     this.hints = new Hints(game, el);       // onboarding: hint card (bottom left) + goal line (top centre)
     game.rewards = this.rewards = new Rewards(game);
     this.celebrations = new Celebrations(game, el);
+    // the top band's one queue: banners and celebrations, oldest first (topBand.js)
+    this.band.source('banner', () => this.toasts.headT);
+    this.band.source('cel', () => this.celebrations.headT, { ownGap: true });
     const q = s => el.querySelector(s);
     this.$ = {
       flag: q('.ledger-strip .flagwrap'), name: q('.ledger-strip .shipname'), cls: q('.ledger-strip .shipclass'), gold: q('.ledger-strip .gv'), date: q('.ledger-strip .date'),
@@ -164,7 +168,7 @@ export class HUD {
 
     // ---- events ----
     const ev = game.events;
-    ev.on('notify', d => this.notify(d?.text ?? String(d), d?.kind || 'info', { major: d?.major, key: d?.key, topic: d?.topic, tone: d?.tone, defer: d?.defer, logOnly: d?.logOnly, echo: d?.echo }));
+    ev.on('notify', d => this.notify(d?.text ?? String(d), d?.kind || 'info', { level: d?.level, major: d?.major, key: d?.key, topic: d?.topic, tone: d?.tone, defer: d?.defer, logOnly: d?.logOnly, echo: d?.echo }));
     ev.on('cannon:hit', d => this._onHit(d));
     // sinkings: only ours and those of ships we fight or escort (third parties: no message); surrenders are
     // reported once, by combat.strike; entering a port opens the port screen (no “Anchor dropped” echo)
@@ -188,6 +192,8 @@ export class HUD {
   showMenu(screen = 'title') { this.menu.open(screen); }
   celebrate(level, opts) { return this.celebrations.celebrate(level, opts); }
 
+  // one message at a level (messages.js: 1 journal, 2 toast, 3 top band); same as emitting 'notify' with `level`
+  message(level, text, opts = {}) { this.game.events.emit('notify', { kind: 'info', ...opts, text, level }); }
   notify(text, kind = 'info', opts = {}) {
     if (!text) return null;
     return this.toasts.push(text, kind, { bell: shipsBells(this.game.sky?.timeOfDay), ...opts });
@@ -211,9 +217,10 @@ export class HUD {
         const part = Object.entries(a.parts).sort((x, y) => y[1] - x[1])[0]?.[0] || 'hull';
         const W = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
         const balls = a.n > 1 ? `${W[a.n] || a.n} shots` : 'One shot';
-        // our hits: journal only (the target card shows the damage); hits taken: one coalesced toast
-        if (a.kind === 'bad') this.notify(`${balls} ${ofShip(a.d.attacker)} hit${a.n > 1 ? '' : 's'} ${PART_ART[part]}!`, 'bad', { key: 'hit-in' });
-        else this.notify(`${balls} hit${a.n > 1 ? '' : 's'} ${a.d.target ? `the ${PART_NAMES[part]} ${ofShip(a.d.target)}` : 'their target'}.`, 'good', { logOnly: true });
+        // journal only both ways (UI lot B, no news twice): our hits show on the target card, the hits taken on our
+        // hull / sails / men gauges (and the screen shakes)
+        if (a.kind === 'bad') this.notify(`${balls} ${ofShip(a.d.attacker)} hit${a.n > 1 ? '' : 's'} ${PART_ART[part]}!`, 'bad', { level: LEVEL.LOG, key: 'hit-in' });
+        else this.notify(`${balls} hit${a.n > 1 ? '' : 's'} ${a.d.target ? `the ${PART_NAMES[part]} ${ofShip(a.d.target)}` : 'their target'}.`, 'good', { level: LEVEL.LOG });
       }, 650);
     }
     a.n++; a.dmg += d.damage || 0; a.parts[d.part || 'hull'] = (a.parts[d.part || 'hull'] || 0) + 1;

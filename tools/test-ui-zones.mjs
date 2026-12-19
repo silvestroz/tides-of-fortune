@@ -81,7 +81,7 @@ for (const [W, H] of SIZES) {
     ['banner', () => ev(() => window.__game.hud.toasts.push('War! Spain declares war on England', 'major', { tone: 'bad' }))],
     ['ribbon', () => ev(() => { const t = window.__game.hud.toasts; t._bT = 0; t.update(); window.__game.hud.celebrate('medium', { eyebrow: 'A prize', title: 'Prize taken!', icon: 'combat', gold: 1200 }); })],
     ['small', () => ev(() => { const c = window.__game.hud.celebrations; c.current && (c.current.age = c.current.life); c.advance(0.1); c.discovery({ title: 'A wreck sighted', sub: 'Off Isla de Pinos' }); })],
-    ['shoal', () => ev(() => { const h = window.__game.hud, c = h.celebrations; c.current && (c.current.age = c.current.life); c.advance(0.1); h.toasts.push('Peace signed: England and Spain lay down arms', 'major'); h.toasts._bGap = 0; h.toasts.update(); h.band.alert(h.shoal.el); h.shoal.el.className = 'shoal-alert tof-parch danger'; h.shoal.txt.textContent = '1.2 m under the keel · draught 3.4 m'; })],
+    ['shoal', () => ev(() => { const h = window.__game.hud, c = h.celebrations; c.current && (c.current.age = c.current.life); c.advance(0.1); h.toasts.push('Peace signed: England and Spain lay down arms', 'major'); h.band._gapT = 0; h.toasts.update(); h.band.alert(h.shoal.el); h.shoal.el.className = 'shoal-alert tof-parch danger'; h.shoal.txt.textContent = '1.2 m under the keel · draught 3.4 m'; })],
   ]) {
     await setup();
     for (let i = 0; i < 4; i++) { await step(0.3); await force(); }
@@ -91,7 +91,7 @@ for (const [W, H] of SIZES) {
     check(`${tag} ${name}: no zone overlaps another`, !m.hits.length, m.hits.join('; ') || `${m.n} zones`);
     check(`${tag} ${name}: prompt rail B > F > V on ${W >= 1280 ? 'two' : 'three'} lines at most`, m.order === 'BFV' && m.lines <= (W >= 1280 ? 2 : 3), `${m.order}, ${m.lines} lines`);
     check(`${tag} ${name}: rail under the band's occupant`, !m.occ || m.railTop >= m.occ.b - 1, m.occ ? `${m.occ.n} bottom ${Math.round(m.occ.b)}, rail ${Math.round(m.railTop)}` : 'band free');
-    if (name === 'shoal') check(`${tag} shoal: the banner is held under the alert`, m.bannerHeld);
+    if (name === 'shoal') check(`${tag} shoal: the banner is held under the alert`, m.bannerHeld, JSON.stringify(await ev(() => { const h = window.__game.hud; return { bOn: h.toasts._bOn, bq: h.toasts.bq.length, owner: h.band.owner, cel: h.celebrations.headT, cur: h.celebrations.current?.title, cls: h.toasts.banner.className }; })));
     if (name === 'banner') check(`${tag} compass labels ≥ 12 px`, m.minCompassPx >= 11.9, `${m.minCompassPx.toFixed(1)} px`);
     await shot(name);
   }

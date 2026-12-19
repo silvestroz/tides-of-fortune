@@ -36,7 +36,8 @@
 // celebrations are on, covers(tag) is true and the toasts (journal only), the port and village slips skip it; the
 // celebration takes its text (take) as its caption when it has none of its own. The journal (J) keeps every message.
 // Queue: events of the same moment are told in story order (misfortune, success, honours, small finds), one at a time;
-// the toast banner and the top ribbon never share the screen (Toasts waits on topBusy, this waits on the banner).
+// at sea every celebration lives in the top band (topBand.js), whose one queue it shares with the toast banner: the
+// oldest item goes first (headT), the band free and its gap passed (band.mayShow).
 // Suspended (time stopped, element hidden) behind the journal, Ledger, hold, chart, menus, mutiny sheet, duel, boarding,
 // land battle and infiltration; off in ?shot= scenes unless ?celebrate=1. Nothing runs while the queue is empty.
 // DOM/CSS only (src/ui/celebrations.css, linked by index.html: no CSS import here, this module sits in career.js's node
@@ -172,10 +173,14 @@ export class Celebrations {
     const t = ['bronze', 'silver', 'gold'].includes(tier) ? tier : 'bronze';
     return this.celebrate('large', { tag: 'badge', eyebrow: `${t[0].toUpperCase() + t.slice(1)} badge unlocked`, title: name, sub: line ? `New title: ${line}` : '', icon, tier: t });
   }
-  // the top ribbon is in use or about to be (the toast banner waits; a ribbon queued for over 20 s no longer holds it)
-  get topBusy() {
-    const top = c => !c.sheet;   // every level at sea lives in the top band (small medallions too)
-    return (!!this.current && top(this.current)) || this.queue.some(c => top(c) && now() - c._t < 20000);
+  // the band's queue (topBand.js): arrival time of the oldest celebration due in the top band now (at sea, not
+  // blocked, not told by the reward panel), null when none
+  get headT() {
+    if (!this.on || this._ctx() !== 'sea' || this._blocked({})) return null;
+    let t = null;
+    for (const c of this.pending) if (!c.sheet && !this.game.rewards?.absorbs?.(c.tag) && (t == null || c._t < t)) t = c._t;
+    for (const c of this.queue) if (!c.sheet && (t == null || c._t < t)) t = c._t;
+    return t;
   }
   // tests: advance the clock by `secs` seconds
   advance(secs) { this._tick(Math.max(0, secs)); }
@@ -235,7 +240,8 @@ export class Celebrations {
     const next = this.queue[0];
     if (this.game.rewards?.absorbs?.(next.tag)) { this.queue.shift(); return; }   // told by the reward panel after all
     if (this._blocked(next)) return;
-    if (!next.sheet && this.game.hud?.toasts?._bOn) return;   // the toast banner holds the top band
+    const band = this.game.hud?.band;
+    if (!next.sheet && this._ctx() === 'sea' && band && !band.mayShow('cel')) return;   // the band's one queue
     this._show(this.queue.shift());
   }
 

@@ -200,7 +200,7 @@ export class Career {
   _age(years) {
     const g = this.game, s = g.state;
     s.ageF = (s.ageF || 0) + years;
-    while (s.ageF >= 1) { s.ageF -= 1; s.age++; g.events.emit('notify', { text: `The years at sea go by. Captain ${s.name} is now ${s.age} years old.`, kind: 'info', logOnly: true }); }   // journal only
+    while (s.ageF >= 1) { s.ageF -= 1; s.age++; g.events.emit('notify', { text: `The years at sea go by. Captain ${s.name} is now ${s.age} years old.`, kind: 'info', level: 1 }); }   // journal only
   }
 
   advanceDays(n = 1, atSea = false) {
@@ -371,7 +371,7 @@ export class Career {
       const acres = LAND_GRANT[r.idx + 1], at = g.ports?.isOpen ? g.ports.port : null;
       if (acres) s.lands.push({ nation, acres, title: RANKS[r.idx + 1], port: at?.id, portName: at?.name });   // concession near the port of the promotion
       g.events.emit('career:promote', { nation, title: r.next, acres });
-      g.events.emit('notify', { text: `Promoted to the rank of ${r.next}${acres ? `, with a grant of ${acres} acres${at ? ` near ${at.name}` : ''}` : ''}.`, kind: 'good', major: true, topic: 'rank', echo: 'career:promote' });
+      g.events.emit('notify', { text: `Promoted to the rank of ${r.next}${acres ? `, with a grant of ${acres} acres${at ? ` near ${at.name}` : ''}` : ''}.`, kind: 'good', level: 3, topic: 'rank', echo: 'career:promote' });
       return r.next;
     }
     return null;
@@ -675,7 +675,7 @@ export class Career {
     sh2._captain = { name: `${m.captain}, known as ${m.nick}`, faction: 'pirate', difficulty: m.duel ?? 0.58, weapon: 'cutlass' };
     if (sh2.ai) sh2.ai.waypoint = { x: z.x, z: z.z };
     g.events.emit('mission:quarry', { mission: m, ship: sh2 });
-    g.events.emit('notify', { text: `A suspicious sail near ${m.place}: ${theShipN(m.type, m.ship)}, ship of ${m.captain}, known as ${m.nick}. That is your man.`, kind: 'bad', major: true, tone: 'bad', topic: 'lord', key: 'quarry' });
+    g.events.emit('notify', { text: `A suspicious sail near ${m.place}: ${theShipN(m.type, m.ship)}, ship of ${m.captain}, known as ${m.nick}. That is your man.`, kind: 'bad', level: 3, tone: 'bad', topic: 'lord', key: 'quarry' });
   }
   // the quarry went down without the player's hand in it: no bounty, no blame
   _quarryGone(ship) {
