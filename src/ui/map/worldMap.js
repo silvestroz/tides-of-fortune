@@ -44,7 +44,7 @@ const LEG_ICON = {
   weather: '<svg viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 1-8 5 5 0 0 1 10 2 3 3 0 0 1 0 6z" fill="#e8e2d2" stroke="#3c3228"/><path d="M9 17l-1 4M13 17l-1 4M17 17l-1 4" stroke="#3c465a" stroke-width="1.3"/></svg>',
   ships: '<svg viewBox="0 0 24 24"><path d="M12 3c3 4 3 12 2 17h-4C9 15 9 7 12 3z" fill="#2e5aa8" stroke="#2a1c10"/><path d="M7 11q5-4 10 0q-5-2-10 0" fill="#f4ead0" stroke="#2a1c10" stroke-width=".8"/></svg>',
   track: '<svg viewBox="0 0 24 24"><path d="M2 18c5-8 9 0 13-6s5-6 7-8" fill="none" stroke="#8e1b1b" stroke-width="2" stroke-dasharray="4 3"/></svg>',
-  labels: '<svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="12" fill="#3a2412">Aa</text></svg>',
+  labels: '<svg viewBox="0 0 24 24"><text x="12" y="17.5" text-anchor="middle" font-family="Spectral, Georgia, serif" font-style="italic" font-size="16" fill="#24180c">Aa</text></svg>',
 };
 
 export class WorldMap {

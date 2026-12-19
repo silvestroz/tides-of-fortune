@@ -25,7 +25,7 @@ export class Minimap {
       <g mask="url(#${id}m)"><circle r="108" fill="#1b0f06"/><circle r="106" fill="url(#${id}b)"/><circle r="101" fill="url(#${id}c)"/><circle r="97.5" fill="#2a1a08"/></g>
       ${Array.from({ length: 72 }, (_, i) => { const a = i * TAU / 72, r0 = 102.5, r1 = i % 18 === 0 ? 98 : 100; return `<line x1="${Math.sin(a) * r0}" y1="${-Math.cos(a) * r0}" x2="${Math.sin(a) * r1}" y2="${-Math.cos(a) * r1}" stroke="#3a2608" stroke-width="${i % 18 === 0 ? 1.2 : 0.5}"/>`; }).join('')}
       <g font-family="'IM Fell English SC', Georgia, serif" font-size="9" fill="#2a1a06" text-anchor="middle" dominant-baseline="central">
-        <circle cx="0" cy="-103.5" r="6.8" fill="#8e1b1b" stroke="#3a0606" stroke-width="0.8"/><text x="0" y="-103" fill="#f6e3c4" font-size="8.5">N</text>
+        <circle cx="0" cy="-103.5" r="11.5" fill="#7e1414" stroke="#3a0606" stroke-width="1"/><text x="0" y="-102.5" fill="#f6ead0" font-size="18">N</text>
       </g>
       <circle r="96" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="2"/>
     </svg><div class="legend"><span class="zn">Chart</span> · <span class="rng"></span></div>`);

@@ -518,3 +518,8 @@
 .pt-cons b { font-family: var(--sc); font-weight: normal; }
 .pt-cons b.pt-gain { color: #2f5d2a; }
 .pt-why { color: var(--blood); }
+
+/* Contrast (UI audit lot A): subtitles over the 3D quay sit on the shared dark plate (they failed on light cliffs) */
+.townhead .pre, .bm .d { justify-self: start; width: max-content; padding: 0.02em 0.55em 0.08em; border-radius: var(--r-pill, 1em);
+  background: var(--plate, rgba(18,11,5,0.85)); box-shadow: var(--plate-ring, 0 0 0 1px rgba(201,162,74,0.55)); text-shadow: none; color: var(--on-plate, #f6ead0); }
+.bm .key { background: var(--plate, rgba(18,11,5,0.85)); color: #f6e2a6; }

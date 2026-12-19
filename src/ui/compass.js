@@ -30,39 +30,42 @@ export class Compass {
     const R_FACE = 84, R_BEZ = 100;
     // ---- rotating card ----
     let card = '';
-    // degree ring
+    // dark degree band (UI audit lot A): the letters and degrees sit in cream on dark ink, readable at helm size
+    const R_BAND = 56;
+    card += `<path d="M0 ${-R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${R_FACE}A${R_FACE} ${R_FACE} 0 1 1 0 ${-R_FACE}ZM0 ${-R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${R_BAND}A${R_BAND} ${R_BAND} 0 1 0 0 ${-R_BAND}Z" fill="#24180c" fill-rule="evenodd"/>`;
+    card += `<circle r="${R_BAND}" fill="none" stroke="#c9a24a" stroke-width="1.2"/>`;
+    // degree ring (outer edge of the band; none under the cardinal letters)
     for (let i = 0; i < 360; i += 5) {
+      if (i % 90 === 0) continue;
       const a = i * Math.PI / 180, long = i % 30 === 0, mid = i % 10 === 0;
-      const [x0, y0] = pol(R_FACE - 0.5, a), [x1, y1] = pol(R_FACE - (long ? 9 : mid ? 6 : 3.5), a);
-      card += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#2a1c10" stroke-width="${long ? 1.3 : 0.7}"/>`;
+      const [x0, y0] = pol(R_FACE - 0.5, a), [x1, y1] = pol(R_FACE - (long ? 6 : mid ? 4 : 2.5), a);
+      card += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#f3e6c4" stroke-width="${long ? 1.4 : 0.8}"/>`;
     }
-    card += `<circle r="${R_FACE - 11}" fill="none" stroke="#2a1c10" stroke-width="0.6"/>`;
     // rhumb lines
     for (let i = 0; i < 16; i++) {
-      const a = i * Math.PI / 8, [x, y] = pol(R_FACE - 12, a);
-      card += `<line x1="0" y1="0" x2="${x}" y2="${y}" stroke="#5a4128" stroke-width="${i % 2 ? 0.35 : 0.6}" stroke-opacity="0.6"/>`;
+      const a = i * Math.PI / 8, [x, y] = pol(R_BAND - 1, a);
+      card += `<line x1="0" y1="0" x2="${x}" y2="${y}" stroke="#4a3420" stroke-width="${i % 2 ? 0.35 : 0.6}" stroke-opacity="0.6"/>`;
     }
-    // 32-point rose: minor, intercardinal, cardinal stars
+    // 32-point rose: minor, intercardinal, cardinal stars (inside the band)
     const star = (r, w, a, f1, f2) => {
       const [tx, ty] = pol(r, a), [rx, ry] = pol(w, a + Math.PI / 4);
       const [l2x, l2y] = pol(w, a - Math.PI / 4);
       return `<path d="M0 0 L${l2x} ${l2y} L${tx} ${ty} Z" fill="${f1}" stroke="#2a1c10" stroke-width="0.5"/>
               <path d="M0 0 L${rx} ${ry} L${tx} ${ty} Z" fill="${f2}" stroke="#2a1c10" stroke-width="0.5"/>`;
     };
-    for (let i = 0; i < 8; i++) card += star(44, 6, Math.PI / 8 + i * Math.PI / 4, '#e8d7ab', '#7b6244');
-    for (let i = 0; i < 4; i++) card += star(58, 11, Math.PI / 4 + i * Math.PI / 2, '#d7c08c', '#3d2a17');
-    for (let i = 0; i < 4; i++) card += star(i === 0 ? 72 : 68, 14, i * Math.PI / 2, i === 0 ? '#c94a3a' : '#efe0b8', i === 0 ? '#7a1414' : '#2a1c10');
-    card += `<circle r="9" fill="#e9d8ae" stroke="#2a1c10" stroke-width="0.8"/><circle r="5.5" fill="none" stroke="#2a1c10" stroke-width="0.5"/>`;
-    // fleur-de-lis style north mark (original simple trefoil)
-    card += `<g transform="translate(0 ${-R_FACE + 18})" fill="#7a1414"><path d="M0 -6 C2.2 -3 2.2 0 0 2.2 C-2.2 0 -2.2 -3 0 -6Z"/></g>`;
-    // cardinal letters
+    for (let i = 0; i < 8; i++) card += star(36, 5, Math.PI / 8 + i * Math.PI / 4, '#e8d7ab', '#7b6244');
+    for (let i = 0; i < 4; i++) card += star(46, 9, Math.PI / 4 + i * Math.PI / 2, '#d7c08c', '#3d2a17');
+    for (let i = 0; i < 4; i++) card += star(i === 0 ? 55 : 53, 12, i * Math.PI / 2, i === 0 ? '#c94a3a' : '#efe0b8', i === 0 ? '#7a1414' : '#2a1c10');
+    card += `<circle r="8" fill="#e9d8ae" stroke="#2a1c10" stroke-width="0.8"/><circle r="5" fill="none" stroke="#2a1c10" stroke-width="0.5"/>`;
+    // cardinal letters, large, cream on the band (north in red-light)
     [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => {
-      const [x, y] = pol(R_FACE - 20.5, a * Math.PI / 180);
-      card += `<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="${t === 'N' ? 0 : 15}" fill="#2a1c10">${t}</text>`;
+      const [x, y] = pol(R_FACE - 14.5, a * Math.PI / 180);
+      card += `<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="38" fill="${t === 'N' ? '#ffb39a' : '#f6ead0'}">${t}</text>`;
     });
+    // degrees between them, as large as the arc allows (the exact heading is the readout below)
     [30, 60, 120, 150, 210, 240, 300, 330].forEach(a => {
-      const [x, y] = pol(R_FACE - 15, a * Math.PI / 180);
-      card += `<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" text-anchor="middle" dominant-baseline="central" font-family="Georgia, serif" font-size="6.5" fill="#5a4128">${a}</text>`;
+      const [x, y] = pol(R_FACE - 14, a * Math.PI / 180);
+      card += `<text x="${x}" y="${y}" transform="rotate(${a} ${x} ${y})" text-anchor="middle" dominant-baseline="central" font-family="'Spectral', Georgia, serif" font-size="19" font-weight="600" fill="#e2cf9f">${a}</text>`;
     });
 
     // ---- bezel ticks (fixed) ----
@@ -111,7 +114,7 @@ export class Compass {
       <g class="card">
         ${card}
         <path class="nogo" d="" fill="#8e1b1b" fill-opacity="0.28" stroke="#8e1b1b" stroke-opacity="0.9" stroke-width="1" stroke-dasharray="3 2"/>
-        <g class="nogo-lbl"><text y="${-R_FACE + 28}" text-anchor="middle" font-family="'IM Fell English SC', Georgia, serif" font-size="12" fill="#8e1b1b" stroke="#f3e6c4" stroke-width="3" paint-order="stroke">head to wind</text></g>
+        <g class="nogo-lbl"><text y="-34" text-anchor="middle" font-family="'IM Fell English SC', Georgia, serif" font-size="14" fill="#7e1414" stroke="#f6ead0" stroke-width="3.5" paint-order="stroke">head to wind</text></g>
         <g class="vane">
           <g class="vane-body">
             <path d="M0 ${-R_FACE - 1} L0 -12" stroke="#f6ecd2" stroke-width="6.5" stroke-linecap="round" stroke-opacity="0.9"/>
@@ -131,9 +134,9 @@ export class Compass {
       <circle r="${R_FACE}" fill="url(#${id}glass)" pointer-events="none"/>
       <g class="findmark" visibility="hidden"><path d="M0 ${-R_FACE + 6} L-11 ${-R_BEZ - 4} Q0 ${-R_BEZ - 9} 11 ${-R_BEZ - 4} Z" fill="#ffd34a" stroke="#2a1406" stroke-width="2.4" stroke-linejoin="round"/><circle cy="${-R_BEZ + 1}" r="2.6" fill="#2a1406"/></g>
       <g class="windmark"><path d="M0 ${-R_FACE - 1} L-6.5 ${-R_BEZ + 0.5} Q0 ${-R_BEZ + 4} 6.5 ${-R_BEZ + 0.5} Z" fill="#1f6a82" stroke="#f6ecd2" stroke-width="1.2"/></g>
-      <g class="readout" transform="translate(0 ${R_FACE - 30})">
-        <rect x="-34" y="-12" width="68" height="24" rx="2.5" fill="#2a1c10" stroke="url(#${id}brass)" stroke-width="1.6"/>
-        <text class="hdg" x="0" y="0.6" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="18" fill="#f3e2b0" letter-spacing="0.4">045°</text>
+      <g class="readout" transform="translate(0 ${R_FACE - 32})">
+        <rect x="-48" y="-21" width="96" height="42" rx="4" fill="#24180c" stroke="url(#${id}brass)" stroke-width="2"/>
+        <text class="hdg" x="0" y="1" text-anchor="middle" dominant-baseline="central" font-family="'IM Fell English SC', Georgia, serif" font-size="38" fill="#f6ead0" letter-spacing="0.4">045°</text>
       </g>`;
     parent.appendChild(svg);
     this.svg = svg;

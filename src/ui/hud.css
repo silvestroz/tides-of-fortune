@@ -511,6 +511,7 @@
 .helm .tacline { position: absolute; left: 50%; bottom: calc(100% + 0.15em); transform: translateX(-50%); white-space: nowrap; font-family: var(--sc); font-size: 0.82em;
   letter-spacing: 0.04em; word-spacing: 0.3em; padding: 0.12em 0.7em; border-radius: 1em; background: rgba(20,12,6,0.55); color: #f1e2b8; display: flex; gap: 0.4em; }
 .helm .tacline[hidden] { display: none; }
+.helm .tacline { width: max-content; }
 .helm .tacline .up { color: #b9e08a; } .helm .tacline .dn { color: #ffb39a; } .helm .tacline .rep { color: #f3cf6a; } .helm .tacline i { opacity: 0.5; font-style: normal; }
 .helm .row.rof, .helm .row.tac { display: none; }
 #hud .hint { bottom: 0.55em; font-size: 0.85em; opacity: 0.8; }
@@ -847,3 +848,95 @@
 .ctx-sheet { width: min(30em, 92vw); text-align: center; }
 .ctx-sheet .ctx-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .ctx-sheet .actions { justify-content: center; }
+
+/* ======================================================================================================
+   Shared tokens and contrast fixes (UI audit 19/12/2026, lot A). One ink, one secondary ink, one pair of
+   status inks per surface (parchment / dark plate), an opaque dark plate (0.85) for any text over the 3D,
+   parchment edges no darker than --paper-edge, 13 px minimum (keys 12 px), three corner radii, one drop,
+   two faces. No opacity < 1 on a text container: an inactive state reads by its colour.
+   Checked by tools/test-contrast.mjs (4.5:1, 3:1 from 24 px, real background under every text).
+   ====================================================================================================== */
+:root, #ui {
+  --ink: #24180c; --ink-2: #4a3420; --ink-soft: var(--ink-2); --ink-faded: var(--ink-2);
+  --good-ink: #24521f; --bad-ink: #7e1414; --gold-ink: #5a3a08; --blood: #7e1414;
+  --paper: #efe0b8; --paper-edge: #dcc796;
+  --plate: rgba(18,11,5,0.85); --plate-edge: rgba(201,162,74,0.55); --plate-ring: 0 0 0 1px rgba(201,162,74,0.55);
+  --on-plate: #f6ead0; --on-plate-2: #e2cf9f; --good-light: #b9e08a; --bad-light: #ffb39a; --gold-light: #e8c978;
+  --fs-min: 13px; --fs-key: 12px;
+  --r-s: 0.2em; --r-pill: 1em; --r-l: 0.4em;
+  --drop: 0 0.15em 0.5em rgba(0,0,0,0.4);
+  --sc: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+  --txt: 'Spectral', Georgia, 'Times New Roman', serif;
+}
+/* parchment: lighter vignette, the edges stay ≥ --paper-edge so that --ink-2 and the status inks keep 4.5:1 */
+.tof-parch {
+  background-image:
+    radial-gradient(130% 120% at 50% 45%, rgba(255,248,225,0.55), rgba(255,248,225,0) 55%, rgba(120,72,20,0.12) 100%),
+    var(--tex-parchment);
+  box-shadow: inset 0 0 1.4em rgba(110, 66, 18, 0.26), inset 0 0 0.2em rgba(70, 40, 10, 0.5);
+}
+.prompt { box-shadow: inset 0 0 0.8em rgba(110,66,18,0.26), 0 0.2em 0.6em rgba(0,0,0,0.4), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(201,162,74,0.7); }
+.journal { box-shadow: inset 0 0 2em rgba(110,66,18,0.26), 0 0 0 0.15em #6e4f1a, 0 1em 3em rgba(0,0,0,0.6); }
+
+/* status inks on parchment */
+.toast.bad .mark { color: var(--bad-ink); } .toast.good .mark { color: var(--good-ink); }
+.journal li.bad .j-txt { color: var(--bad-ink); } .journal li.good .j-txt { color: var(--good-ink); }
+.banner.good .b-head, .hint-card .hc-title { color: var(--gold-ink); }
+.rl.ready { color: var(--gold-ink); }
+.prompt .pmis { color: var(--gold-ink); }
+#hud .res-band .res small { color: var(--ink-2); }
+
+/* helm: action chips B / R — inactive = secondary ink + hollow key, no transparency */
+.helm .act.off { opacity: 1; filter: none; color: var(--ink-2); }
+.helm .act.off .kc { color: var(--ink-2); background: transparent; border-style: dashed; box-shadow: none; }
+.helm .glyph .k { color: var(--ink-2); }
+.helm .glyph.on .k { color: var(--bad-ink); }
+.helm .glyph.locked { opacity: 1; color: rgba(42,28,16,0.38); }
+.helm .glyph.locked .k { color: var(--ink-2); }
+.helm .pos-banner { color: color-mix(in srgb, var(--gold-ink) calc(var(--q) * 100%), var(--ink-2)); }
+
+/* target sheet: opaque; class pill and threat words in status inks */
+.target, .target.compact { opacity: 1; }
+.target .hdr .threat b { color: #fbf0d6; }
+.target .hdr .threat.prey b { background: var(--good-ink); } .target .hdr .threat.prey span { color: var(--good-ink); }
+.target .hdr .threat.tough b { background: #6a3c0c; } .target .hdr .threat.tough span { color: var(--gold-ink); }
+.target .hdr .threat.over b { background: var(--bad-ink); } .target .hdr .threat.over span { color: var(--bad-ink); }
+.target .stance.friendly { color: var(--good-ink); } .target .stance.struck { color: var(--gold-ink); }
+
+/* B prompt not ready: grey key + secondary ink, the pill itself stays opaque */
+.prompt.board:not(.ready) { opacity: 1; filter: none; }
+.prompt.board:not(.ready) .key { background: #cdbb92; color: var(--ink-2); box-shadow: inset 0 0 0 1px rgba(74,52,32,0.6); }
+.prompt.board:not(.ready) b { color: var(--ink-2); }
+.prompt .key { color: var(--ink); background: linear-gradient(180deg, #fbe7a6 0%, #e2c070 60%, #c9a24a 100%); }
+
+/* text over the 3D: dark plate 0.85 everywhere (key help, status pill, C pill, minimap legend, goal line) */
+#hud .hint { opacity: 1; background: var(--plate); box-shadow: var(--plate-ring); color: var(--on-plate); font-size: max(0.88em, var(--fs-min)); }
+#hud .hint .kc { color: var(--on-plate); border-color: rgba(233,215,168,0.75); font-size: max(0.92em, var(--fs-key)); }
+.helm .tacline, .helm .cam-pill { background: var(--plate); box-shadow: var(--plate-ring); }
+.helm .tacline i { opacity: 1; color: var(--on-plate-2); }
+#hud .chart .legend { background: var(--plate); box-shadow: var(--plate-ring); }
+.goal-line { background: var(--plate); box-shadow: var(--plate-ring); }
+.goal-line .gl-lbl { color: var(--gold-light); }
+.mission-brief { background: var(--plate); }
+
+/* sizes: 13 px minimum, keys 12 px */
+.journal li .j-when { font-size: max(0.85em, var(--fs-min)); }
+.journal .j-foot { font-size: max(0.9em, var(--fs-min)); }
+.journal-layer .kc, .journal .kc { color: var(--ink); background: #f5e9c9; border-color: rgba(42,28,16,0.6); font-size: max(0.92em, var(--fs-key)); }
+.journal .j-x { color: var(--ink); }
+.hint-card .kc, .mate-guide .kc, .goal-line .kc { font-size: max(0.8em, var(--fs-key)); }
+#hud .mission-brief .mb-h { font-size: max(0.85em, var(--fs-min)); }
+#hud .mission-brief .mb-h .kc, #hud .mission-brief .mb-o .kc { font-size: max(0.9em, var(--fs-key)); }
+#hud .mission-brief .mb-w, #hud .mission-brief .mb-more { font-size: max(0.9em, var(--fs-min)); }
+#hud .mission-brief .mb-h { color: var(--gold-light); } #hud .mission-brief .mb-w { color: var(--on-plate-2); } #hud .mission-brief .mb-more { color: var(--on-plate-2); }
+#hud .mission-brief .mb-row.urgent .mb-w { color: var(--bad-light); } #hud .mission-brief .mb-row.ready .mb-w { color: var(--good-light); }
+
+/* title screen: the subtitle on a plate, the menu column on a soft dark backdrop, “Continue” (no save) in solid colour */
+.title-block .sub { display: inline-block; padding: 0.1em 0.9em 0.15em; border-radius: var(--r-pill); background: var(--plate); box-shadow: var(--plate-ring); color: var(--on-plate); }
+.main-menu::before { content: ''; position: absolute; inset: -1.2em -3em -1.2em -2.4em; z-index: -1; pointer-events: none; border-radius: var(--r-l);
+  background: radial-gradient(120% 100% at 20% 50%, rgba(12,8,4,0.82), rgba(12,8,4,0.7) 55%, rgba(12,8,4,0) 100%); }
+.main-menu { isolation: isolate; }
+.mi:disabled { color: #b9a67e; }
+.mi .note { color: var(--on-plate-2); }
+/* key digit at the corner of the ammo / sail glyphs: on its own paper chip, no longer straddling the glyph's rim */
+#hud .helm .glyph .k { background: var(--paper); border-radius: var(--r-s); padding: 0 0.12em; line-height: 1; right: -0.3em; bottom: -0.38em; }

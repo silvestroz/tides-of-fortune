@@ -22,7 +22,7 @@ const _p = new THREE.Vector3();
 const STYLE = `
 .tof-plate{position:absolute;left:0;top:0;transform:translate(-50%,-100%);min-width:9.5em;padding:.3em .6em .4em;
  background:linear-gradient(180deg,#f5e9c9,#e2cd98);color:#2a1c10;border:.12em solid #8a6424;border-radius:.3em;
- box-shadow:0 0 0 .08em #f6e09a inset,0 .2em .5em rgba(0,0,0,.45);font-size:clamp(14px,.95vw,19px);line-height:1.15;white-space:nowrap;
+ box-shadow:0 0 0 .08em #f6e09a inset,0 .2em .5em rgba(0,0,0,.45);font-size:clamp(14px,1.7vh,20px);line-height:1.15;white-space:nowrap;
  transition:opacity .25s;pointer-events:none}
 .tof-plate.hostile{border-color:#8e1b1b;box-shadow:0 0 0 .08em #e8a0a0 inset,0 .2em .6em rgba(80,0,0,.5)}
 .tof-plate:after{content:'';position:absolute;left:calc(50% + var(--ax,0px));bottom:-.55em;margin-left:-.45em;border:.45em solid transparent;border-top-color:#8a6424;border-bottom:0}
@@ -37,7 +37,7 @@ const STYLE = `
 .tof-plate .bar{height:.32em;background:#3a2716;border-radius:.2em;margin-top:.15em;overflow:hidden}
 .tof-plate .bar i{display:block;height:100%}
 .tof-plate .h i{background:linear-gradient(90deg,#8e1b1b,#d9763a)} .tof-plate .s i{background:linear-gradient(90deg,#bfae86,#f5ecd2)}
-.tof-plate .cl{margin-left:auto;padding:0 .4em;border-radius:.7em;background:#3a2716;color:#f5e9c9;font-size:max(.82em,12px);letter-spacing:.04em}
+.tof-plate .cl{margin-left:auto;padding:0 .4em;border-radius:.7em;background:#3a2716;color:#f5e9c9;font-size:max(.82em,13px);letter-spacing:.04em}
 .tof-plate .cl.prey{background:#46703a}.tof-plate .cl.tough{background:#a8661a}.tof-plate .cl.over{background:#8e1b1b}
 `;
 // fixed interface that plates keep clear of (direct #hud children or their pills); [selector, 'top' = may push a plate down]

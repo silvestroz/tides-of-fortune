@@ -33,8 +33,26 @@ warm highlights / cool shadows split-tone, mild vignette, aerial perspective fog
 Parchemin, encre, laiton et cachet de cire : l'interface est un livre de bord, posée sur la 3D. Palette ci-dessus ;
 jetons CSS dans `src/ui/hud.css` (`#ui` : `--ink`, `--parch`, `--brass`, `--blood`… ; `:root` : `--cta-*`).
 Typographie : `--sc` (IM Fell English SC) pour les titres, noms et chiffres, `--txt` (Spectral) pour tout texte à lire,
-`--deco` (IM Fell English) pour les ornements ; à 1366 × 768, texte à lire ≥ 13 px, mentions et touches ≥ 11 px ;
+`--deco` (IM Fell English) pour les ornements ; à 1366 × 768, texte à lire ≥ 13 px, touches ≥ 12 px ;
 typographie anglaise (guillemets “ ”, pas d'espace avant ; : ! ? %).
+
+### Jetons communs et contraste (audit UI du 19/12/2026, lot A)
+Bloc final de `src/ui/hud.css` (`:root, #ui`), à réutiliser partout (port, terre, duel) au lieu de couleurs en dur :
+- Encres sur parchemin : `--ink` #24180c (texte), `--ink-2` #4a3420 (seule encre secondaire ; `--ink-soft` et
+  `--ink-faded` en sont des alias), statuts `--good-ink` #24521f, `--bad-ink` #7e1414 (= `--blood`), `--gold-ink` #5a3a08.
+- Parchemin : `--paper` #efe0b8 ; la vignette de `.tof-parch` est plafonnée (bords ≈ `--paper-edge` #dcc796), ainsi
+  toutes les encres ci-dessus gardent 4,5:1 jusqu'au bord.
+- Texte posé sur la 3D : plaque `--plate` rgba(18,11,5,0.85) + `--plate-ring` (liseré laiton 1 px), encres `--on-plate`
+  #f6ead0, `--on-plate-2` #e2cf9f, `--good-light`, `--bad-light`, `--gold-light`. Plus de plaque à 0,5–0,72.
+- Tailles : `--fs-min` 13 px, touches `--fs-key` 12 px ; rayons `--r-s` 0,2 em, `--r-pill` 1 em, `--r-l` 0,4 em ;
+  ombre `--drop` ; polices `--sc` et `--txt`.
+- Règle : **aucune opacité < 1 sur un conteneur de texte** ; un état inactif se lit par la couleur (`--ink-2`, touche
+  creuse en pointillés), jamais par la transparence.
+- Boussole de la barre : bande sombre des degrés, cardinaux crème (N rouge clair), cap lu dans la plaque du bas ; la
+  taille des degrés reste bornée par celle de la boussole (lot C).
+- Recette : `node tools/test-contrast.mjs --soft` mesure chaque texte visible contre son fond réel (jour, nuit, grain,
+  combat, port, carte, journal, menu) et échoue sous 4,5:1 (3:1 dès 24 px) ou sous 12 px ; exceptions commentées dans
+  sa liste `ALLOW`.
 
 ### Boutons (23/10/2026 : l'or estampé des villages de pêcheurs devient le défaut)
 **Bouton d'action principal** : classe `.btn` (fiches d'abordage et de prise : `.board-sheet button` ; tableaux serrés :
