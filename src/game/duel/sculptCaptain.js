@@ -1,24 +1,33 @@
-// Sculpted duel captains (prototype, ?captain=sculpt): a modelled body, face and hands under modelled clothes, on the
-// joints of CaptainFigure. The fencing animation (FencerAnimator), the sword and the duel's effects are unchanged.
+// Sculpted duellists and deck crew (prototype, ?captain=sculpt): modelled bodies, faces and hands under modelled
+// clothes, on the joints of CaptainFigure. The fencing animation (FencerAnimator), the swords and the duel's effects
+// are unchanged.
 //   wantSculptCaptain(game)              true for ?captain=sculpt
-//   loadSculptCaptains() -> Promise      public/data/captain-{player,enemy}.bin, fetched once, only when a duel needs them
-//   sculptCaptain('player'|'enemy')      the parsed model or null
+//   loadSculptCaptains(who?) -> Promise  public/data/captain-<id>.bin (gzip), each fetched once; default: all of them
+//   sculptCaptain(id)                    'player', or a nation ('spanish', 'english', 'french', 'dutch', 'pirate'); null if not loaded
+//   sculptSailor(i)                      one of the deck hands (single light mesh), any integer; null if not loaded
 //   attachSculpt(figure, model, look)    called by CaptainFigure (o.sculpt): skinned meshes, one per material kind
 // The files are built by tools/captain/build.py from the MakeHuman base mesh and morph targets (CC0 1.0).
 import * as THREE from 'three';
 import { weaveTex, leatherTex, skinTex } from './textures.js';
 
 export const wantSculptCaptain = game => game?.params?.get?.('captain') === 'sculpt';
+export const SCULPT_IDS = ['player', 'crew', 'spanish', 'english', 'french', 'dutch', 'pirate'];
 
-const _models = {};
-let _promise = null;
+const _models = {}, _loads = {};
 export const sculptCaptain = id => _models[id] || null;
-export function loadSculptCaptains(base = './data/') {
-  return _promise ||= Promise.all(['player', 'enemy'].map(async id => {
+export function sculptSailor(i) {
+  const c = _models.crew; if (!c) return null;
+  const n = Object.keys(c.kinds).length, k = `man${((i % n) + n) % n}`;
+  return (c.men ||= {})[k] ||= { bones: c.bones, morphs: c.morphs, kinds: { crew: c.kinds[k] }, shared: true };
+}
+export function loadSculptCaptains(who = SCULPT_IDS, base = './data/') {
+  return Promise.all(who.map(id => _loads[id] ||= (async () => {
     const r = await fetch(`${base}captain-${id}.bin`);
     if (!r.ok) throw new Error(`captain-${id}: ${r.status}`);
-    _models[id] = parse(await r.arrayBuffer());
-  })).catch(e => { _promise = null; throw e; });
+    let buf = await r.arrayBuffer();
+    if (new Uint8Array(buf, 0, 1)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    _models[id] = parse(buf);
+  })().catch(e => { delete _loads[id]; throw e; })));
 }
 
 function parse(buf) {
@@ -36,59 +45,112 @@ function parse(buf) {
   return { bones: head.bones, morphs: head.morphs, kinds };
 }
 
-const MAT = {
-  skin: { roughness: 0.52, bump: 0.35 }, eye: { roughness: 0.12 }, hair: { roughness: 0.5, side: THREE.DoubleSide },
-  cloth: { roughness: 0.84, side: THREE.DoubleSide, sheen: 1 }, lace: { roughness: 0.9, side: THREE.DoubleSide }, felt: { roughness: 0.93, side: THREE.DoubleSide },
-  leather: { roughness: 0.42 }, metal: { roughness: 0.32, metalness: 0.9 },
+// ---- surface detail, computed in the shader from the rest position (metres), so it stays on the skin and the cloth as
+// they move, costs no texture, and fades where it would be finer than a pixel
+const NOISE = `
+#ifndef TOF_N3
+#define TOF_N3
+varying vec3 vRP;
+float n3h(vec3 p){ p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(n3h(i), n3h(i + vec3(1,0,0)), f.x), mix(n3h(i + vec3(0,1,0)), n3h(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(n3h(i + vec3(0,0,1)), n3h(i + vec3(1,0,1)), f.x), mix(n3h(i + vec3(0,1,1)), n3h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float n3f(vec3 p, float px){ return mix(n3(p), 0.5, smoothstep(0.35, 0.9, px)); }
+#endif
+`;
+const HEIGHT = {   // height in metres + a tint
+  skin: `h = n3f(vRP * 950.0, px * 950.0) * 0.00011 + n3f(vRP * vec3(330.0, 420.0, 330.0), px * 400.0) * 0.00022 + n3f(vRP * vec3(60.0, 380.0, 60.0), px * 380.0) * 0.00016;
+         tint = 0.94 + 0.12 * n3f(vRP * 210.0, px * 210.0);`,
+  cloth: `float w1 = n3f(vRP * vec3(30.0, 17.0, 30.0), px * 30.0), w2 = n3f(vRP * vec3(85.0, 50.0, 85.0) + w1 * 3.0, px * 85.0);
+         h = w1 * 0.0042 + w2 * 0.0011 + n3f(vRP * 700.0, px * 700.0) * 0.00012; tint = 0.86 + 0.16 * w1 + 0.1 * w2;`,
+  leather: `float c1 = n3f(vRP * vec3(120.0, 160.0, 120.0), px * 160.0), c2 = abs(n3f(vRP * vec3(45.0, 90.0, 45.0), px * 90.0) - 0.5);
+         h = c1 * 0.0004 - smoothstep(0.05, 0.0, c2) * 0.00012; tint = 0.84 + 0.32 * c1;`,
+  hair: `h = n3f(vec3(atan(vRP.x, vRP.z) * 90.0, vRP.y * 9.0, 0.0), px * 700.0) * 0.0004; tint = 0.8 + 0.4 * n3f(vec3(atan(vRP.x, vRP.z) * 60.0, vRP.y * 7.0, 3.0), px * 500.0);`,
 };
-const FIXED = { white: '#e6ded2', teeth: '#d9cdb4', sole: '#1a110b' };
+HEIGHT.felt = 'h = n3f(vRP * 420.0, px * 420.0) * 0.0002 + n3f(vRP * 28.0, px * 28.0) * 0.0022; tint = 0.85 + 0.3 * n3f(vRP * 60.0, px * 60.0);';
+HEIGHT.crew = HEIGHT.cloth.replace('0.0042', '0.0034');
+function detailed(m, kind, stripe) {
+  if (!HEIGHT[kind]) return m;
+  const base = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    base.call(m, sh, r);
+    if (stripe) sh.uniforms.uStripe = stripe;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRP;${stripe ? '\nattribute float shirt;\nvarying float vShirt;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRP = position;${stripe ? ' vShirt = shirt;' : ''}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + NOISE + (stripe ? 'uniform vec4 uStripe;\nvarying float vShirt;\n' : ''))
+      .replace('#include <color_fragment>', `float h = 0.0, tint = 1.0; { float px = length(fwidth(vRP)); ${HEIGHT[kind]} }
+        ${stripe ? 'float st = abs(fract(vRP.y * 17.0) - 0.5); vec3 stripeC = mix(vec3(1.0), uStripe.rgb, vShirt * uStripe.a * smoothstep(0.24, 0.26, st));' : ''}
+        #include <color_fragment>\ndiffuseColor.rgb *= tint${stripe ? ' * stripeC' : ''};`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection;
+          vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - gr); }`);
+  };
+  m.customProgramCacheKey = () => key + '-detail-' + kind + (stripe ? '-stripe' : '');
+  return m;
+}
+
+const MAT = {
+  skin: { roughness: 0.5 }, eye: { roughness: 0.06 }, hair: { roughness: 0.6, side: THREE.DoubleSide },
+  cloth: { roughness: 0.84, side: THREE.DoubleSide, sheen: 1 }, lace: { roughness: 0.9, side: THREE.DoubleSide }, felt: { roughness: 0.9, side: THREE.DoubleSide },
+  leather: { roughness: 0.4 }, metal: { roughness: 0.3, metalness: 0.9 }, crew: { roughness: 0.78, side: THREE.DoubleSide },
+};
+const FIXED = { white: '#e6ded2', teeth: '#d9cdb4', sole: '#1a110b', lash: '#120c08' };
 
 export function attachSculpt(fig, model, o, painterly) {
   const c = k => new THREE.Color(k), col = {
-    skin: c(o.skin || '#c98d62'), hair: c(o.hair || '#2b1d14'), brow: c(o.hair || '#2b1d14').multiplyScalar(0.7), shirt: c(o.shirt || '#ece3cf'), waistcoat: c(o.waistcoat || '#c9b382'),
+    skin: c(o.skin || '#c98d62'), hair: c(o.hair || '#2b1d14'), brow: c(o.hair || '#2b1d14').multiplyScalar(0.7), shirt: c((o.sailor ? o.coat : o.shirt) || '#ece3cf').multiplyScalar(o.sailor ? 0.82 : 1), waistcoat: c(o.waistcoat || '#c9b382'),
     coat: c(o.coat || '#7a1e1e'), lapel: c(o.lapel || '#1f2a4a'), lining: c(o.lapel || '#1f2a4a').lerp(c('#8a7a64'), 0.25), breeches: c(o.breeches || '#cdbf9c'), trim: c(o.trim || '#d8b05a'),
     boot: c(o.boot || '#2c1a10'), belt: c('#3a2212'), sash: c(o.sash || '#7a1f22'), hat: c(o.hatColor || '#17110d'), bow: c('#141014'), plume: c(o.plume || '#efe8d8'),
+    vest: c(o.vest || '#4a3a2a'), bandana: c(o.bandana || '#8e1b1b'), stocking: c('#9c917a'),
   };
   for (const k in FIXED) col[k] = c(FIXED[k]);
-  const bones = Object.values(fig.j), map = model.bones.map(b => bones.indexOf(fig.j[b]));
+  const bones = Object.values(fig.j), map = model.bones.map(b => Math.max(0, bones.indexOf(fig.j[b])));
   fig._sculpt = [];
   for (const [kind, k] of Object.entries(model.kinds)) {
     const g = new THREE.BufferGeometry(), n = k.n;
-    const cc = new Float32Array(n * 3), uv = new Float32Array(n * 2), si = new Uint8Array(n * 4);
+    // deck hands share the buffers that do not depend on their colours (same joints for every seaman)
+    const S = (model.shared && k.attrs) || {};
+    if (!S.position) {
+      const uv = new Float32Array(n * 2), si = new Uint8Array(n * 4), sh = new Uint8Array(n);
+      for (let i = 0; i < n; i++) { const sideways = Math.abs(k.nrm[i * 3]) > Math.abs(k.nrm[i * 3 + 2]); uv[i * 2] = k.pos[i * 3 + (sideways ? 2 : 0)] * 3.5; uv[i * 2 + 1] = k.pos[i * 3 + 1] * 3.5; }
+      for (let i = 0; i < si.length; i++) si[i] = map[k.si[i]];
+      for (const [slot, b, m] of k.slots) if (slot === 'shirt') sh.fill(255, b, b + m);
+      Object.assign(S, { position: new THREE.BufferAttribute(k.pos, 3), normal: new THREE.BufferAttribute(k.nrm, 3, true), uv: new THREE.BufferAttribute(uv, 2), ao: new THREE.BufferAttribute(k.ao, 1, true), skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(k.sw, 4, true) });
+      if (kind === 'crew') S.shirt = new THREE.BufferAttribute(sh, 1, true);
+      S.index = new THREE.BufferAttribute(k.idx, 1);
+      if (model.shared) k.attrs = S;
+    }
+    for (const a in S) if (a !== 'index') g.setAttribute(a, S[a]);
+    g.setIndex(S.index);
+    const cm = k.cmax;
+    const cf = new Float32Array(n * 3);
     for (const [slot, b, m] of k.slots) {
       const t = col[slot];
-      for (let i = b; i < b + m; i++) for (let a = 0; a < 3; a++) { const s = k.col[i * 3 + a] / 255; cc[i * 3 + a] = s * s * k.cmax * (a === 0 ? t.r : a === 1 ? t.g : t.b); }
+      for (let i = b; i < b + m; i++) for (let a = 0; a < 3; a++) { const s = k.col[i * 3 + a] / 255; cf[i * 3 + a] = s * s * cm * (a === 0 ? t.r : a === 1 ? t.g : t.b); }
     }
-    for (let i = 0; i < n; i++) { const sideways = Math.abs(k.nrm[i * 3]) > Math.abs(k.nrm[i * 3 + 2]); uv[i * 2] = k.pos[i * 3 + (sideways ? 2 : 0)] * 3.5; uv[i * 2 + 1] = k.pos[i * 3 + 1] * 3.5; }
-    for (let i = 0; i < si.length; i++) si[i] = map[k.si[i]];
-    g.setAttribute('position', new THREE.BufferAttribute(k.pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(k.nrm, 3, true));
-    g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.setAttribute('ao', new THREE.BufferAttribute(k.ao, 1, true));
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(k.sw, 4, true));
-    g.setIndex(new THREE.BufferAttribute(k.idx, 1));
-    if (k.morphs) { g.morphTargetsRelative = true; g.morphAttributes.position = k.morphs.map(m => new THREE.BufferAttribute(m, 3)); }
-    const { bump, sheen, ...p } = MAT[kind];
+    g.setAttribute('color', new THREE.BufferAttribute(cf, 3));
+    if (k.morphs && kind !== 'crew') { g.morphTargetsRelative = true; g.morphAttributes.position = k.morphs.map(m => new THREE.BufferAttribute(m, 3)); }
+    const { sheen, ...p } = MAT[kind];
     Object.assign(p, { vertexColors: true, metalness: p.metalness || 0 });
     if (kind === 'skin') p.map = skinTex();
     if (kind === 'cloth' || kind === 'felt') p.map = weaveTex();
     if (kind === 'leather') p.map = leatherTex();
     if (sheen) Object.assign(p, { sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.13, 0.12, 0.11) });
-    const mt = painterly(sheen ? new THREE.MeshPhysicalMaterial(p) : new THREE.MeshStandardMaterial(p), kind);
+    const stripe = kind === 'crew' ? { value: new THREE.Vector4(0.12, 0.2, 0.42, o.stripes ? 1 : 0) } : null;
+    const mt = detailed(painterly(sheen ? new THREE.MeshPhysicalMaterial(p) : new THREE.MeshStandardMaterial(p), kind), kind, stripe);
     const sm = new THREE.SkinnedMesh(g, mt);
     sm.castShadow = kind !== 'eye' && kind !== 'lace'; sm.receiveShadow = true; sm.frustumCulled = false;
     fig.group.add(sm); sm.bind(fig.skeleton, fig.group.matrixWorld);
     fig.meshes.push(sm); fig._flash.push(mt);
-    if (k.morphs) fig._sculpt.push(sm);
+    if (g.morphAttributes.position) fig._sculpt.push(sm);
   }
   fig._morphS = model.morphs.map(() => 0);
 }
 
-// attack / strain / hurt / joy: eased blend of the sculpted expressions ('attack', 'hurt')
-const FACE = { neutral: [0, 0], attack: [1, 0], strain: [0.55, 0.15], hurt: [0.1, 1], joy: [0, 0] };
+// eased blend of the sculpted expressions, in the order of EXPR (build.py): attack, joy, hurt
+const FACE = { neutral: [0, 0, 0], attack: [1, 0, 0], strain: [0.55, 0, 0.15], hurt: [0.1, 0, 1], joy: [0, 1, 0] };
 export function sculptExpression(fig, name, dt) {
+  if (!fig._sculpt.length) return;
   const T = FACE[name] || FACE.neutral, k = 1 - Math.exp(-(dt > 0 ? dt : 0.016) * 14), s = fig._morphS;
   for (let i = 0; i < s.length; i++) s[i] += (T[i] - s[i]) * k;
   for (const m of fig._sculpt) for (let i = 0; i < s.length; i++) m.morphTargetInfluences[i] = s[i];

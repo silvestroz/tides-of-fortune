@@ -23,7 +23,7 @@ import { CaptainFigure, FIGURE_RIM, DETAIL_EXTRA, setFigureFill } from './figure
 import { deckTex } from './textures.js';
 import { FencerAnimator } from './animator.js';
 import { GlbCaptain, wantGLBCaptain, loadCaptainAsset, captainAsset } from './glbCaptain.js';
-import { wantSculptCaptain, loadSculptCaptains, sculptCaptain } from './sculptCaptain.js';   // A/B: ?captain=glb
+import { wantSculptCaptain, loadSculptCaptains, sculptCaptain, sculptSailor } from './sculptCaptain.js';   // A/B: ?captain=glb
 import { duelSets, loadDuelSets, buildDeckDressing, DUEL_STAGES } from './duelStages.js';
 import { buildShipModel } from '../../ships/shipModel.js';
 import { FACTIONS } from '../../core/constants.js';
@@ -182,7 +182,8 @@ export class DuelSystem {
       this.figE = new GlbCaptain(glb, { height: 1.03, lefty: true, coat: el.coat });
       this.animP = this.figP.anim; this.animE = this.figE.anim;
     } else {
-    if (wantSculptCaptain(g) && sculptCaptain('player')) { pl.sculpt = sculptCaptain('player'); el.sculpt = sculptCaptain('enemy'); }   // prototype: modelled captains, same animation
+    if (wantSculptCaptain(g) && sculptCaptain('player')) { pl.sculpt = sculptCaptain('player'); el.sculpt = sculptCaptain(opp.faction) || sculptCaptain('spanish'); }   // prototype: modelled captains, same animation
+    this._sculpted = !!pl.sculpt;
     this._lookP = pl;
     this.figP = new CaptainFigure({ ...pl, seed: 3, height: 1.0, blade: wP });
     this.figE = new CaptainFigure({ ...el, seed: 9, height: 1.03, blade: wE, lefty: true, headScale: 1.26, outline: pl.outline });   // bigger faces, ink contour
@@ -359,6 +360,7 @@ export class DuelSystem {
         hatColor: '#2a221c', beard: r() < 0.4, moustache: r() < 0.5, jacket: r() < 0.25, sash: r() < 0.5 ? '#8e1b1b' : null, seed: Math.floor(r() * 1e6),
         bulk: 0.9 + r() * 0.25, height: 0.92 + r() * 0.1, longHair: r() < 0.4, detail: DETAIL_EXTRA, headScale: 1.24 + r() * 0.08, outline: true, outlineW: 0.0055,   // lighter crowd; big readable heads, outline like the duellists
       };
+      if (this._sculpted) look.sculpt = sculptSailor(this.crowd.length + (look.seed % 2) * 2);
       const fig = new CaptainFigure(look);
       const an = new FencerAnimator(fig, { lefty: false });
       this.root.add(fig.group);
@@ -406,7 +408,7 @@ export class DuelSystem {
     const st = this.stage;
     this.brawls = [];
     for (const c of st.crowd) {
-      const fig = new CaptainFigure({ detail: DETAIL_EXTRA, headScale: c.look.dress ? 1.16 : 1.26, outline: true, outlineW: 0.0055, ...c.look });
+      const fig = new CaptainFigure({ detail: DETAIL_EXTRA, headScale: c.look.dress ? 1.16 : 1.26, outline: true, outlineW: 0.0055, ...c.look, sculpt: this._sculpted && c.look.sailor && !c.look.apron && !c.look.tool && !c.look.mug && !c.look.breastplate ? sculptSailor(this.crowd.length) : null });
       const an = new FencerAnimator(fig, { lefty: false });
       this.root.add(fig.group);
       this.crowd.push({ fig, an, side: c.side, x: c.x, z: c.z, pose: 'cheer', calm: !!c.calm, phase: this.rand() * 10 });
@@ -414,7 +416,7 @@ export class DuelSystem {
     const pf = this.playerFaction, ef = this.opponent.faction, r = this.rand;
     for (const b of st.brawls || []) {
       const mk = (side) => {
-        const fig = new CaptainFigure({ sailor: true, sword: true, cutlass: true, coat: ['#e9e1cc', '#7a2a22', '#3a4d6e', '#c8b48a'][Math.floor(r() * 4)], shirt: '#e8dfc8', breeches: '#6b5a44', hat: r() < 0.5 ? 'bandana' : 'none', bandana: '#6e1414', skin: ['#c98d62', '#a86e48', '#e0ab84'][Math.floor(r() * 3)], beard: r() < 0.5, seed: Math.floor(r() * 1e6), height: 0.95 + r() * 0.08, detail: DETAIL_EXTRA, headScale: 1.26, outline: true, outlineW: 0.0055 });
+        const fig = new CaptainFigure({ sailor: true, sword: true, cutlass: true, coat: ['#e9e1cc', '#7a2a22', '#3a4d6e', '#c8b48a'][Math.floor(r() * 4)], shirt: '#e8dfc8', breeches: '#6b5a44', hat: r() < 0.5 ? 'bandana' : 'none', bandana: '#6e1414', skin: ['#c98d62', '#a86e48', '#e0ab84'][Math.floor(r() * 3)], beard: r() < 0.5, seed: Math.floor(r() * 1e6), height: 0.95 + r() * 0.08, detail: DETAIL_EXTRA, headScale: 1.26, outline: true, outlineW: 0.0055, sculpt: this._sculpted ? sculptSailor(this.crowd.length) : null });
         const an = new FencerAnimator(fig, { lefty: false }); this.root.add(fig.group);
         const c = { fig, an, side, x: b.x, z: b.z, pose: 'fight', phase: 0, fac: side > 0 ? pf : ef }; this.crowd.push(c); return c;
       };
@@ -463,7 +465,7 @@ export class DuelSystem {
     FIGURE_RIM.value.setRGB(0.95, 0.72, 0.48);
     // the figures' own lamp — the enemy's face sits in his hat's shadow and the crowd stands against the sun
     { const h = this.game.sky?.timeOfDay ?? 12, night = h < 5.5 || h > 19.8, low = !night && (h < 8.5 || h > 16.5);
-      this._fillPrev = setFigureFill(night ? 0.3 : low ? 0.26 : 0.17, night ? '#ffd9b0' : '#ffeedd'); }
+      this._fillPrev = setFigureFill((night ? 0.3 : low ? 0.26 : 0.17) * (this._sculpted ? 1.7 : 1), night ? '#ffd9b0' : '#ffeedd'); }
     // the deck tells which ship this is (point 3): cargo on a merchantman, shot and powder on a man-of-war, plunder
     // on a pirate; beyond the ends of the line, against the far bulwark. Not on the player's own deck (mutiny).
     const role = this.ship ? this.ship.role : this._ownModel ? 'merchant' : null;
@@ -780,6 +782,7 @@ export class DuelSystem {
     let side = 1, dist = 5.3 + gap * 0.45, h = 2.7, lookH = 1.05, along = 1.2, fov = 41;
     if (view === 'parry') { dist = 4.9 + gap * 0.45; h = 2.5; along = 1.0; lookH = 1.12; fov = 39; }
     if (view === 'finish') { dist = 6.2 + gap * 0.45; h = 3.2; along = 0.7; lookH = 1.15; fov = 40; }
+    if (this._sculpted) { dist -= 0.85; h -= 0.42; lookH += 0.1; fov -= 5; }   // modelled faces: closer, at a man's height
     const sc = this.stage?.cam; if (sc) { dist += sc.dist || 0; h += sc.h || 0; lookH += sc.lookH || 0; fov += sc.fov || 0; along += sc.along || 0; }
     if (this.ended) { const k = Math.min(1, this.endT / 1.2); dist -= 0.5 * k; h -= 0.2 * k; fov -= 3 * k; }
     // intro: swoop from high and wide (a short dolly on an indoor / walled stage)

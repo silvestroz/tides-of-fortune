@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the sculpted duel captains (public/data/captain-<id>.bin, read by src/game/duel/sculptCaptain.js).
+"""Builds the sculpted duel captains and deck crew (public/data/captain-<id>.bin, gzip, read by src/game/duel/sculptCaptain.js).
 
 The bodies, faces and hands start from the MakeHuman base mesh and its morph targets, released under CC0 1.0 by the
 MakeHuman community (https://github.com/makehumancommunity/mpfb2, src/mpfb/data). Everything they wear, their hair and
@@ -7,7 +7,7 @@ their colours are made here. The figures are posed on the joints of CaptainFigur
 animation, the inverse kinematics and the sword of the duel drive them unchanged.
 
   python3 tools/captain/build.py --mpfb <clone of mpfb2> [--out public/data] [--only player]
-  needs numpy, scipy, trimesh, embreex, rtree, scikit-image
+  needs numpy, scipy, trimesh, embreex, rtree, scikit-image, fast-simplification
 """
 import argparse, gzip, json, math, os, struct
 import numpy as np
@@ -122,7 +122,7 @@ def build(cfg):
     V = BASE.copy()
     a = cfg['age']; V += (1 - a) * target('macrodetails/caucasian-male-young') + a * target('macrodetails/caucasian-male-old')
     for age, k in (('young', 1 - a), ('old', a)):
-        V += k * (.55 * target(f'macrodetails/universal-male-{age}-maxmuscle-averageweight') + .45 * target(f'macrodetails/universal-male-{age}-averagemuscle-averageweight'))
+        V += k * ((1 - cfg.get('fat', 0)) * (.55 * target(f'macrodetails/universal-male-{age}-maxmuscle-averageweight') + .45 * target(f'macrodetails/universal-male-{age}-averagemuscle-averageweight')) + cfg.get('fat', 0) * target(f'macrodetails/universal-male-{age}-averagemuscle-maxweight'))
     for t, k in cfg['face'].items():
         cat, name = t.split('/'); V += k * (both(cat, name[2:]) if name.startswith('*-') else target(t))
     morph = {n: sum(k * target('expression/units/caucasian/' + t) for t, k in d.items()) for n, d in EXPR.items()}
@@ -154,7 +154,7 @@ def build(cfg):
         # the hand: knuckles down, thumb side forward (the sword's grip runs along +z of the wrist)
         kn = {f: cube(f'joint-{s}-finger-{i}-1') for i, f in enumerate(('thumb', 'index', 'middle', 'ring', 'pinky'), 1)}
         F0 = frame(wr - (kn['middle'] + kn['ring']) / 2, kn['index'] - kn['pinky']); F1 = frame(np.array([0, 1., 0]), np.array([0, 0, 1.])); R = F1 @ F0.T * 1.06
-        armed = s == cfg['armed']; ofs = np.array([sg * (.014 if armed else .004), 0, .004])
+        armed = s == cfg['armed'] or cfg['armed'] == 'lr'; ofs = np.array([sg * (.014 if armed else .004), 0, .004])
         X[f'hand_{s}'] = (R, wr, J[s + 'Wrist'] + ofs)
         fw = lambda p, X_=X[f'hand_{s}']: X_[0] @ (p - X_[1]) + X_[2]
         for i, f in enumerate(('thumb', 'index', 'middle', 'ring', 'pinky'), 1):
@@ -247,10 +247,8 @@ def build(cfg):
         box = np.flatnonzero((np.abs(v[:, 0]) < .034) & (np.abs(v[:, 1] - mouth[1]) < .03)); hit = faceTM.ray.intersects_any(v[box] + [0, 0, .0012], np.tile([0, 0, 1.], (len(box), 1))); c[box[hit]] = [.05, .014, .013]   # inside of the mouth
         return c
     fF = tri(qF2); nF = normals(vF2, fF); faceTM = trimesh.Trimesh(vF2, fF, process=False); cF = face_colour(vF2, nF); parts.append(Part(vF2, fF, 'skin', 'skin', wF, cF, morph=mF))
-    if cfg.get('scar'):
-        pass
     for s in 'lr':
-        m = handW[s] + W[:, BI[s + 'Elbow']] * (P[:, 1] < 1.06) > .5; i, q = compact(cut(m)); v = P[i]
+        m = handW[s] + W[:, BI[s + 'Elbow']] * (P[:, 1] < (1.3 if cfg.get('crew') else 1.06)) > .5; i, q = compact(cut(m)); v = P[i]
         c = np.ones((len(v), 3)); c += (np.array([1.02, .74, .68]) - 1) * (.3 * fbm(v * 60, 2) + .12 * (v[:, 1] < .9))[:, None]
         parts.append(Part(v, tri(q), 'skin', 'skin', np.eye(len(BONES))[BI[s + 'Wrist']] * (1 - ss(.985, 1.02, v[:, 1]))[:, None] + np.eye(len(BONES))[BI[s + 'Elbow']] * ss(.985, 1.02, v[:, 1])[:, None], c, ao=.6))
     # teeth, tongue
@@ -283,24 +281,40 @@ def build(cfg):
         P_, N_ = np.stack([x, y, np.full(len(x), eyeC['l'][2])], 1), np.tile([0, 0, 1.], (len(x), 1)); miss = np.ones(len(x), bool); miss[ri] = False
         if miss.any(): c_, _, t_ = trimesh.proximity.closest_point(faceTM, P_[miss]); P_[miss] = c_; N_[miss] = faceTM.face_normals[t_]
         P_[ri] = loc; N_[ri] = faceTM.face_normals[ti]; return P_, N_
+    for s in 'lr' if not cfg.get('crew') else '':   # upper lashes, on the edge of the lid
+        pts, dd = [], []
+        for x_ in np.linspace(-.0135, .0135, 46):
+            ys = np.linspace(.013, -.004, 70); o_ = np.stack([np.full(70, eyeC[s][0] + x_), eyeC[s][1] + ys, np.full(70, .5)], 1); l_, ri, _ = faceTM.ray.intersects_location(o_, np.tile([0, 0, -1.], (70, 1)), multiple_hits=False); z = np.full(70, -1.); z[ri] = l_[:, 2]
+            se = eyeC[s][2] + np.sqrt(np.maximum(0, eyeR ** 2 - x_ ** 2 - ys ** 2)); k_ = np.flatnonzero(z < se)
+            if len(k_) and k_[0] > 0: j_ = k_[0] - 1; pts.append([eyeC[s][0] + x_, eyeC[s][1] + ys[j_], z[j_] + .0004]); dd.append([x_ * 26, .25 + .3 * rng.random(), 1.])
+        if pts: strands(np.array(pts), unit(np.array(dd)), .0062, .00034, 'lash', 2, lay=.1, shade=(1, 1))
     for s, sg in (('l', 1), ('r', -1)):   # eyebrows
-        m = 150; t = rng.random(m); x = eyeC[s][0] + sg * (-.021 + .05 * t); y = eyeC[s][1] + .0185 + .006 * np.sin(t * 2.4) - .007 * t ** 2 + rng.normal(0, .0021, m) * (1.15 - .75 * t) + cfg['browLow']
-        p, nn = on_face(x, y); d = np.stack([sg * (.7 + .8 * t), .55 - 1.0 * t, .05 + 0 * t], 1) + nn * .12; strands(p, unit(d), .009, .0006, 'brow', 2, lay=.12)
+        m = 60 if cfg.get('crew') else 190; t = rng.random(m); x = eyeC[s][0] + sg * (-.021 + .05 * t); y = eyeC[s][1] + .0158 + .008 * np.sin(t * 2.2) - .0065 * t ** 2 + rng.normal(0, .0021, m) * (1.15 - .75 * t) + cfg['browLow']
+        p, nn = on_face(x, y); d = np.stack([sg * (1.0 + .6 * t), .34 - .8 * t, .02 + 0 * t], 1) + nn * .12; strands(p, unit(d), .0085, .0011 if cfg.get('crew') else .00048, 'brow', 2, lay=.1)
     if cfg['moustache']:
         for sg in (-1, 1):
-            m = 210; t = rng.random(m) ** .85; x = sg * (.0015 + .025 * t); y = mouth[1] + .0115 - .006 * t + rng.normal(0, .0021, m) * (1.15 - .6 * t); p, nn = on_face(x, y)
-            d = np.stack([sg * (.8 + .7 * t), -.62 + .5 * t, .1 + 0 * t], 1) + nn * .16; strands(p, unit(d), .016, .0009, 'hair', 3, droop=-.02, lay=.12)
+            m = 80 if cfg.get('crew') else 330; t = rng.random(m) ** .85; x = sg * (.0015 + .025 * t); y = mouth[1] + .0115 - .006 * t + rng.normal(0, .0021, m) * (1.15 - .6 * t); p, nn = on_face(x, y)
+            d = np.stack([sg * (.8 + .7 * t), -.62 + .5 * t, .1 + 0 * t], 1) + nn * .16; strands(p, unit(d), .0145, .0016 if cfg.get('crew') else .00062, 'hair', 2 if cfg.get('crew') else 3, droop=-.02, lay=.1)
     if cfg['goatee']:
-        m = 260; x = rng.normal(0, .0078, m); y = chin[1] + .008 + rng.normal(0, .0068, m); p, nn = on_face(x, y); d = np.stack([-x * 26, -1 + 0 * x, .1 + 0 * x], 1) + nn * .2; strands(p, unit(d), .024, .0009, 'hair', 3, droop=.03, lay=.12)
+        m = 420; x = rng.normal(0, .0074, m); y = chin[1] + .008 + rng.normal(0, .0068, m); p, nn = on_face(x, y); d = np.stack([-x * 26, -1 + 0 * x, .1 + 0 * x], 1) + nn * .2; strands(p, unit(d), .021, .0006, 'hair', 3, droop=.03, lay=.1)
+        gm = lambda v: np.minimum(1 - (v[:, 0] / .0155) ** 2 - ((v[:, 1] - chin[1] - .005) / .0175) ** 2, (v[:, 2] - mouth[2] + .03) * 50) * .01
+        bv, bf, (bw_, *bm) = clip(vF2, fF, gm(vF2), [wF] + [mF[k] for k in mF]); comb = np.sin(bv[:, 0] * 1500 + 5 * fbm(bv * 60, 3)) * .5 + .5; nb = bv + normals(bv, bf) * (.0008 + .0045 * ss(0, .008, gm(bv)))[:, None]; nb[:, 1] -= .004 * ss(0, .008, gm(bv)); parts.append(Part(nb, bf, 'hair', 'hair', bw_, np.repeat((.6 + .5 * comb)[:, None], 3, 1), morph=dict(zip(mF, bm))))
         x = rng.normal(0, .004, 40); y = mouth[1] - .0125 + rng.normal(0, .0025, 40); p, nn = on_face(x, y); strands(p, unit(np.stack([0 * x, -1 + 0 * x, .25 + 0 * x], 1)), .009, .0009, 'hair', 3)
     if cfg['beard']:
-        m = 2300; x = rng.uniform(-.068, .068, m); y = rng.uniform(chin[1] - .012, nose[1] - .012, m)
-        edge = nose[1] - .03 + (np.abs(x) / .066) ** 2 * .035; ok = (y < edge) & ~((np.abs(x) < .029) & (np.abs(y - mouth[1]) < .011)) & ~((np.abs(x) < .03) & (y > mouth[1])); x, y = x[ok], y[ok]
-        p, nn = on_face(x, y); d = np.stack([x * 2, -1 + 0 * x, .0 + 0 * x], 1) + nn * .22; strands(p, unit(d), .0145, .001, 'hair', 2, droop=.08, curl=.03, lay=.2)
+        # a mass of beard over the jaw, combed, then finer hairs that break its outline
+        def bmask(v):
+            x_, y_ = np.abs(v[:, 0]), v[:, 1]; top = np.where(x_ < .031, mouth[1] - .0125 - .10 * np.maximum(0, .012 - x_), nose[1] - .034 + ((x_ - .031) / .035) ** 2 * .045)
+            return np.minimum(np.minimum(top - y_, y_ - (chin[1] - .034)), v[:, 2] - (eyeC['l'][2] - .072))
+        bv, bf, (bw_, *bm) = clip(vF2, fF, bmask(vF2), [wF] + [mF[k] for k in mF]); bn = normals(bv, bf); d_ = np.clip(bmask(bv), 0, .02) / .02; L_ = cfg.get('beardLen', 1)
+        comb = np.sin(bv[:, 0] * 900 + 7 * fbm(bv * 60, 3)) * .5 + .5; nb = bv + bn * (.0012 + .0085 * L_ * ss(0, 1, d_) * (.75 + .35 * comb))[:, None]; nb[:, 1] -= .010 * L_ * ss(0, 1, d_) * ss(mouth[1], chin[1] - .01, bv[:, 1])
+        parts.append(Part(nb, bf, 'hair', 'hair', bw_, np.repeat((.62 + .5 * comb)[:, None], 3, 1), morph=dict(zip(mF, bm))))
+        m = 260 if cfg.get('crew') else 1700; x = rng.uniform(-.066, .066, m); y = rng.uniform(chin[1] - .022, nose[1] - .004, m); p, nn = on_face(x, y); ok = bmask(p) > .0005; p, nn, x = p[ok], nn[ok], x[ok]
+        d = np.stack([x * 3, -1 + 0 * x, .0 + 0 * x], 1) + nn * .3; dk = np.clip(bmask(p), 0, .02) / .02; strands(p + nn * (.001 + .006 * L_ * ss(0, 1, dk))[:, None], unit(d), .011 * L_, .0016 if cfg.get('crew') else .00062, 'hair', 2, droop=.06, curl=.03, lay=.16)
     # skull cap and long locks gathered at the nape
     hairline = lambda v: v[:, 1] > np.where(v[:, 2] > eyeC['l'][2] - .055, eyeC['l'][1] + .055, np.where(v[:, 2] > eyeC['l'][2] - .085, eyeC['l'][1] + .012, eyeC['l'][1] - .055))
     capM = np.zeros(n, bool); capM[iF] = hairline(vF) & (np.abs(vF[:, 0]) < .2); ear = np.zeros(n, bool)
-    i, q = compact(cut(capM)); v = laplace(P[i], tri(q), 4); v = v + normals(v, tri(q)) * .0075; st = .8 + .35 * vnoise(np.stack([np.arctan2(v[:, 0], v[:, 2] + .02) * 26, v[:, 1] * 6, 0 * v[:, 0]], 1), 4); parts.append(Part(v, tri(q), 'hair', 'hair', bone(len(v), ('head', 1)), np.repeat(st[:, None], 3, 1)))
+    i, q = compact(cut(capM)); v = laplace(P[i], tri(q), 4); v = v + normals(v, tri(q)) * .0075; st = .8 + .35 * vnoise(np.stack([np.arctan2(v[:, 0], v[:, 2] + .02) * 26, v[:, 1] * 6, 0 * v[:, 0]], 1), 4); 
+    if cfg['hat'] not in ('bandana', 'cap'): parts.append(Part(v, tri(q), 'hair', 'hair', bone(len(v), ('head', 1)), np.repeat(st[:, None], 3, 1)))
     capTM = trimesh.Trimesh(v, tri(q), process=False); cz = np.array([0, eyeC['l'][1] + .03, eyeC['l'][2] - .085])
     nL = cfg['locks']; VV, FF, CC, WW, nb = [], [], [], [], 0
     for k in range(nL):
@@ -316,6 +330,28 @@ def build(cfg):
         VV.append(v); FF.append(f + nb); sh = .72 + .5 * rng.random(); CC.append(sh * (.86 + .28 * (np.tile(np.arange(6), 11) % 2))); w = bone(len(v), ('head', 1)); dn = ss(1.62, 1.5, v[:, 1]) * .75; w[:, BI['head']] = 1 - dn; w[:, BI['chest']] = dn; WW.append(w); nb += len(v)
     if VV: parts.append(Part(np.concatenate(VV), np.concatenate(FF), 'hair', 'hair', np.concatenate(WW), np.repeat(np.concatenate(CC)[:, None], 3, 1)))
     if cfg['queue']: v, f = tube([[0, cz[1] - .125, cz[2] - .09], [0, cz[1] - .145, cz[2] - .1]], .017, 10); parts.append(Part(v, f, 'cloth', 'bow', bone(len(v), ('head', .4), ('chest', .6)))); 
+    def make_hat():
+        crown = vF2[:, 1].max(); hy = eyeC['l'][1] + .052; ch = np.array([0, hy, eyeC['l'][2] - .087]); side_ = vF2[np.abs(vF2[:, 1] - hy) < .012]; rx, rz = np.abs(side_[:, 0]).max() + .012, np.ptp(side_[:, 2]) / 2 + .012; ch[2] = (side_[:, 2].max() + side_[:, 2].min()) / 2
+        nu = 72; a_ = np.arange(nu) / nu * 2 * math.pi; hr = lambda k: np.stack([np.sin(a_) * rx * k, 0 * a_, np.cos(a_) * rz * k], 1); tl = axis_rot(np.array([1., 0, 0]), -.1 + cfg['hatTilt']) @ axis_rot(np.array([0, 0, 1.]), cfg['hatCock']); hw = lambda v: bone(len(v), ('head', 1)); hh = crown - hy + .03
+        pr = [(0, 1.0), (.3, 1.0), (.62, .97), (.84, .88), (.96, .7), (1.0, .4), (1.0, 0)]; v = np.concatenate([hr(k_) + [0, h_ * hh, 0] for h_, k_ in pr]) @ tl.T + ch; parts.append(Part(v, tri(grid(nu, len(pr), True)), 'felt', 'hat', hw(v)))
+        def brim(ofs, flip, slot, r1=1.):
+            rows = []; dr = {'tricorn': .118, 'wide': .15}.get(cfg['hat'], .135)
+            c3 = (.5 - .5 * np.cos(3 * a_)) if cfg['hat'] == 'tricorn' else .75 * np.exp(-((a_ - 1.5 * math.pi) / .7) ** 2) if cfg['hat'] == 'wide' else np.clip(np.abs(np.cos(a_)) ** .7, 0, 1); th = .22 + 1.22 * c3 ** .7; L = dr * (1 + .12 * (1 - c3))
+            for t_ in np.linspace(0, 1, 9) * r1:
+                bend = th * ss(0, .45, t_); e_ = np.stack([np.sin(a_), 0 * a_, np.cos(a_)], 1); rows.append(hr(1) + e_ * (L * t_ * np.cos(bend) + ofs * np.sin(th))[:, None] + np.array([0, 1., 0]) * (L * t_ * np.sin(bend) + .012 * np.sin(t_ * 5) * (1 - c3) - ofs)[:, None])
+            return rows
+        for ofs, fl in ((0, False), (.005, True)):
+            v = np.concatenate(brim(ofs, fl, 'hat')) @ tl.T + ch; q = grid(nu, 9, True); parts.append(Part(v, tri(q if not fl else q[:, ::-1]), 'felt', 'hat', hw(v), np.full((len(v), 3), 1.0 if not fl else .85)))
+        e_ = brim(.0025, 0, 'hat')[-1] @ tl.T + ch; v, f = tube(np.vstack([e_, e_[:1]]), .0062, 6); parts.append(Part(v, f, 'cloth', 'trim', hw(v)))
+        if cfg['plume']:
+            VV, FF, CC, nb = [], [], [], 0; root = np.array([rx * .92 * cfg['plumeSide'], .035, -.0]); tt = np.linspace(0, 1, 26); sp = np.stack([cfg['plumeSide'] * (rx * .95 + .055 * np.sin(tt * 2.2)), .10 + .13 * np.sin(tt * 2.5), .03 - .3 * tt], 1)
+            for i_, (p_, t_) in enumerate(zip(sp, tt)):
+                for sd in (-1, 1):
+                    for k_ in range(5):
+                        L = (.026 + .05 * math.sin(min(1, t_ * 1.15 + .12) * math.pi)) * (.8 + .4 * rng.random()); d = unit(np.array([sd * .55 + rng.normal(0, .2), .75 * sd * .4 + .25 + rng.normal(0, .25), -.75])); q_ = p_ + (sp[min(i_ + 1, 25)] - p_) * k_ / 5
+                        vv, ff = tube([q_, q_ + d * L * .5, q_ + d * L * .85 + [0, -.006, -.004], q_ + d * L + [0, -.016, -.004]], [.0018, .0034, .003, .0006], 3); VV.append(vv); FF.append(ff + nb); CC.append(np.full(len(vv), .8 + .3 * rng.random())); nb += len(vv)
+            v = np.concatenate(VV) @ tl.T + ch; parts.append(Part(v, np.concatenate(FF), 'hair', 'plume', hw(v), np.repeat(np.concatenate(CC)[:, None], 3, 1)))
+
     # ---------------------------------------------------------------- clothes cut on the body
     y = P[:, 1]; tors = 1 - headW - armW['l'] - armW['r'] - handW['l'] - handW['r']; notarm = (armW['l'] + armW['r'] + handW['l'] + handW['r']) < .5
     fold = lambda v, s1=1.: np.sin(v[:, 1] * 95 * s1 + 6 * fbm(v * 9, 4) + 3 * np.sin(v[:, 0] * 30))
@@ -325,24 +361,27 @@ def build(cfg):
         f = tri(q); v = laplace(v, f, it * (3 if sub else 1), k); nn = normals(v, f); arm = sum(w[:, BI[b]] for b in ('lShoulder', 'rShoulder', 'lElbow', 'rElbow'))
         v = v + nn * np.broadcast_to(np.reshape(off(v, arm) if callable(off) else off, (-1, 1)), (len(v), 1)); amp = wrinkle(v); wv = fold(v); v = v + nn * (amp * wv)[:, None]
         c = (1 - shade * np.clip(amp / .003, .15, 1) * (.5 - .5 * wv)) * (.94 + .12 * fbm(v * 10, 6))
-        for fn in keep or (): v, f, (w, c) = clip(v, f, fn(v), [w, c])
+        # below the armpit a point belongs to the sleeve or to the body, never half to each (a web would open under a raised arm)
+        ia = [BI[b] for b in ('lShoulder', 'rShoulder', 'lElbow', 'rElbow')]; a_ = w[:, ia].sum(1); a2 = a_ + (ss(.3, .7, a_) - a_) * ss(1.42, 1.35, v[:, 1]); w = w.copy(); oth = np.ones(len(BONES), bool); oth[ia] = False; w[:, ia] *= (a2 / np.maximum(a_, 1e-6))[:, None]; w[:, oth] *= ((1 - a2) / np.maximum(1 - a_, 1e-6))[:, None]
+        for fn in keep or (): v, f, (w, c) = clip(v, f, fn(v, w) if fn.__code__.co_argcount == 2 else fn(v), [w, c])
         parts.append(Part(v, f, kind, slot, w, np.repeat(c[:, None], 3, 1), ao=.55)); return parts[-1]
     front = lambda fn: lambda v: np.where(v[:, 2] > -.02, np.abs(v[:, 0]) - fn(v[:, 1]), 1.)
     neckcut = lambda rad: lambda v: np.maximum(np.hypot(v[:, 0], v[:, 2] + .012) - rad, 1.49 - v[:, 1])
+    if cfg.get('crew'): return crew_clothes(locals())
     shirt = dress(notarm & (y > 1.0) & (y < 1.62) & (headW < .5), .007, 2, 'cloth', 'shirt', keep=[neckcut(.062), lambda v: .125 - np.abs(v[:, 0]), lambda v: v[:, 1] - 1.3], sub=False)
     vest = dress(notarm & (y > .84) & (y < 1.56), lambda p, a: .015 + .004 * ss(1.1, 1.0, p[:, 1]), 7, 'cloth', 'waistcoat', lambda v: .0004 + 0 * v[:, 0], keep=[front(lambda yy: np.maximum(-.01, (yy - 1.38) * .42)), lambda v: v[:, 1] - 1.03, lambda v: .145 - np.abs(v[:, 0]), lambda v: 1.52 - v[:, 1]], sub=False)
     openW = lambda yy: .056 + .03 * ss(1.15, 1.42, yy) + .03 * ss(1.12, 1.0, yy) - .03 * ss(1.46, 1.54, yy)
     sleeve = lambda v: ss(.15, .19, np.abs(v[:, 0]))
     wrink = lambda v: .0005 + sleeve(v) * (.0012 + .0032 * np.exp(-((v[:, 1] - 1.23) / .07) ** 2)) * ss(1.5, 1.42, v[:, 1])
     coat = dress((y > .98) & (y < 1.64) & (headW < .5) & (handW['l'] < .5) & (handW['r'] < .5), lambda p, a: .03 + .006 * ss(1.2, 1.05, p[:, 1]) * (1 - a) - .008 * a, 4, 'cloth', 'coat', wrink, .16, keep=[front(openW), neckcut(.088), lambda v: np.maximum(np.maximum(1.53 - v[:, 1], np.abs(v[:, 0]) - .104), -.01 - v[:, 2]), lambda v: np.maximum(np.hypot(v[:, 0], v[:, 2] + .012) - .114, 1.568 - v[:, 1]), lambda v: v[:, 1] - 1.012])
-    dress((legW['l'] + legW['r'] + W[:, BI['hips']] > .5) & (y > .36) & (y < 1.06), lambda p, a: .012 + .007 * np.exp(-((p[:, 1] - .56) / .05) ** 2), 2, 'cloth', 'breeches', lambda v: .0008 + .003 * np.exp(-((v[:, 1] - .55) / .07) ** 2), .16, keep=[lambda v: v[:, 1] - .4])
+    dress((legW['l'] + legW['r'] + W[:, BI['hips']] > .5) & (y > .36) & (y < 1.06), lambda p, a: .012 + .007 * np.exp(-((p[:, 1] - .56) / .05) ** 2), 2, 'cloth', 'breeches', lambda v: .0008 + .003 * np.exp(-((v[:, 1] - .55) / .07) ** 2), .16, keep=[lambda v: v[:, 1] - .4], sub=False)
     # boots: the leg and foot turned into one smooth volume (toes closed up), then skinned like the leg
     from skimage.measure import marching_cubes
     from scipy import ndimage as ndi
     from scipy.spatial import cKDTree
     BV, BF, BWt = [], [], []; bnb = 0
     for s, sg in (('l', 1), ('r', -1)):
-        i, q = compact(cut((y < .50) & (legW[s] > .5))); lm = trimesh.Trimesh(P[i], tri(q), process=False); ft = P[i]; h = .0078; lo_ = ft.min(0) - .05; dim = np.ceil((ft.max(0) - lo_ + .05) / h).astype(int)
+        i, q = compact(cut((y < .50) & (legW[s] > .5))); lm = trimesh.Trimesh(P[i], tri(q), process=False); ft = P[i]; h = .0098; lo_ = ft.min(0) - .05; dim = np.ceil((ft.max(0) - lo_ + .05) / h).astype(int)
         # solid by slices: a voxel is inside when it lies under the skin seen along x
         yy_, zz_ = np.meshgrid(lo_[1] + h * np.arange(dim[1]), lo_[2] + h * np.arange(dim[2]), indexing='ij'); o_ = np.stack([np.full(yy_.size, lo_[0] - .1), yy_.ravel() + 1e-5, zz_.ravel() + 1e-5], 1)
         loc, ri, _ = lm.ray.intersects_location(o_, np.tile([1., 0, 0], (len(o_), 1)), multiple_hits=True); vol = np.zeros(dim, bool); hits = {}
@@ -350,8 +389,8 @@ def build(cfg):
         for r_, xs in hits.items():
             xs.sort(); a_, b_ = np.unravel_index(r_, yy_.shape)
             for x0_, x1_ in zip(xs[::2], xs[1::2]): vol[max(0, int(np.ceil((x0_ - lo_[0]) / h))):int((x1_ - lo_[0]) / h) + 1, a_, b_] = True
-        Y_ = lo_[1] + h * np.arange(dim[1]); ball = ndi.distance_transform_edt(np.pad(np.zeros((1, 1, 1)), 3, constant_values=1)) <= 2.6; closed = ndi.binary_closing(np.pad(vol, 8), ball, iterations=2)[8:-8, 8:-8, 8:-8]; vol = np.where((Y_ < .13)[None, :, None], closed, vol)
-        sd = ndi.distance_transform_edt(vol) - ndi.distance_transform_edt(~vol); sd = ndi.gaussian_filter(sd * h, 1.4) + .0075 + (.004 * ss(.16, .3, Y_) + .003 * (Y_ < .1))[None, :, None]
+        Y_ = lo_[1] + h * np.arange(dim[1]); ball = ndi.distance_transform_edt(np.pad(np.zeros((1, 1, 1)), 3, constant_values=1)) <= 2.2; closed = ndi.binary_closing(np.pad(vol, 8), ball, iterations=2)[8:-8, 8:-8, 8:-8]; vol = np.where((Y_ < .13)[None, :, None], closed, vol)
+        sd = ndi.distance_transform_edt(vol) - ndi.distance_transform_edt(~vol); sd = ndi.gaussian_filter(sd * h, 1.15) + .0075 + (.004 * ss(.16, .3, Y_) + .003 * (Y_ < .1))[None, :, None]
         bv, bf, _, _ = marching_cubes(sd, 0); bv = laplace(bv * h + lo_, bf, 6, .5); bf = orient(bv, bf, np.array([bv[:, 0].mean(), 0, 0]) * [1, 0, 0] + bv * [0, 1, 0] + [0, 0, 0]) if False else bf
         if trimesh.Trimesh(bv, bf, process=False).volume < 0: bf = bf[:, ::-1]
         w_ = W[i][cKDTree(P[i]).query(bv, 4)[1]].mean(1); bv[:, 1] = np.maximum(bv[:, 1], .002); bv, bf, (w_,) = clip(bv, bf, .47 - bv[:, 1], [w_]); BV.append(bv); BF.append(bf + bnb); BWt.append(w_); bnb += len(bv)
@@ -452,28 +491,7 @@ def build(cfg):
     rr_ = rr_ + .02 * ss(1.16, 1.12, (cb + db * rr_[:, None])[:, 1]); ribbon(cb + db * (rr_ + .008)[:, None], .056, 0, 'belt', 'leather', thick=.0045, nn=db)
     pth = cb + db * (rr_ + .008)[:, None]; kb = int(np.argmin(np.abs(pth[:, 1] - 1.36) + 9 * (db[:, 2] < 0))); bt_ = unit(pth[kb + 1] - pth[kb - 1]); bb_ = np.cross(bt_, db[kb]); p = pth[kb] + db[kb] * .007
     bv, bf = tube(np.array([p + bt_ * x_ * .03 + bb_ * y_ * .037 for x_, y_ in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]), .0042, 5); parts.append(Part(bv, bf, 'metal', 'trim', torsoW(bv)))
-    # ---------------------------------------------------------------- hat
-    crown = vF2[:, 1].max(); hy = eyeC['l'][1] + .052; ch = np.array([0, hy, eyeC['l'][2] - .087]); side_ = vF2[np.abs(vF2[:, 1] - hy) < .012]; rx, rz = np.abs(side_[:, 0]).max() + .012, np.ptp(side_[:, 2]) / 2 + .012; ch[2] = (side_[:, 2].max() + side_[:, 2].min()) / 2
-    nu = 72; a_ = np.arange(nu) / nu * 2 * math.pi; hr = lambda k: np.stack([np.sin(a_) * rx * k, 0 * a_, np.cos(a_) * rz * k], 1); tl = axis_rot(np.array([1., 0, 0]), -.1 + cfg['hatTilt']) @ axis_rot(np.array([0, 0, 1.]), cfg['hatCock']); hw = lambda v: bone(len(v), ('head', 1)); hh = crown - hy + .03
-    pr = [(0, 1.0), (.3, 1.0), (.62, .97), (.84, .88), (.96, .7), (1.0, .4), (1.0, 0)]; v = np.concatenate([hr(k_) + [0, h_ * hh, 0] for h_, k_ in pr]) @ tl.T + ch; parts.append(Part(v, tri(grid(nu, len(pr), True)), 'felt', 'hat', hw(v)))
-    def brim(ofs, flip, slot, r1=1.):
-        rows = []; dr = .118 if cfg['hat'] == 'tricorn' else .135
-        c3 = (.5 - .5 * np.cos(3 * a_)) if cfg['hat'] == 'tricorn' else np.clip(np.abs(np.cos(a_)) ** .7, 0, 1); th = .22 + 1.22 * c3 ** .7; L = dr * (1 + .12 * (1 - c3))
-        for t_ in np.linspace(0, 1, 9) * r1:
-            bend = th * ss(0, .45, t_); e_ = np.stack([np.sin(a_), 0 * a_, np.cos(a_)], 1); rows.append(hr(1) + e_ * (L * t_ * np.cos(bend) + ofs * np.sin(th))[:, None] + np.array([0, 1., 0]) * (L * t_ * np.sin(bend) + .012 * np.sin(t_ * 5) * (1 - c3) - ofs)[:, None])
-        return rows
-    for ofs, fl in ((0, False), (.005, True)):
-        v = np.concatenate(brim(ofs, fl, 'hat')) @ tl.T + ch; q = grid(nu, 9, True); parts.append(Part(v, tri(q if not fl else q[:, ::-1]), 'felt', 'hat', hw(v), np.full((len(v), 3), 1.0 if not fl else .85)))
-    e_ = brim(.0025, 0, 'hat')[-1] @ tl.T + ch; v, f = tube(np.vstack([e_, e_[:1]]), .0062, 6); parts.append(Part(v, f, 'cloth', 'trim', hw(v)))
-    if cfg['plume']:
-        VV, FF, CC, nb = [], [], [], 0; root = np.array([rx * .92 * cfg['plumeSide'], .035, -.0]); tt = np.linspace(0, 1, 26); sp = np.stack([cfg['plumeSide'] * (rx * .95 + .055 * np.sin(tt * 2.2)), .10 + .13 * np.sin(tt * 2.5), .03 - .3 * tt], 1)
-        for i_, (p_, t_) in enumerate(zip(sp, tt)):
-            for sd in (-1, 1):
-                for k_ in range(5):
-                    L = (.026 + .05 * math.sin(min(1, t_ * 1.15 + .12) * math.pi)) * (.8 + .4 * rng.random()); d = unit(np.array([sd * .55 + rng.normal(0, .2), .75 * sd * .4 + .25 + rng.normal(0, .25), -.75])); q_ = p_ + (sp[min(i_ + 1, 25)] - p_) * k_ / 5
-                    vv, ff = tube([q_, q_ + d * L * .5, q_ + d * L * .85 + [0, -.006, -.004], q_ + d * L + [0, -.016, -.004]], [.0018, .0034, .003, .0006], 3); VV.append(vv); FF.append(ff + nb); CC.append(np.full(len(vv), .8 + .3 * rng.random())); nb += len(vv)
-        v = np.concatenate(VV) @ tl.T + ch; parts.append(Part(v, np.concatenate(FF), 'hair', 'plume', hw(v), np.repeat(np.concatenate(CC)[:, None], 3, 1)))
-    cp = (np.array([-cfg['plumeSide'] * rx * .75, .055, rz * .85])); 
+    make_hat()
     return parts
 
 def button(parts, p, d, r, wfn):
@@ -482,28 +500,65 @@ def button(parts, p, d, r, wfn):
 
 EXPR = {
     'attack': {'mouth-open': .62, 'eye-left-slit': .25, 'eye-right-slit': .25, 'eyebrows-left-down': .9, 'eyebrows-right-down': .9, 'nose-compression': .6, 'mouth-depression': .4},
+    'joy': {'mouth-corner-puller': 1.0, 'mouth-open': .12, 'eye-left-slit': .25, 'eye-right-slit': .25, 'eyebrows-left-up': .3, 'eyebrows-right-up': .3},
     'hurt': {'mouth-open': .35, 'eye-left-closure': .55, 'eye-right-closure': .55, 'eyebrows-left-inner-up': .9, 'eyebrows-right-inner-up': .9, 'mouth-depression': .6},
 }
 
-def export(cid, parts):
+def crew_clothes(L):
+    """a seaman: loose shirt, wide breeches, sash, bandana / knitted cap / hat, bare feet or shoes; one light mesh"""
+    P, W, y, cfg, parts, dress, shell, ss_, notarm = (L[k] for k in ('P', 'W', 'y', 'cfg', 'parts', 'dress', 'shell', 'legW', 'notarm')); legW, headW, handW, front, neckcut, eyeC, vF2, fF, cut, compact = (L[k] for k in ('legW', 'headW', 'handW', 'front', 'neckcut', 'eyeC', 'vF2', 'fF', 'cut', 'compact'))
+    i, q = compact(cut((y > 1.28) & (y < 1.565) & (np.abs(P[:, 0]) < .1) & (P[:, 2] > -.02))); parts.append(Part(P[i] - [0, 0, .001], tri(q), 'skin', 'skin', W[i], np.tile([1.0, .9, .86], (len(i), 1))))
+    roll = cfg.get('roll', 0); vee = lambda yy: .062 * ss(1.33, 1.5, yy) - .004
+    dress((y > .9) & (y < 1.64) & (headW < .5) & (handW['l'] + handW['r'] < .5), lambda p, a: .016 + .016 * ss(1.35, 1.1, p[:, 1]) * (1 - a) + .012 * a * ss(1.5, 1.2, p[:, 1]), 3, 'cloth', 'shirt', lambda v: .003 + .003 * np.exp(-((v[:, 1] - 1.2) / .08) ** 2), .22, keep=[front(vee), neckcut(.074), lambda v: v[:, 1] - 1.0, lambda v, w: np.maximum(v[:, 1] - 1.03 - .2 * roll, .3 - w[:, [BI['lElbow'], BI['rElbow'], BI['lShoulder'], BI['rShoulder']]].sum(1)), lambda v, w: np.maximum(np.abs(w[:, [BI['lElbow'], BI['rElbow'], BI['lShoulder'], BI['rShoulder']]].sum(1) - .5) - .22, v[:, 1] - 1.36)])
+    if cfg.get('vest'): dress(notarm & (y > .95) & (y < 1.6), .038, 5, 'cloth', 'vest', lambda v: .0012 + 0 * v[:, 0], .12, keep=[front(lambda yy: .06 + .02 * ss(1.1, 1.4, yy)), neckcut(.092), lambda v: v[:, 1] - 1.0, lambda v: .172 - np.abs(v[:, 0])])
+    dress((legW['l'] + legW['r'] + W[:, BI['hips']] > .5) & (y > .3) & (y < 1.08), lambda p, a: .017 + .026 * ss(.8, .5, p[:, 1]), 4, 'cloth', 'breeches', lambda v: .0022 * ss(1., .8, v[:, 1]) + .001, .22, keep=[lambda v: v[:, 1] - .40])
+    if cfg.get('bare'): i, q = compact(cut((y < .5) & (legW['l'] + legW['r'] > .5))); parts.append(Part(P[i], tri(q), 'skin', 'skin', W[i], np.tile([.92, .84, .8], (len(i), 1))))
+    else:
+        dress((y < .52) & (y > .04) & (legW['l'] + legW['r'] > .5), .005, 1, 'cloth', 'stocking', lambda v: .001 + 0 * v[:, 0], .1, keep=[lambda v: v[:, 1] - .06], sub=False)
+        for s in 'lr':
+            i, q = compact(cut((y < .13) & (legW[s] > .5))); h_ = trimesh.convex.convex_hull(P[i][P[i][:, 1] < .085] * [1.06, 1, 1.03] - [J[s + 'Ankle'][0] * .06, .004, .003]); v, f = trimesh.remesh.subdivide(h_.vertices, h_.faces); v = laplace(v, f, 3) ; parts.append(Part(v, f, 'leather', 'boot', bone(len(v), (s + 'Ankle', 1))))
+    dress(notarm & (y > .94) & (y < 1.2), .046, 6, 'cloth', 'sash', lambda v: .003 + 0 * v[:, 0], .3, keep=[lambda v: v[:, 1] - 1.0, lambda v: 1.095 - v[:, 1]])
+    if cfg['hat'] in ('tricorn', 'wide'): L['make_hat']()
+    elif cfg['hat'] in ('bandana', 'cap'):
+        cap = cfg['hat'] == 'cap'; lim = lambda v: v[:, 1] - (eyeC['l'][1] + .040 - .34 * np.maximum(0, eyeC['l'][2] - .03 - v[:, 2]) * (.55 if cap else 1)); keep_ = np.flatnonzero(lim(vF2) > -.02)
+        v = laplace(vF2.copy(), fF, 10); v, f, _ = clip(v, fF, lim(v)); n_ = normals(v, f); t_ = np.clip(lim(v), 0, .12) / .12; v = v + n_ * (.013 + (.014 * ss(.2, 1, t_) if cap else 0) + (.004 * (lim(v) < .018) if cap else .0015 * np.sin(v[:, 1] * 260 + v[:, 0] * 90)))[:, None]
+        if cap: v[:, 2] -= .03 * ss(.5, 1, t_); v[:, 1] += .018 * ss(.5, 1, t_)
+        parts.append(Part(v, f, 'cloth', 'bandana', bone(len(v), ('head', 1)), np.repeat((.85 + .2 * fbm(v * 40, 2))[:, None], 3, 1)))
+        if not cap:
+            b_ = v[np.argmin(v[:, 2] + 2 * np.abs(v[:, 1] - eyeC['l'][1] + .0))]; b_ = np.array([0, b_[1], b_[2]])
+            for pts, r_ in (([b_ + [0, .012, .006], b_ + [0, 0, -.012], b_ + [0, -.012, .004]], [.012, .017, .01]), ([b_, b_ + [.02, -.04, -.02], b_ + [.03, -.1, -.012]], [.008, .02, .012]), ([b_, b_ + [-.016, -.035, -.025], b_ + [-.03, -.075, -.03]], [.008, .018, .011])): v, f = tube(pts, r_, 7, .5); parts.append(Part(v, f, 'cloth', 'bandana', bone(len(v), ('head', 1))))
+    return parts
+
+def bake_ao(parts):   # short rays from every vertex against the whole figure
     arm = [BI[b] for b in ('lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist')]
     for p in parts:   # a triangle joining the waist to a hanging sleeve would stretch into a thread
-        a = p.w[:, arm].sum(1); k = a[p.f]; bad = (k.max(1) - k.min(1) > .6) & (p.v[p.f][:, :, 1].mean(1) < 1.35)
-        if bad.any(): print('  threads', p.kind, p.slot, int(bad.sum())); p.f = p.f[~bad]
-    # ambient occlusion: short rays from every vertex against the whole figure
+        a = p.w[:, arm].sum(1); k = a[p.f]; y_ = p.v[p.f][:, :, 1].mean(1); bad = (k.max(1) - k.min(1) > .6) & (y_ < 1.35) | (k.max(1) - k.min(1) > .3) & (y_ < 1.2); p.f = p.f[~bad]
     vs = np.concatenate([p.v for p in parts]); off = np.cumsum([0] + [len(p.v) for p in parts]); fs = np.concatenate([p.f + o for p, o in zip(parts, off)]); ns = np.concatenate([normals(p.v, p.f) for p in parts])
-    tm = trimesh.Trimesh(vs, fs, process=False); from trimesh.ray.ray_pyembree import RayMeshIntersector; rm = RayMeshIntersector(tm); occ = np.zeros(len(vs)); rg = np.random.default_rng(1); N = 40
+    from trimesh.ray.ray_pyembree import RayMeshIntersector; rm = RayMeshIntersector(trimesh.Trimesh(vs, fs, process=False)); occ = np.zeros(len(vs)); rg = np.random.default_rng(1); N = 40
     for _ in range(N):
         d = unit(rg.normal(size=vs.shape)); d *= np.sign((d * ns).sum(1, keepdims=True)) + 1e-9; d = unit(d + ns * .6); o = vs + ns * .0025
         loc, ri, _ = rm.intersects_location(o, d, multiple_hits=False); h = np.linalg.norm(loc - o[ri], axis=1); occ[ri] += np.clip(1 - h / .13, 0, 1)
     ao = np.clip(1 - 1.15 * occ / N, .12, 1)
+    for i, p in enumerate(parts): p.ao = 1 - (1 - ao[off[i]:off[i + 1]]) * p.aoK; p.n = ns[off[i]:off[i + 1]]
+    return parts
+
+def simplify(p, k):
+    import fast_simplification
+    from scipy.spatial import cKDTree
+    if len(p.f) * k < 40: return p
+    v, f = fast_simplification.simplify(p.v.astype('f4'), p.f.astype('i4'), target_reduction=1 - k); d, j = cKDTree(p.v).query(v, 3); g_ = 1 / (d + 1e-5); g_ /= g_.sum(1, keepdims=True); mix = lambda a: (a[j] * g_.reshape(g_.shape + (1,) * (a.ndim - 1))).sum(1)
+    q = Part(v, f, p.kind, p.slot, mix(p.w), mix(p.col), morph={m: mix(x) for m, x in p.morph.items()}); q.ao = mix(p.ao); q.n = normals(q.v, q.f); return q
+
+def export(cid, parts):
     head, blob, pos = {'bones': BONES, 'morphs': list(EXPR), 'kinds': {}}, [], 0
     def put(a):
         nonlocal pos
         b = a.tobytes(); b += b'\0' * (-len(b) % 4); blob.append(b); r = [pos, len(a.ravel())]; pos += len(b); return r
-    tris = 0
+    by = {}
+    for p in parts: by[p.kind + '/' + p.slot] = by.get(p.kind + '/' + p.slot, 0) + len(p.f)
+    print('  ', dict(sorted(by.items(), key=lambda x: -x[1]))); tris = 0
     for kind in dict.fromkeys(p.kind for p in parts):
-        ii = [i for i, p in enumerate(parts) if p.kind == kind]; ps = [parts[i] for i in ii]; v = np.concatenate([p.v for p in ps]); nn = np.concatenate([ns[off[i]:off[i + 1]] for i in ii]); c = np.concatenate([p.col for p in ps]); a = np.concatenate([1 - (1 - ao[off[i]:off[i + 1]]) * parts[i].aoK for i in ii])
+        ps = [p for p in parts if p.kind == kind]; v = np.concatenate([p.v for p in ps]); nn = np.concatenate([p.n for p in ps]); c = np.concatenate([p.col for p in ps]); a = np.concatenate([p.ao for p in ps])
         base = np.cumsum([0] + [len(p.v) for p in ps]); f = np.concatenate([p.f + b for p, b in zip(ps, base)]); W = np.concatenate([p.w for p in ps]); W = W / np.maximum(W.sum(1, keepdims=True), 1e-9); top = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, top, 1); w /= w.sum(1, keepdims=True); wq = np.round(w * 255); wq[:, 0] += 255 - wq.sum(1)
         lo, hi = v.min(0), v.max(0); K = {'n': len(v), 'lo': lo.tolist(), 'hi': hi.tolist(), 'cmax': float(max(1.6, c.max())), 'slots': [[p.slot, int(b), len(p.v)] for p, b in zip(ps, base)]}
         K['pos'] = put(np.round((v - lo) / (hi - lo) * 65535).astype('<u2')); K['nrm'] = put(np.round(nn * 127).astype('i1')); K['col'] = put(np.round(np.sqrt(np.clip(c, 0, None) / K['cmax']) * 255).astype('u1')); K['ao'] = put(np.round(a * 255).astype('u1')); K['si'] = put(top.astype('u1')); K['sw'] = put(wq.astype('u1')); K['idx'] = put(f.astype('<u4' if len(v) > 65535 else '<u2')); K['wide'] = len(v) > 65535
@@ -511,18 +566,38 @@ def export(cid, parts):
             K['morph'] = []
             for m in EXPR: d = np.concatenate([p.morph.get(m, np.zeros_like(p.v)) for p in ps]); k = float(np.abs(d).max() or 1); K['morph'].append([k, put(np.round(d / k * 32767).astype('<i2'))])
         head['kinds'][kind] = K; tris += len(f)
-    h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 8) % 4); data = b'TOFC' + struct.pack('<I', len(h)) + h + b''.join(blob); path = f'{A.out}/captain-{cid}.bin'; os.makedirs(A.out, exist_ok=True); open(path, 'wb').write(data)
-    by = {}
-    for p in parts: by[p.kind + '/' + p.slot] = by.get(p.kind + '/' + p.slot, 0) + len(p.f)
-    print('  ', dict(sorted(by.items(), key=lambda x: -x[1])))
-    print(f'{path}: {tris} triangles, {len(vs)} vertices, {len(data) / 1024:.0f} KB, {len(gzip.compress(data)) / 1024:.0f} KB gzip')
+    h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 8) % 4); data = gzip.compress(b'TOFC' + struct.pack('<I', len(h)) + h + b''.join(blob), 9, mtime=0); path = f'{A.out}/captain-{cid}.bin'; os.makedirs(A.out, exist_ok=True); open(path, 'wb').write(data)
+    print(f'{path}: {tris} triangles, {len(data) / 1024:.0f} KB')
 
 CAPTAINS = {
     'player': dict(seed=3, age=.28, headScale=1.05, armed='r', stubble=.42, moustache=True, goatee=True, beard=False, queue=False, locks=84, epaulette=True, hat='tricorn', hatTilt=.0, hatCock=.05, plume=False, plumeSide=1, browLow=-.001, iris=[.1, .24, .36],
         face={'chin/chin-prominent-incr': .5, 'chin/chin-width-incr': .35, 'cheek/*-cheek-bones-incr': .6, 'cheek/*-cheek-volume-decr': .45, 'nose/nose-hump-incr': .35, 'nose/nose-scale-vert-incr': .15, 'eyebrows/eyebrows-trans-down': .35, 'eyebrows/eyebrows-angle-down': .3, 'head/head-rectangular': .35, 'eyes/*-eye-height2-incr': .45, 'forehead/forehead-temple-decr': .2}),
-    'enemy': dict(seed=9, age=.5, headScale=1.06, armed='l', stubble=.85, moustache=True, goatee=False, beard=True, queue=True, locks=46, epaulette=True, hat='bicorne', hatTilt=-.02, hatCock=-.06, plume=True, plumeSide=1, browLow=-.0015, iris=[.16, .09, .04],
+    'spanish': dict(seed=9, age=.5, headScale=1.06, armed='l', stubble=.85, moustache=True, goatee=False, beard=True, queue=True, locks=46, epaulette=True, hat='bicorne', hatTilt=-.02, hatCock=-.06, plume=True, plumeSide=1, browLow=-.0015, iris=[.16, .09, .04],
         face={'chin/chin-triangle': .4, 'cheek/*-cheek-bones-incr': .8, 'cheek/*-cheek-volume-decr': .7, 'nose/nose-hump-incr': .8, 'nose/nose-curve-convex': .5, 'nose/nose-scale-vert-incr': .4, 'eyebrows/eyebrows-trans-down': .5, 'eyebrows/eyebrows-angle-down': .5, 'head/head-oval': .3, 'head/head-scale-horiz-decr': .3, 'eyes/*-eye-bag-incr': .4, 'eyes/*-eye-height2-incr': .3}),
+    'english': dict(seed=21, age=.62, headScale=1.06, armed='l', stubble=.18, moustache=False, goatee=False, beard=False, queue=True, locks=52, epaulette=True, hat='tricorn', hatTilt=.0, hatCock=-.03, plume=False, plumeSide=1, browLow=-.001, iris=[.2, .27, .3], fat=.22,
+        face={'chin/chin-cleft-incr': .7, 'chin/chin-prominent-incr': .6, 'head/head-square': .6, 'nose/nose-scale-vert-incr': .5, 'nose/nose-width2-incr': .4, 'mouth/mouth-angles-down': .6, 'mouth/mouth-upperlip-height-decr': .5, 'eyebrows/eyebrows-trans-down': .4, 'eyes/*-eye-height2-incr': .3}),
+    'french': dict(seed=33, age=.22, headScale=1.05, armed='l', stubble=.25, moustache=True, goatee=False, beard=False, queue=True, locks=50, epaulette=True, hat='tricorn', hatTilt=.0, hatCock=-.07, plume=True, plumeSide=1, browLow=0., iris=[.12, .2, .12],
+        face={'head/head-oval': .7, 'chin/chin-width-decr': .5, 'chin/chin-height-incr': .4, 'nose/nose-scale-vert-incr': .6, 'nose/nose-point-up': .5, 'nose/nose-width3-decr': .4, 'cheek/*-cheek-bones-incr': .9, 'cheek/*-cheek-inner-decr': .5, 'eyebrows/eyebrows-angle-up': .5, 'eyes/*-eye-height2-incr': .4}),
+    'dutch': dict(seed=45, age=.45, headScale=1.07, armed='l', stubble=.7, moustache=True, goatee=False, beard=True, beardLen=.7, queue=False, locks=70, epaulette=False, hat='wide', hatTilt=.02, hatCock=.0, plume=False, plumeSide=1, browLow=0., iris=[.22, .32, .38], fat=.35,
+        face={'head/head-round': .7, 'cheek/*-cheek-volume-incr': .5, 'nose/nose-volume-incr': .5, 'nose/nose-scale-horiz-incr': .5, 'chin/chin-width-incr': .4, 'eyes/*-eye-height2-incr': .3}),
+    'pirate': dict(seed=57, age=.7, headScale=1.07, armed='l', stubble=.9, moustache=True, goatee=False, beard=True, beardLen=1.9, queue=False, locks=90, epaulette=False, hat='wide', hatTilt=-.03, hatCock=.06, plume=True, plumeSide=-1, browLow=-.002, iris=[.2, .14, .05],
+        face={'head/head-rectangular': .5, 'nose/nose-hump-incr': 1., 'nose/nose-width1-incr': .7, 'nose/nose-point-down': .5, 'cheek/*-cheek-volume-decr': .9, 'cheek/*-cheek-bones-incr': .7, 'eyes/*-eye-bag-incr': .8, 'eyebrows/eyebrows-trans-down': .7, 'eyebrows/eyebrows-angle-down': .7, 'eyes/*-eye-height2-incr': .3}),
 }
+_c = dict(crew=True, headScale=1.1, armed='lr', stubble=.5, moustache=False, goatee=False, beard=False, queue=False, locks=0, hatTilt=.0, hatCock=.0, plume=False, plumeSide=1, browLow=0., iris=[.14, .09, .05])
+CREW = [
+    _c | dict(seed=101, age=.6, beard=True, moustache=True, hat='bandana', vest=True, roll=1, bare=True, face={'nose/nose-volume-incr': .8, 'cheek/*-cheek-bones-incr': .7, 'eyebrows/eyebrows-trans-down': .5}),
+    _c | dict(seed=102, age=.1, hat='cap', stubble=.2, face={'head/head-oval': .7, 'nose/nose-point-up': .7, 'chin/chin-width-decr': .4}),
+    _c | dict(seed=103, age=.5, fat=.75, moustache=True, stubble=.7, hat='bandana', roll=1, face={'head/head-round': .8, 'nose/nose-scale-horiz-incr': .7, 'cheek/*-cheek-volume-incr': .6}),
+    _c | dict(seed=104, age=.35, moustache=True, hat='tricorn', vest=True, face={'head/head-square': .6, 'chin/chin-prominent-incr': .7, 'nose/nose-hump-incr': .6}),
+    _c | dict(seed=105, age=.4, beard=True, beardLen=.8, moustache=True, queue=True, locks=34, hat='none', roll=1, bare=True, face={'head/head-rectangular': .6, 'nose/nose-curve-convex': .8, 'cheek/*-cheek-volume-decr': .8}),
+]
+CREW_TRIS = 11000
 for cid, cfg in CAPTAINS.items():
     if A.only and A.only != cid: continue
-    export(cid, build(cfg))
+    export(cid, bake_ao(build(cfg)))
+if not A.only or A.only == 'crew':
+    men = []
+    for i, cfg in enumerate(CREW):
+        ps = bake_ao(build(cfg)); tot = sum(len(p.f) for p in ps); k = min(1, CREW_TRIS / tot); print('  crew', i, tot)
+        for p in ps: q = simplify(p, min(1, k * (1.5 if p.kind == 'skin' else 1))); q.kind = f'man{i}'; q.morph = {}; men.append(q)
+    export('crew', men)

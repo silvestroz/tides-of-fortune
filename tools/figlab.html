@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CaptainFigure, LOOKS } from '/src/game/duel/figure.js';
-import { loadSculptCaptains, sculptCaptain } from '/src/game/duel/sculptCaptain.js';
+import { loadSculptCaptains, sculptCaptain, sculptSailor } from '/src/game/duel/sculptCaptain.js';
 import { FencerAnimator, POSES } from '/src/game/duel/animator.js';
 import { portraitURL } from '/src/ui/port/portrait3d.js';
 import { PORTRAIT } from '/src/ui/port/art.js';
@@ -82,12 +82,19 @@ let cam;
 // sculpted captains (tools/captain/build.py): sculpt (standing, front and back), sculptface, sculpthands, sculptduel; vs = beside the current one
 let P3, E3;
 if (view.startsWith('sculpt')) {
-  await loadSculptCaptains('/data/');
-  P3 = { ...LOOKS.player, sculpt: sculptCaptain('player'), seed: 3, blade: 'cutlass' }; E3 = { ...LOOKS.spanish, skin: '#b98258', hair: '#141010', sculpt: sculptCaptain('enemy'), seed: 9, lefty: true, blade: 'rapier' };
+  await loadSculptCaptains(undefined, '/data/');
+  P3 = { ...LOOKS.player, sculpt: sculptCaptain('player'), seed: 3, blade: 'cutlass' }; E3 = { ...LOOKS.spanish, skin: '#b98258', hair: '#141010', sculpt: sculptCaptain(q.get('nation') || 'spanish'), seed: 9, lefty: true, blade: 'rapier' };
 }
 // second-generation captain (o.v2), beside the current one: v2 (standing), v2face (close), v2duel (fencing)
 const D2 = { ...D, v2: true, headScale: 1.12, stubble: true };
-if (view === 'sculpt') {
+if (view === 'sculptcrew') {
+  for (let i = 0; i < 5; i++) place({ ...sailor(i), stripes: i === 1, vest: '#5a3a24', sculpt: sculptSailor(i) }, (i - 2) * 0.85, 0, (i - 2) * -0.12, i === 3 ? 'cheer' : 'rest', { bob: 0 });
+  cam = [[0, 1.3, 4.0], [0, 1.02, 0]];
+} else if (view === 'sculptnations') {
+  const N = { spanish: LOOKS.spanish, english: LOOKS.english, french: LOOKS.french, dutch: { ...LOOKS.dutch, hair: '#8a6a3a' }, pirate: { ...LOOKS.pirate, plume: '#8e1b1b' } };
+  Object.entries(N).forEach(([k, l], i) => place({ ...l, sculpt: sculptCaptain(k), sword: false, seed: 9 }, (i - 2) * 0.56, 0, (i - 2) * -0.1, 'rest'));
+  cam = [[0, 1.68, 4.0], [0, 1.5, 0]];
+} else if (view === 'sculpt') {
   place({ ...D, sword: false }, -1.5, 0, 0.3, 'rest'); place({ ...P3, sword: false }, -0.5, 0, 0.3, 'rest'); place({ ...P3, sword: false }, 0.5, 0, 2.7, 'rest'); place({ ...E3, sword: false }, 1.5, 0, -0.4, 'rest');
   cam = [[0, 1.2, 4.4], [0, 0.98, 0]];
 } else if (view === 'sculptface') {
@@ -168,7 +175,7 @@ if (view === 'portraits') {
   roles.forEach(([r, n], i) => { const d = document.createElement('div'); d.style.cssText = 'width:220px;height:220px'; d.innerHTML = PORTRAIT(r, 1000 + i * 77, { img: portraitURL({ renderer }, r, 1000 + i * 77, n) }); d.firstElementChild.style.cssText = 'width:100%;height:100%'; wrap.appendChild(d); });
   document.body.appendChild(wrap);
 }
-const camera = new THREE.PerspectiveCamera(view === 'fists' ? 30 : view === 'faces' || view === 'profile' || view === 'hands' || view === 'expr' || view === 'v2face' || /^sculpt(face|close|hands|fist|mouth)/.test(view) ? 24 : 40, W / H, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(view === 'fists' ? 30 : view === 'faces' || view === 'profile' || view === 'hands' || view === 'expr' || view === 'v2face' || /^sculpt(face|close|hands|fist|mouth|nations)/.test(view) ? 24 : 40, W / H, 0.05, 200);
 camera.position.set(...cam[0]); camera.lookAt(...cam[1]);
 let tris = 0; scene.traverse(o => { if (o.isMesh && o.geometry) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
 document.getElementById('lbl').textContent = `${view} · ${tod} · ${figs.length} figures · ${Math.round(tris / 1000)} k triangles (avec contours)`;
