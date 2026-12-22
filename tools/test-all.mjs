@@ -3,7 +3,7 @@
 //   npm test -- --fast            the ones without a browser (a few seconds)
 //   npm test -- --only fit,boot   these ones            --skip save,stale   all but these ones
 //   npm test -- --soft            software rendering (no GPU, much slower: the time limits follow); TOF_SOFT=1 does it too
-//   --shard 2/6                   a sixth of the browser tests, of about the same length each (GitHub: .github/workflows/tests.yml)
+//   --shard 2/12                  a twelfth of the browser tests, of about the same length each (GitHub: .github/workflows/tests.yml)
 //   --limit 30                    minutes allowed to one test (default 8, 40 in software rendering)
 // It builds dist/ (and the single file, for the tests that open it) once and owns its dev server: started on a free port, checked before every test, started again if it
 // died. Verdicts:
@@ -70,7 +70,7 @@ function once(t, n) {
     p.on('exit', code => { clearTimeout(timer); try { process.kill(-p.pid, 'SIGKILL'); } catch {} fs.closeSync(out); const text = fs.readFileSync(log, 'utf8'); done({ log, text, state: cut ? 'TIMEOUT' : code === 0 ? 'ok' : ENV_RX.test(text) ? 'ENV' : 'FAIL' }); });
   });
 }
-const why = r => r.text.split('\n').filter(l => /\bFAIL|FAILED|Error: |ERROR/.test(l)).slice(0, 4).map(l => '      ' + l.trim().slice(0, 220)).join('\n');
+const why = r => r.text.split('\n').filter((l, i, a) => l.trim() && (/\bFAIL|FAILED|Error: |ERROR/.test(l) || /FAIL \(\d+\)/.test(a[i - 1] || ''))).slice(0, 4).map(l => '      ' + l.trim().slice(0, 220)).join('\n');
 
 if (tests.some(t => t.dist) && !has('--nobuild')) { console.log('build…'); execSync('npm run build', { stdio: 'ignore' }); if (tests.some(t => /dist-single/.test(fs.readFileSync(t.file, 'utf8')))) execSync('npm run build:single', { stdio: 'ignore' }); }
 const res = [], T0 = Date.now(), secs = t => Math.round((Date.now() - t) / 1000);
@@ -82,10 +82,11 @@ for (const t of tests) {
     first = r; if (t.browser) await server();
     r = await once(t, 2); state = r.state === 'ok' ? (first.state === 'ENV' ? 'ok' : 'FLAKY') : r.state;
   }
-  res.push({ name: t.name, state }); console.log(`${state.padEnd(8)}${t.name.padEnd(18)}${String(secs(t0)).padStart(5)} s`);
+  res.push({ name: t.name, state, s: secs(t0) }); console.log(`${state.padEnd(8)}${t.name.padEnd(18)}${String(secs(t0)).padStart(5)} s`);
   if (state !== 'ok' && process.env.GITHUB_ACTIONS) console.log(`::error title=${state} ${t.name}::${why(state === 'FLAKY' ? first : r).trim().replace(/%/g, '%25').replace(/\n/g, '%0A') || 'see the logs'}`);   // shown on the run's page
   if (state !== 'ok') console.log(`${why(state === 'FLAKY' ? first : r)}\n      ${(state === 'FLAKY' ? first : r).log}`);
 }
+if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Seconds::${res.map(r => `${r.name} ${r.s}`).join(', ')}`);   // to keep COST true
 const n = s => res.filter(r => r.state === s).length, bad = res.filter(r => r.state !== 'ok');
 console.log(`\n${n('ok')}/${res.length} ok${['FLAKY', 'FAIL', 'TIMEOUT', 'ENV'].filter(n).map(s => ` · ${n(s)} ${s}`).join('')} · ${Math.round(secs(T0) / 60)} min${restarts ? ` · dev server restarted ${restarts}×` : ''}`);
 if (bad.length) console.log(bad.map(b => `${b.state} ${b.name}`).join(', ')); else console.log('GREEN LIGHT');

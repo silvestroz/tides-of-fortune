@@ -56,6 +56,7 @@ ok(r2.news >= 3 && r2.notes >= 1, `nouvelles : ${r2.news}, villes marquées par 
 const r2b = await page.evaluate(() => {
   const g = window.__game, s = g.state, lv = g.living;
   // force: general peace for the French -> letter void
+  lv._setRelation('french', 'english', -1);   // at war with someone first: six years of drawn events may have left her at peace
   s.letters = { french: true };
   for (const n of ['english', 'spanish', 'dutch']) lv._setRelation('french', n, 0);
   const lost = !s.letters.french;
@@ -137,7 +138,8 @@ ok(Math.max(...r5b) - Math.min(...r5b) > 0.1, `prix du rhum au repaire sur 5 sem
 // 6. announced convoys: rumour then real appearance on the route
 const r6 = await page.evaluate(() => {
   const g = window.__game, s = g.state, lv = g.living;
-  lv._planConvoys();
+  // new plans, drawn until one is worth telling (rumours: more than two days before its arrival)
+  do { s.convoys = []; lv._planConvoys(); } while (!s.convoys.some(x => x.arrive > lv.today + 2));
   const port = g.islands.ports.find(p => !p.haven);
   const rum = lv.rumours(port);
   const c = s.convoys.find(x => x.known && x.status === 'planned');

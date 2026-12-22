@@ -136,6 +136,7 @@ try {
     const g = __game, port = g.islands.ports.find(q => q.faction !== g.player.faction && !q.haven && q.faction !== 'pirate');
     const r = await g.sneak.start({ kind: 'infiltrate', port });
     await new Promise(res => setTimeout(res, 1500));
+    for (let i = 0; i < 100 && document.querySelector('.town-loader:not(.out)'); i++) await new Promise(res => setTimeout(res, 200));
     return { r, active: g.sneak.active, mode: g.mode, override: !!g.renderOverride, loader: !!document.querySelector('.town-loader:not(.out)') };
   });
   s = await sheet();

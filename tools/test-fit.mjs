@@ -263,7 +263,7 @@ const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(0)}s]`,
 const errors = [], all = [];
 async function runScene(s) {
   const [W0, H0] = SIZES[0];
-  const page = await browser.newPage({ viewport: { width: W0, height: H0 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: W0, height: H0 }, deviceScaleFactor: 1 }); page.setDefaultTimeout(180000);
   let tag = `${s.id}-${W0}x${H0}`;
   page.on('console', m => { if (m.type() === 'error') errors.push(`[${tag}] ${m.text()}`); });
   page.on('pageerror', e => errors.push(`[${tag}] ${e.message}`));

@@ -87,7 +87,7 @@ for (const s of STATES) for (let attempt = 0; attempt < 2; attempt++) try {
   if (only && !only.includes(s.id)) continue;
   if (group && s.group !== group) continue;
   const [VW, VH] = s.vp || [W, H];
-  const page = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 }); page.setDefaultTimeout(180000);
   page.on('console', m => { if (m.type() === 'error') errors.push(`[${s.id}] ${m.text()}`); });
   page.on('pageerror', e => errors.push(`[${s.id}] ${e.message}`));
   await page.goto(BASE + '?' + s.q + (s.play ? '' : '&frozen=1'), { timeout: 240000 });
