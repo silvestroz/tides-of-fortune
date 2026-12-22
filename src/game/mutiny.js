@@ -42,6 +42,7 @@ export class MutinyScreen {
     const g = this.game, s = g.state, p = g.player, d = s.date;
     const L = this.leader = ringleader(d.year * 372 + d.month * 31 + d.day);
     const crew = p.crew, yl = mutinyOutcome('yield', { gold: s.gold, crew }), lo = mutinyOutcome('duel', { gold: s.gold, crew }, false), wo = mutinyOutcome('duel', { gold: s.gold, crew }, true);
+    g.duel?.prepare?.();   // the figures of a possible duel, fetched while he reads
     this.isOpen = true;
     this._prev = { frozen: g.frozen, mode: g.mode };
     g.frozen = true; g.mode = 'map'; g.hud?.show?.(false);

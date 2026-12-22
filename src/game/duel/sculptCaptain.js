@@ -1,33 +1,47 @@
-// Sculpted duellists and deck crew (prototype, ?captain=sculpt): modelled bodies, faces and hands under modelled
-// clothes, on the joints of CaptainFigure. The fencing animation (FencerAnimator), the swords and the duel's effects
-// are unchanged.
-//   wantSculptCaptain(game)              true for ?captain=sculpt
-//   loadSculptCaptains(who?) -> Promise  public/data/captain-<id>.bin (gzip), each fetched once; default: all of them
+// Sculpted duellists and deck crew: modelled bodies, faces and hands under modelled clothes, on the joints of
+// CaptainFigure. The fencing animation (FencerAnimator), the swords and the duel's effects are those of the drawn figures.
+//   wantSculptCaptain(game)              true, unless ?captain=drawn (the former figures) or ?captain=glb
+//   loadSculptCaptains(who?) -> Promise  public/data/captain-<id>.bin (gzip), each fetched once, when a duel is likely
+//                                        (DuelSystem.prepare); default: all of them. Performance: the -lite files
 //   sculptCaptain(id)                    'player', or a nation ('spanish', 'english', 'french', 'dutch', 'pirate'); null if not loaded
 //   sculptSailor(i)                      one of the deck hands (single light mesh), any integer; null if not loaded
+//   sculptDummy('captain'|'sailor')      a few triangles with the same materials, to compile their programs ahead
 //   attachSculpt(figure, model, look)    called by CaptainFigure (o.sculpt): skinned meshes, one per material kind
 // The files are built by tools/captain/build.py from the MakeHuman base mesh and morph targets (CC0 1.0).
 import * as THREE from 'three';
+import { QUALITY } from '../../core/constants.js';
 import { weaveTex, leatherTex, skinTex } from './textures.js';
 
-export const wantSculptCaptain = game => game?.params?.get?.('captain') === 'sculpt';
+export const wantSculptCaptain = game => !['drawn', 'glb'].includes(game?.params?.get?.('captain')) && typeof DecompressionStream !== 'undefined';
 export const SCULPT_IDS = ['player', 'crew', 'spanish', 'english', 'french', 'dutch', 'pirate'];
 
 const _models = {}, _loads = {};
-export const sculptCaptain = id => _models[id] || null;
+const lite = () => QUALITY.tier === 'low' || QUALITY.tier === 'medium';
+const get = id => _models[id + (lite() ? '-lite' : '')] || _models[id] || _models[id + '-lite'] || null;   // the tier may change between two duels
+export const sculptCaptain = id => get(id);
 export function sculptSailor(i) {
-  const c = _models.crew; if (!c) return null;
+  const c = get('crew'); if (!c) return null;
   const n = Object.keys(c.kinds).length, k = `man${((i % n) + n) % n}`;
   return (c.men ||= {})[k] ||= { bones: c.bones, morphs: c.morphs, kinds: { crew: c.kinds[k] }, shared: true };
 }
 export function loadSculptCaptains(who = SCULPT_IDS, base = './data/') {
-  return Promise.all(who.map(id => _loads[id] ||= (async () => {
+  const sfx = lite() ? '-lite' : '';
+  return Promise.all(who.filter(id => SCULPT_IDS.includes(id)).map(k => { const id = k + sfx; return _loads[id] ||= (async () => {
     const r = await fetch(`${base}captain-${id}.bin`);
     if (!r.ok) throw new Error(`captain-${id}: ${r.status}`);
     let buf = await r.arrayBuffer();
     if (new Uint8Array(buf, 0, 1)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     _models[id] = parse(buf);
-  })().catch(e => { delete _loads[id]; throw e; })));
+  })().catch(e => { delete _loads[id]; throw e; }); }));
+}
+
+export function sculptDummy(what) {
+  const one = morphs => ({ n: 3, pos: new Float32Array([0, 1, 0, 0.01, 1, 0, 0, 1.01, 0]), nrm: new Int8Array([0, 0, 127, 0, 0, 127, 0, 0, 127]), col: new Uint8Array(9).fill(200), cmax: 1.6, ao: new Uint8Array(3).fill(255), si: new Uint8Array(12),
+    sw: new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]), idx: new Uint16Array([0, 1, 2]), slots: [['shirt', 0, 3]], morphs: morphs ? [0, 1, 2].map(() => new Float32Array(9)) : undefined });
+  const kinds = {};
+  if (what === 'sailor') kinds.crew = one(false);
+  else for (const [k, m] of [['skin', 1], ['eye', 1], ['hair', 1], ['cloth', 0], ['leather', 0], ['metal', 0], ['lace', 0], ['felt', 0]]) kinds[k] = one(m);
+  return { bones: ['hips'], morphs: ['attack', 'joy', 'hurt'], kinds };
 }
 
 function parse(buf) {
@@ -70,7 +84,7 @@ const HEIGHT = {   // height in metres + a tint
 HEIGHT.felt = 'h = n3f(vRP * 420.0, px * 420.0) * 0.0002 + n3f(vRP * 28.0, px * 28.0) * 0.0022; tint = 0.85 + 0.3 * n3f(vRP * 60.0, px * 60.0);';
 HEIGHT.crew = HEIGHT.cloth.replace('0.0042', '0.0034');
 function detailed(m, kind, stripe) {
-  if (!HEIGHT[kind]) return m;
+  if (!HEIGHT[kind] || (lite() && !stripe)) return m;   // Performance: the plain material
   const base = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
     base.call(m, sh, r);
@@ -130,7 +144,7 @@ export function attachSculpt(fig, model, o, painterly) {
     }
     g.setAttribute('color', new THREE.BufferAttribute(cf, 3));
     if (k.morphs && kind !== 'crew') { g.morphTargetsRelative = true; g.morphAttributes.position = k.morphs.map(m => new THREE.BufferAttribute(m, 3)); }
-    const { sheen, ...p } = MAT[kind];
+    const { sheen: sh0, ...p } = MAT[kind], sheen = sh0 && !lite();
     Object.assign(p, { vertexColors: true, metalness: p.metalness || 0 });
     if (kind === 'skin') p.map = skinTex();
     if (kind === 'cloth' || kind === 'felt') p.map = weaveTex();

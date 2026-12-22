@@ -117,6 +117,7 @@ export class Boarding {
     this.enemy = enemy;
     g.events.emit('boarding:start', { attacker: player, defender: enemy, enemy });
     const cap = this.captainFor(enemy);
+    const figures = isAssist(g.state) ? null : g.duel.prepare?.(cap.faction);   // fetched during the transition
     // remember the player's camera mode: the boarding/duel shots leave the rig in a shot/tactical state otherwise
     const rm = g.cameraRig?.mode; this._rigMode = rm === 'shot' || rm === 'path' ? (g.cameraRig.prevMode || 'chase') : (rm || 'chase');
     // ---- transition: camera swings low alongside, grapnels, fade ----
@@ -141,6 +142,7 @@ export class Boarding {
       this._captureScreen(player, enemy, { winner: 'player', reason: 'assist' });
       return;
     }
+    await figures;   // normally here already; 4 s at most, behind the fade
     const duelP = g.duel.start({
       opponent: { ...cap, difficulty: difficulty ?? cap.difficulty },
       setting: enemy, crewPlayer: player?.crew ?? g.state.crew, crewEnemy: enemy.crew,

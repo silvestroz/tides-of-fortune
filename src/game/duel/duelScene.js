@@ -23,7 +23,7 @@ import { CaptainFigure, FIGURE_RIM, DETAIL_EXTRA, setFigureFill } from './figure
 import { deckTex } from './textures.js';
 import { FencerAnimator } from './animator.js';
 import { GlbCaptain, wantGLBCaptain, loadCaptainAsset, captainAsset } from './glbCaptain.js';
-import { wantSculptCaptain, loadSculptCaptains, sculptCaptain, sculptSailor } from './sculptCaptain.js';   // A/B: ?captain=glb
+import { wantSculptCaptain, loadSculptCaptains, sculptCaptain, sculptSailor, sculptDummy } from './sculptCaptain.js';   // A/B: ?captain=glb
 import { duelSets, loadDuelSets, buildDeckDressing, DUEL_STAGES } from './duelStages.js';
 import { buildShipModel } from '../../ships/shipModel.js';
 import { FACTIONS } from '../../core/constants.js';
@@ -74,7 +74,9 @@ export class DuelSystem {
     this._shake = 0; this._shakeT = 0;
     this._buildTrailMats();
     this._buildHUD();
-    if (wantGLBCaptain(game) || wantSculptCaptain(game)) this.preloadModel();
+    if (wantGLBCaptain(game)) this.preloadModel();
+    // guns speak: a boarding may follow. The two crews' figures are fetched now, the enemy captain at the grapnels
+    if (wantSculptCaptain(game)) game.events.on('cannon:shot', () => { if (!this._asked) { this._asked = true; this.prepare(); } });
   }
 
   // A/B: GLB captains (?captain=glb / settings.duelModel='glb'); resolves when the model is parsed (no-op otherwise)
@@ -84,7 +86,7 @@ export class DuelSystem {
     if (this._warm) return; this._warm = true;
     const g = this.game;
     try {
-      const f = new CaptainFigure({ ...FACTION_LOOK.english, outline: true, headScale: 1.26, seed: 1 });
+      const f = new CaptainFigure({ ...FACTION_LOOK.english, outline: true, headScale: 1.26, seed: 1, sculpt: wantSculptCaptain(g) ? sculptDummy('captain') : null });
       f.group.position.copy(g.camera.position).add(new THREE.Vector3(0, -2, -6).applyQuaternion(g.camera.quaternion));
       g.scene.add(f.group); g.renderer.compile(g.scene, g.camera); g.scene.remove(f.group); f.dispose();
     } catch (e) { console.warn('warmup duel', e); }
@@ -102,7 +104,7 @@ export class DuelSystem {
       model.setDuelMode?.(true);
       const hb = (model.beam || 8) / 2, dh = model.deckHeight || 3;
       for (const kind of ['merchant', 'war', 'pirate']) { const d = buildDeckDressing(kind, { sample: () => dh, zA: -4, zB: 4, zC: 0, hb, seed: 3 }); model.group.add(d.group); parts.push(d); }
-      const f = new CaptainFigure({ sailor: true, fists: true, cutlass: true, sword: true, outline: true, outlineW: 0.0055, detail: DETAIL_EXTRA, seed: 2, hat: 'bandana', vest: '#5a3a24', stripes: true, jacket: true, sash: '#8e1b1b' });
+      const f = new CaptainFigure({ sailor: true, fists: true, cutlass: true, sword: true, outline: true, outlineW: 0.0055, detail: DETAIL_EXTRA, seed: 2, hat: 'bandana', vest: '#5a3a24', stripes: true, jacket: true, sash: '#8e1b1b', sculpt: wantSculptCaptain(g) ? sculptDummy('sailor') : null });
       model.group.add(f.group);
       // deck strip, soft shadows, blade trails
       const pg = new THREE.PlaneGeometry(1, 1), bt = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); bt.needsUpdate = true;
@@ -122,8 +124,16 @@ export class DuelSystem {
   // the off-deck sets (tavern, rampart) are fetched on demand: await this before start({ setting: { scene } })
   loadSets() { return loadDuelSets(); }
 
+  // the sculpted figures of a coming duel: player, crew and the captains of these nations. Never rejects; waits `wait` ms
+  // at most (a slow line, a missing file: the duel then starts with the drawn figures)
+  prepare(...nations) {
+    if (!wantSculptCaptain(this.game)) return Promise.resolve(null);
+    const p = loadSculptCaptains(['player', 'crew', ...nations]).catch(err => { this._asked = false; console.warn('[duel] sculpted figures not loaded, drawn ones instead', err); });
+    return Promise.race([p, new Promise(r => setTimeout(r, 4000))]);
+  }
+
   preloadModel() {
-    if (wantSculptCaptain(this.game)) return loadSculptCaptains().catch(err => { console.error('[duel] sculpted captains failed to load, using procedural', err); return null; });
+    if (wantSculptCaptain(this.game)) return this.prepare('spanish', 'pirate');
     if (!wantGLBCaptain(this.game)) return Promise.resolve(null);
     return loadCaptainAsset().catch(err => { console.error('[duel] GLB captain failed to load, using procedural', err); return null; });
   }
@@ -182,8 +192,10 @@ export class DuelSystem {
       this.figE = new GlbCaptain(glb, { height: 1.03, lefty: true, coat: el.coat });
       this.animP = this.figP.anim; this.animE = this.figE.anim;
     } else {
-    if (wantSculptCaptain(g) && sculptCaptain('player')) { pl.sculpt = sculptCaptain('player'); el.sculpt = sculptCaptain(opp.faction) || sculptCaptain('spanish'); }   // prototype: modelled captains, same animation
-    this._sculpted = !!pl.sculpt;
+    // sculpted figures if they are all here (prepare), the drawn ones otherwise: never one of each. A ringleader is a seaman
+    const foe = el.sailor ? sculptSailor(0) : sculptCaptain(opp.faction);
+    this._sculpted = wantSculptCaptain(g) && !!(sculptCaptain('player') && foe && sculptSailor(0));
+    if (this._sculpted) { pl.sculpt = sculptCaptain('player'); el.sculpt = foe; }
     this._lookP = pl;
     this.figP = new CaptainFigure({ ...pl, seed: 3, height: 1.0, blade: wP });
     this.figE = new CaptainFigure({ ...el, seed: 9, height: 1.03, blade: wE, lefty: true, headScale: 1.26, outline: pl.outline });   // bigger faces, ink contour

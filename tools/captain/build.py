@@ -275,7 +275,7 @@ def build(cfg):
             for i in range(seg): dd = unit(dd + np.array([0, -droop, 0]) + cu); pts.append(pts[-1] + dd * L / seg)
             v, f = tube(pts, r0 * np.linspace(1, .12, seg + 1) * (.8 + .5 * rng.random()), nr); sh = shade[0] + (shade[1] - shade[0]) * rng.random()
             VV.append(v); FF.append(f + nb); CC.append(np.repeat(np.linspace(.75, 1.15, seg + 1), nr) * sh); idx += [near[k]] * len(v); nb += len(v)
-        v = np.concatenate(VV); parts.append(Part(v, np.concatenate(FF), 'hair', slot, bone(len(v), ('head', 1)), np.repeat(np.concatenate(CC)[:, None], 3, 1), morph={m: mF[m][idx] for m in mF}))
+        v = np.concatenate(VV); parts.append(Part(v, np.concatenate(FF), 'hair', slot, bone(len(v), ('head', 1)), np.repeat(np.concatenate(CC)[:, None], 3, 1), morph={m: mF[m][idx] for m in mF})); parts[-1].strand = (nr, seg + 1)
     def on_face(x, y):   # front surface of the face at (x, y)
         o = np.stack([x, y, np.full(len(x), .5)], 1); loc, ri, ti = faceTM.ray.intersects_location(o, np.tile([0, 0, -1.], (len(x), 1)), multiple_hits=False)
         P_, N_ = np.stack([x, y, np.full(len(x), eyeC['l'][2])], 1), np.tile([0, 0, 1.], (len(x), 1)); miss = np.ones(len(x), bool); miss[ri] = False
@@ -350,7 +350,7 @@ def build(cfg):
                     for k_ in range(5):
                         L = (.026 + .05 * math.sin(min(1, t_ * 1.15 + .12) * math.pi)) * (.8 + .4 * rng.random()); d = unit(np.array([sd * .55 + rng.normal(0, .2), .75 * sd * .4 + .25 + rng.normal(0, .25), -.75])); q_ = p_ + (sp[min(i_ + 1, 25)] - p_) * k_ / 5
                         vv, ff = tube([q_, q_ + d * L * .5, q_ + d * L * .85 + [0, -.006, -.004], q_ + d * L + [0, -.016, -.004]], [.0018, .0034, .003, .0006], 3); VV.append(vv); FF.append(ff + nb); CC.append(np.full(len(vv), .8 + .3 * rng.random())); nb += len(vv)
-            v = np.concatenate(VV) @ tl.T + ch; parts.append(Part(v, np.concatenate(FF), 'hair', 'plume', hw(v), np.repeat(np.concatenate(CC)[:, None], 3, 1)))
+            v = np.concatenate(VV) @ tl.T + ch; parts.append(Part(v, np.concatenate(FF), 'hair', 'plume', hw(v), np.repeat(np.concatenate(CC)[:, None], 3, 1))); parts[-1].strand = (3, 4)
 
     # ---------------------------------------------------------------- clothes cut on the body
     y = P[:, 1]; tors = 1 - headW - armW['l'] - armW['r'] - handW['l'] - handW['r']; notarm = (armW['l'] + armW['r'] + handW['l'] + handW['r']) < .5
@@ -542,12 +542,29 @@ def bake_ao(parts):   # short rays from every vertex against the whole figure
     for i, p in enumerate(parts): p.ao = 1 - (1 - ao[off[i]:off[i + 1]]) * p.aoK; p.n = ns[off[i]:off[i + 1]]
     return parts
 
+def lite(parts, tris):
+    """the same figure for modest machines: one hair in four, thicker, and every other part simplified"""
+    out = []
+    for p in parts:
+        if p.slot in ('lash', 'lining'): continue   # (the cloth is drawn on both sides)
+        if hasattr(p, 'strand'):
+            nr, m = p.strand; n = nr * m; N = len(p.v) // n; keep = np.arange(0, N, 4); idx = (keep[:, None] * n + np.arange(n)).ravel(); fk = p.f[np.isin(p.f[:, 0] // n, keep)]; re = np.full(len(p.v), -1); re[idx] = np.arange(len(idx))
+            v = p.v[idx].reshape(-1, nr, 3); c = v.mean(1, keepdims=True); q = Part((c + (v - c) * 1.9).reshape(-1, 3), re[fk], p.kind, p.slot, p.w[idx], p.col[idx], morph={a: b[idx] for a, b in p.morph.items()}); q.ao = p.ao[idx]; q.n = normals(q.v, q.f); out.append(q)
+        else: out.append(p)
+    free = sum(len(p.f) for p in out if hasattr(p, 'strand') or p.slot in ('brow',)); k = max(.05, (tris - free) / max(1, sum(len(p.f) for p in out) - free)); w = {'skin': 2.2, 'eye': .6, 'hair': 1.2}; ws = {'trim': 2.6, 'lapel': 2., 'hat': 2., 'boot': .5}
+    return [p if p.slot == 'brow' else simplify(p, min(1, k * ws.get(p.slot, w.get(p.kind, 1)))) for p in out]
+
 def simplify(p, k):
     import fast_simplification
     from scipy.spatial import cKDTree
     if len(p.f) * k < 40: return p
     v, f = fast_simplification.simplify(p.v.astype('f4'), p.f.astype('i4'), target_reduction=1 - k); d, j = cKDTree(p.v).query(v, 3); g_ = 1 / (d + 1e-5); g_ /= g_.sum(1, keepdims=True); mix = lambda a: (a[j] * g_.reshape(g_.shape + (1,) * (a.ndim - 1))).sum(1)
-    q = Part(v, f, p.kind, p.slot, mix(p.w), mix(p.col), morph={m: mix(x) for m, x in p.morph.items()}); q.ao = mix(p.ao); q.n = normals(q.v, q.f); return q
+    w = p.w[j[:, 0]].copy(); n_ = unit(mix(p.n)); arm = [BI[b] for b in ('lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist')]; src = p.w[:, arm].sum(1) > .5; lab = src[j[:, 0]]; low = v[:, 1] < 1.33
+    if p.slot in ('coat', 'shirt') and low.any() and src.any() and (~src).any():   # sleeve and body hang close together: each piece takes its joints from its own side
+        from scipy.sparse.csgraph import connected_components
+        e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]]); e = e[low[e].all(1)]; _, c = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(v), len(v))), directed=False); vote = np.bincount(c, lab) / np.bincount(c) > .5; lab = np.where(low, vote[c], lab)
+        for side in (False, True): m = low & (lab == side); so = np.flatnonzero(src == side); i_ = so[cKDTree(p.v[so]).query(v[m])[1]]; w[m] = p.w[i_]; n_[m] = p.n[i_]
+    q = Part(v, f, p.kind, p.slot, w, mix(p.col), morph={m: mix(x) for m, x in p.morph.items()}); q.ao = mix(p.ao); q.n = n_; return q
 
 def export(cid, parts):
     head, blob, pos = {'bones': BONES, 'morphs': list(EXPR), 'kinds': {}}, [], 0
@@ -591,13 +608,15 @@ CREW = [
     _c | dict(seed=104, age=.35, moustache=True, hat='tricorn', vest=True, face={'head/head-square': .6, 'chin/chin-prominent-incr': .7, 'nose/nose-hump-incr': .6}),
     _c | dict(seed=105, age=.4, beard=True, beardLen=.8, moustache=True, queue=True, locks=34, hat='none', roll=1, bare=True, face={'head/head-rectangular': .6, 'nose/nose-curve-convex': .8, 'cheek/*-cheek-volume-decr': .8}),
 ]
-CREW_TRIS = 11000
+CREW_TRIS, LITE_TRIS, LITE_CREW_TRIS = 11000, 32000, 5000
 for cid, cfg in CAPTAINS.items():
     if A.only and A.only != cid: continue
-    export(cid, bake_ao(build(cfg)))
+    ps = bake_ao(build(cfg)); export(cid, ps); export(cid + '-lite', lite(ps, LITE_TRIS))
 if not A.only or A.only == 'crew':
-    men = []
-    for i, cfg in enumerate(CREW):
-        ps = bake_ao(build(cfg)); tot = sum(len(p.f) for p in ps); k = min(1, CREW_TRIS / tot); print('  crew', i, tot)
-        for p in ps: q = simplify(p, min(1, k * (1.5 if p.kind == 'skin' else 1))); q.kind = f'man{i}'; q.morph = {}; men.append(q)
-    export('crew', men)
+    crew = [bake_ao(build(cfg)) for cfg in CREW]
+    for name, tris in (('crew', CREW_TRIS), ('crew-lite', LITE_CREW_TRIS)):
+        men = []
+        for i, ps in enumerate(crew):
+            k = min(1, tris / sum(len(p.f) for p in ps))
+            for p in ps: q = simplify(p, min(1, k * (1.5 if p.kind == 'skin' else 1))); q = Part(q.v, q.f, f'man{i}', q.slot, q.w, q.col) if q is p else q; q.kind = f'man{i}'; q.morph = {}; q.ao = getattr(q, 'ao', p.ao); q.n = getattr(q, 'n', p.n); men.append(q)
+        export(name, men)
