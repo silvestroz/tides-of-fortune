@@ -72,6 +72,7 @@ export class DuelSystem {
     this.sim = null;
     this.timeScaleTarget = 1;
     this._shake = 0; this._shakeT = 0;
+    this.prepareMax = 4000;
     this._buildTrailMats();
     this._buildHUD();
     if (wantGLBCaptain(game)) this.preloadModel();
@@ -124,12 +125,12 @@ export class DuelSystem {
   // the off-deck sets (tavern, rampart) are fetched on demand: await this before start({ setting: { scene } })
   loadSets() { return loadDuelSets(); }
 
-  // the sculpted figures of a coming duel: player, crew and the captains of these nations. Never rejects; waits `wait` ms
-  // at most (a slow line, a missing file: the duel then starts with the drawn figures)
+  // the sculpted figures of a coming duel: player, crew and the captains of these nations. Never rejects; waits
+  // prepareMax ms at most (a slow line, a missing file: the duel then starts with the drawn figures)
   prepare(...nations) {
     if (!wantSculptCaptain(this.game)) return Promise.resolve(null);
     const p = loadSculptCaptains(['player', 'crew', ...nations]).catch(err => { this._asked = false; console.warn('[duel] sculpted figures not loaded, drawn ones instead', err); });
-    return Promise.race([p, new Promise(r => setTimeout(r, 4000))]);
+    return Promise.race([p, new Promise(r => setTimeout(r, this.prepareMax))]);
   }
 
   preloadModel() {

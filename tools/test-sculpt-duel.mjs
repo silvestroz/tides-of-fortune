@@ -9,7 +9,8 @@ await p.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=duel&frozen=1&quality=${
 await p.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
 const r = await p.evaluate(async () => {
   const g = window.__game, d = g.duel, out = {};
-  await d.loadSets(); for (const f of ['english', 'french', 'dutch', 'pirate', 'spanish']) await d.prepare(f);   // one by one, as in the game (prepare gives up after 4 s)
+  d.prepareMax = 90000;   // software rendering: a frame takes seconds, and the files wait for it
+  await d.loadSets(); for (const f of ['english', 'french', 'dutch', 'pirate', 'spanish']) await d.prepare(f);   // one by one, as in the game
   const bad = f => Object.values(f.j).some(j => !Number.isFinite(j.quaternion.x + j.quaternion.w + j.position.y));
   const reach = [], render = () => g.renderer.render(g.scene, g.camera);
   const fight = (o, max) => {
@@ -42,11 +43,11 @@ for (const [name, cut] of [['boarding', false], ['boarding without the files', t
   await q.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
   const atSea = files.length;
   const got = await q.evaluate(async () => {
-    const g = window.__game, c = g.combat;
+    const g = window.__game, c = g.combat; g.duel.prepareMax = 90000;
     g.player ||= g.spawnShip({ type: 'frigate', faction: 'english', isPlayer: true, x: 2600, z: 2600, heading: 0, sailSetting: 0, name: 'Merry Wren' }); g.player.crew = 100;
     const p = g.player.position, e = c.spawnAI({ type: 'brig', faction: 'dutch', role: 'patrol', x: p.x + 24, z: p.z, heading: 0, sailSetting: 0, name: 'Zeemeeuw', crew: 40 });
     g.frozen = false; c.strike?.(e); g.events.emit('combat:board', { attacker: g.player, defender: e });
-    for (let i = 0; i < 600 && !g.duel.active; i++) await new Promise(r => setTimeout(r, 100));
+    for (let i = 0; i < 1200 && !g.duel.active; i++) await new Promise(r => setTimeout(r, 100));
     return { active: g.duel.active, sculpted: g.duel._sculpted, foe: g.duel.figE?.o.sculpt ? 'sculpted' : 'drawn', men: g.duel.crowd?.map(m => +!!m.fig.o.sculpt).join('') };
   });
   ok(got.active && atSea === 0 && (cut ? !got.sculpted && !/1/.test(got.men) : got.sculpted && !/0/.test(got.men) && new Set(files).size === 3), name, JSON.stringify({ ...got, atSea, files }));
