@@ -1,6 +1,6 @@
 // Shoal warning: sounds the seabed ahead of the player's keel (bow + a look-ahead along the
 // course that grows with speed) and shows a HUD alert when the water under the keel gets thin, before grounding.
-// Same grounding rule as Ship (terrain > −draft × 0.85). API: new ShoalAlert(game, hudEl), update(real)
+// Same grounding rule as Ship (terrain > −draft × 0.85). Shown in the top band (topBand.js), over its occupant. API: new ShoalAlert(game, hudEl), update(real)
 import { TOAST_ICONS } from './toasts.js';
 const WARN = 4.0, DANGER = 1.5;   // metres of water under the keel
 
@@ -41,6 +41,6 @@ export class ShoalAlert {
     const dr = `draught ${(this.game.player?.draft || 0).toFixed(1)} m`;   // non-breaking
     const txt = (c <= 0 ? 'The keel touches the bottom' : `${Math.max(0, c).toFixed(1)} m under the keel`) + ` · ${dr}`;
     if (this._txt !== txt && st !== 'off') { this._txt = txt; this.txt.textContent = txt; }
-    if (st !== this._state) { this._state = st; this.el.className = `shoal-alert tof-parch ${st}`; }
+    if (st !== this._state) { this._state = st; this.el.className = `shoal-alert tof-parch ${st}`; this.game.hud?.band?.alert(st === 'off' ? null : this.el); }
   }
 }

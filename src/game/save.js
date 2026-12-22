@@ -205,7 +205,7 @@ export function installSaveHooks(game) {
   const warnStale = () => {
     if (!game.saveStale || told || document.hidden) return;
     told = true;
-    ev.emit('notify', { text: REFUSALS.othertab, kind: 'bad', major: true });
+    ev.emit('notify', { text: REFUSALS.othertab, kind: 'bad', level: 3 });
   };
   ev.on('save:stale', warnStale);
   // the tab is hidden (another tab, minimised) or closed: saved at once when an autosave could run now

@@ -29,6 +29,7 @@ import { a, nationAdj, nationPeople, fmtInt, NBSP } from '../../core/i18n.js';
 import { saveGame } from '../save.js';
 import { hashString } from '../../core/rng.js';
 import './landbattle.css';
+import { sheetHtml, asPanelHost, preloadPanel } from '../../ui/panelSheet.js';
 import { openTownLoader, townScope } from '../../ui/townLoader.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -40,7 +41,9 @@ export class LandBattle {
     this.sel = new Set(); this.paused = false;
     const root = game.uiRoot || document.body;
     const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; root.appendChild(d); return d; };
-    this.prompt = el('lb-prompt tof-parch off');
+    // V: third prompt of the HUD's prompt rail (top centre, order B > F > V; hud.css), on its own without a HUD
+    this.prompt = el('lb-prompt prompt v-prompt tof-parch off');
+    game.hud?.rail?.appendChild(this.prompt);
     this.panel = el('lb-screen');
     this.hud = el('lb-hud off');
     this.box = el('lb-box');
@@ -126,14 +129,18 @@ export class LandBattle {
     const lv = this.game.living, t = lv?.town(port) || { garrison: 50 }, w = lv?.wealth?.(port) ?? 3;
     return `garrison ${fmtInt(t.garrison)} men · wealth ${'●'.repeat(w)}${'○'.repeat(Math.max(0, 5 - w))}`;
   }
-  _panel(html, onAct) {
-    this.panel.innerHTML = `<div class="lb-sheet tof-parch">${html}</div>`;
+  // opts.level4: `html` is a whole level-4 sheet (src/ui/panelSheet.js: the outcome of the assault); opts.enter: the
+  // data-act that Enter chooses
+  _panel(html, onAct, opts = {}) {
+    this._panelEnter = opts.enter || null;
+    if (opts.level4) { this.panel.innerHTML = html; asPanelHost(this.game, this.panel); }
+    else { this.panel.classList.remove('rw-host', 'rw-wait'); this.panel.innerHTML = `<div class="lb-sheet tof-parch">${html}</div>`; }
     this.panel.classList.add('on');
     this._wasFrozen ??= this.game.frozen; this.game.frozen = true;
     this.panel.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => { this.game.audio?.play?.('ui:click'); onAct(b.dataset.act, b); });
   }
   _closePanel() {
-    this.panel.classList.remove('on'); this.panel.innerHTML = '';
+    this.panel.classList.remove('on'); this.panel.innerHTML = ''; this._panelEnter = null;
     if (!this.active && this._wasFrozen !== undefined) { this.game.frozen = this._wasFrozen; this._wasFrozen = undefined; }
   }
 
@@ -169,6 +176,7 @@ export class LandBattle {
     const seed = (hashString ? hashString(port.id + ':' + (g.state.date?.day || 0)) : 7) >>> 0;
     this.port = port; this.approach = approach; this.allies = allies;
     this.sim = new LandSim({ heights: this._sample(port), seed: seed % 100000 + 1, playerForce: force, garrison: town.garrison, nation: port.faction, approach, allies });
+    preloadPanel(this.game);   // the outcome's level-4 sheet
     this.active = true; this.paused = false; this.speed = this.speed || 1; this.sel.clear(); this._retreatT = 0;
     this._prevMode = g.mode; this._prevFrozen = this._wasFrozen ?? g.frozen; this._wasFrozen = undefined;
     this._showPrompt(null);
@@ -284,23 +292,29 @@ export class LandBattle {
       st.gold += gold;
       g.audio?._sting?.('victory', true);
       const others = NATIONS.filter(n => n !== port.faction && getReputation(g, n) >= 0);
-      this._panel(`<h2>${esc(port.name)} is yours!</h2>
-        <div class="sub">${res.reason === 'square' ? 'Your men hold the parade ground; the garrison has thrown down its arms.' : 'The garrison is routed.'}</div>
-        <table class="lb-tab"><tr><td>Plunder of the treasury and warehouses</td><td class="n">${fmtInt(gold)} gold</td></tr>
-        <tr><td>Men lost</td><td class="n">${fmtInt(lost)}</td></tr><tr><td>Enemy losses</td><td class="n">${fmtInt(res.enemyLost)}</td></tr>
-        ${this.allies ? `<tr><td>Share left to the haven’s freebooters</td><td class="n">25%</td></tr>` : ''}</table>
-        <div class="lb-choices">
-          <button class="btn lb-ch" data-act="keep"><b>Raise the plunder and re-embark</b><span>The town stays ${nationAdj(port.faction)}, ruined and without a garrison. The ${nationPeople(port.faction)} will not forget it.</span></button>
-          ${others.map(n => `<button class="btn lb-ch" data-act="gov" data-n="${n}"><b>Install ${a(nationAdj(n))} governor</b><span>The town goes to the ${nationPeople(n)}: reputation and merit with them, hatred from the ${nationPeople(port.faction)}.</span></button>`).join('')}
-        </div>`, (act, b) => this._finish(res, act === 'gov' ? b.dataset.n : null, gold));
+      this._panel(sheetHtml({ tone: 'win', size: 'normal', cls: 'lb-sheet lb-result',
+        ribbon: 'Town Taken!', title: `${port.name} is yours!`,
+        sub: res.reason === 'square' ? 'Your men hold the parade ground; the garrison has thrown down its arms.' : 'The garrison is routed.',
+        gold,
+        rows: [['Plunder of the treasury and warehouses', `${fmtInt(gold)} gold`, 'good'], ['Men lost', fmtInt(lost), lost ? 'bad' : ''], ['Enemy losses', fmtInt(res.enemyLost)],
+          this.allies ? ['Share left to the haven’s freebooters', '25%'] : null],
+        choices: [
+          { attr: 'data-act="keep"', label: 'Raise the plunder and re-embark', key: 'Enter', primary: true,
+            sub: `The town stays ${nationAdj(port.faction)}, ruined and without a garrison. The ${nationPeople(port.faction)} will not forget it.` },
+        ],
+        row: { lead: `Or install a governor: the town goes to that nation — reputation and merit with them, hatred from the ${nationPeople(port.faction)}.`,
+          choices: others.map(n => ({ attr: `data-act="gov" data-n="${n}"`, label: `${nationAdj(n)} governor` })) },
+      }), (act, b) => this._finish(res, act === 'gov' ? b.dataset.n : null, gold), { level4: true, enter: 'keep' });
     } else {
       st.landBattles.lost++;
       g.audio?._sting?.('defeat', true);
       const caught = res.reason === 'rout' && Math.random() < LAND.prison && p;
-      this._panel(`<h2>The assault is beaten back</h2>
-        <div class="sub">${res.reason === 'time' ? 'The garrison held out until reinforcements arrived. Your men re-embark.' : caught ? 'Your men fall back to the longboats… and you are caught in the rout.' : 'Your men fall back in disorder to the longboats.'}</div>
-        <table class="lb-tab"><tr><td>Men lost</td><td class="n">${fmtInt(lost)}</td></tr><tr><td>Enemy losses</td><td class="n">${fmtInt(res.enemyLost)}</td></tr></table>
-        <div class="actions"><button class="btn" data-act="ok">${caught ? 'In irons…' : 'Re-embark'}</button></div>`, () => this._finish(res, null, 0, caught));
+      this._panel(sheetHtml({ tone: 'loss', size: 'short', cls: 'lb-sheet lb-result',
+        ribbon: 'Assault Beaten Back', title: `${port.name} holds`,
+        sub: res.reason === 'time' ? 'The garrison held out until reinforcements arrived. Your men re-embark.' : caught ? 'Your men fall back to the longboats… and you are caught in the rout.' : 'Your men fall back in disorder to the longboats.',
+        rows: [['Men lost', fmtInt(lost), 'bad'], ['Enemy losses', fmtInt(res.enemyLost)]],
+        choices: [{ attr: 'data-act="ok"', label: caught ? 'In irons…' : 'Re-embark', key: 'Enter', primary: true }],
+      }), () => this._finish(res, null, 0, caught), { level4: true, enter: 'ok' });
     }
   }
 
@@ -412,7 +426,10 @@ export class LandBattle {
       if (isKey(e, 'v') && g.mode === 'sail' && !g.hud?.menu?.isOpen) { const t = this._target(); if (t) { e.stopImmediatePropagation(); e.preventDefault(); this.offer(t.port); } }
       return;
     }
-    if (this.panel.classList.contains('on')) return;
+    if (this.panel.classList.contains('on')) {
+      if (this._panelEnter && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) this.panel.querySelector(`button[data-act="${this._panelEnter}"]`)?.click(); }
+      return;
+    }
     e.stopImmediatePropagation();
     if (e.code !== 'F12' && e.code !== 'F3' && e.code !== 'F5') e.preventDefault();
     this._keys.add(e.code);

@@ -518,3 +518,111 @@
 .pt-cons b { font-family: var(--sc); font-weight: normal; }
 .pt-cons b.pt-gain { color: #2f5d2a; }
 .pt-why { color: var(--blood); }
+
+/* Contrast (UI audit lot A): subtitles over the 3D quay sit on the shared dark plate (they failed on light cliffs) */
+.townhead .pre, .bm .d { justify-self: start; width: max-content; padding: 0.02em 0.55em 0.08em; border-radius: var(--r-pill, 1em);
+  background: var(--plate, rgba(18,11,5,0.85)); box-shadow: var(--plate-ring, 0 0 0 1px rgba(201,162,74,0.55)); text-shadow: none; color: var(--on-plate, #f6ead0); }
+.bm .key { background: var(--plate, rgba(18,11,5,0.85)); color: #f6e2a6; }
+
+/* ======================================================================================================
+   Port lot (19/12/2026): contrast of the whole port screen with the shared tokens of hud.css (lot A).
+   One ink (--ink), one secondary ink (--ink-2), status inks good / bad / gold; text over the 3D sits on a
+   dark backdrop (plate 0.85 or a soft local wash of the same tone); no transparency for an inactive state
+   (colour + dashed rim instead); 13 px floor; a visible keyboard focus everywhere (3:1). Layout unchanged.
+   Checked by tools/test-contrast.mjs --group port.
+   ====================================================================================================== */
+.port-layer { --focus-ink: #24180c; --focus-gold: #fff3c8; --ctl-edge: rgba(74,52,32,0.85); }
+
+/* --- backdrops: darker top band and left column over the 3D (day and night) --- */
+.port-shade { background:
+  linear-gradient(180deg, rgba(10,6,2,0.72) 0%, rgba(10,6,2,0.38) 11%, rgba(10,6,2,0) 20%),
+  linear-gradient(0deg, rgba(8,5,2,0.82) 0%, rgba(8,5,2,0.4) 15%, rgba(8,5,2,0) 28%); }
+.port-layer[data-tab="harbour"] .port-shade { background:
+  linear-gradient(90deg, rgba(10,6,2,0.78) 0%, rgba(10,6,2,0.5) 22%, rgba(10,6,2,0.12) 36%, rgba(10,6,2,0) 44%),
+  linear-gradient(0deg, rgba(8,5,2,0.8) 0%, rgba(8,5,2,0) 22%); }
+/* location header (town · place + the tab links): a soft dark backdrop of plate tone, like the title menu */
+.loctop { isolation: isolate; }
+.loctop::before { content: ''; position: absolute; inset: -0.9em -2.4em -0.7em -1.6em; z-index: -1; pointer-events: none; border-radius: var(--r-l);
+  background: radial-gradient(120% 140% at 30% 40%, rgba(12,8,4,0.86), rgba(12,8,4,0.74) 60%, rgba(12,8,4,0) 100%); }
+.locname .ln { color: var(--on-plate); }
+.locname .sep { color: var(--gold-light); }
+.ll { color: var(--on-plate-2); }
+.ll.sel { color: #ffe9a8; }
+.ll .k, .bm .key { color: var(--on-plate); background: var(--plate); border-color: var(--plate-edge); font-size: max(0.7em, 13px); }
+/* dialogue under the scene: plate 0.85 over its whole width */
+.caption .ctext, .caption:not(.has-spk) > p { background: linear-gradient(90deg, rgba(18,11,5,0.9), rgba(18,11,5,0.85)); box-shadow: 0 0.3em 1.2em rgba(0,0,0,0.45), var(--plate-ring); }
+.caption .who { color: var(--gold-light); }
+
+/* --- keyboard focus: dark ink ring on parchment, gold ring on the dark backdrops --- */
+.port-layer button:focus-visible, .port-layer [tabindex]:focus-visible, .pcol-body button:focus-visible, .pcol-body [tabindex]:focus-visible,
+.fl-pick:focus-visible, .port-layer .lnk:focus-visible, .fl-cmp button.fl-cn:focus-visible { outline: 2px solid var(--focus-ink); outline-offset: 2px; }
+.mrow:focus-visible { outline: 2px solid var(--focus-ink); outline-offset: -2px; }
+.bm:focus-visible, .ll:focus-visible { outline: 2px solid var(--focus-gold); outline-offset: 2px; background: rgba(12,8,4,0.6); border-radius: var(--r-s); }
+.mrow .hvall:focus-visible { outline: 2px solid var(--focus-ink); outline-offset: 0; }
+
+/* --- secondary and status inks (a stray green on the refit names came from the .up trend class) --- */
+.up, .gn em.cheap, .tr.cheap, .specs b em.up, .fp-d.up em, .pt-cons b.pt-gain, .purse .pg.gain::after, .att.warm { color: var(--good-ink); }
+.card div.up { color: var(--ink); }
+.tr.even { color: var(--ink-2); }
+.purse .pg { color: var(--gold-ink); }
+.mission .rw { color: var(--gold-ink); }
+.mission .mt .mz.t1 { color: var(--good-ink); } .mission .mt .mz.t2 { color: var(--ink-2); } .mission .mt .mz.t3 { color: var(--bad-ink); }
+.mission .mt .mz { font-size: max(0.8em, 13px); }
+.att.cold { color: #1f3d6a; }
+.board blockquote::before { color: var(--bad-ink); }
+.nil { color: var(--ink-2); }
+.mrow .hvall .hvt { color: var(--bad-ink); }
+.ladder li { color: var(--ink-2); }
+.ladder li i { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.repbar .rl, .purse .pi span, .nat em, .cbar em, .fl-pick > span, .fl-cargo, .fl-xh em, .fl-cmp thead em, .fl-prev .fp-h em, .fp-d.eq b, .card.fleet h3 .fl-n, .gn small, .hv small, .mg small, .mhead, .ut em, .rec, .board blockquote cite, .khint, .mhint { color: var(--ink-2); }
+
+/* --- 13 px floor at 1366×768 (port layer at 14 px) --- */
+.gn small, .tr small, .hv small, .mg small, .mhead span, .ut em, .port-layer .ut em, .khint, .mhint, .ladder li em, .repbar .rl, .purse .pi span, .purse .pdate,
+.rec, .board blockquote cite, .nat em, .cbar em, .fl-x p.small, .fl-b, .fl-cmp thead em, .fl-prev .fp-h em, .fp-d, .fp-l, .pt-pre, .pt-cl, .fl-cmp,
+.port-layer .card.fleet h3 .fl-cmpb, .mrow .hvall .hvt { font-size: max(0.74em, 13px); }
+.khint .kc, .mhint .kc, .oncale .kc { font-size: max(0.85em, 13px); height: auto; min-height: 1.45em; }
+
+/* --- inactive states by colour and a dashed rim, never by transparency --- */
+.pb:disabled .chev { opacity: 1; background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+.pb.sell:disabled .num, .pb.buy:disabled .num { color: var(--ink-2); }
+.mlist .pb:disabled { background: transparent; box-shadow: none; outline: 1px dashed rgba(74,52,32,0.7); outline-offset: -1px; }
+.fl-b:disabled { opacity: 1; color: var(--ink-2); background: transparent; box-shadow: none; outline: 1px dashed rgba(74,52,32,0.7); outline-offset: -1px; }
+.pcol .kv.off { opacity: 1; border-bottom-style: dashed; }
+.pcol .kv.off > span, .pcol .kv.off > b { color: var(--ink-2); font-style: italic; }
+
+/* --- controls on parchment: a rim of 3:1 at least (WCAG 1.4.11) --- */
+.pb { box-shadow: inset 0 0 0 1px var(--ctl-edge); background: rgba(255,250,232,0.55); }
+.pb:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #6e4a14, 0 0 0.6em rgba(255,200,90,0.5); }
+.pb.buy .chev { background: linear-gradient(180deg, #fbe7a6, #e2c070); color: var(--ink); box-shadow: inset 0 0 0 1px #6e4a14; }
+.pb.buy .num { color: var(--bad-ink); } .pb.sell .num { color: var(--good-ink); }
+.stype, .pt-pre, .pt-cl { border-color: var(--ctl-edge); }
+.stype { color: var(--ink-2); }
+.pt-pre.on, .pt-cl.on { box-shadow: inset 0 0 0 2px var(--ink); background: rgba(255,240,200,0.85); border-color: var(--ink); }
+.fl-b { box-shadow: inset 0 0 0 1px var(--ctl-edge); }
+.mrow .hvall:hover { box-shadow: inset 0 0 0 1px var(--bad-ink); }
+.card { box-shadow: inset 0 0 0 1px rgba(74,52,32,0.45), inset 0 0 1.4em rgba(140,90,30,0.12); }
+
+/* --- bars: tracks with a rim, so the filled part reads against them --- */
+.cb, .holdbar .hb, .gn .stk, .home-bond { box-shadow: inset 0 0 0 1px rgba(74,52,32,0.6); background: rgba(42,28,16,0.12); }
+.repbar .rt, .nat .nb { box-shadow: inset 0 0 0 1px rgba(42,28,16,0.55); }
+.dub.off { box-shadow: inset 0 0 0 1px var(--ink-2); }
+.pips i { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+
+/* --- action slips: status marks in the status inks, text in the main ink --- */
+.ptoast { color: var(--ink); background: linear-gradient(180deg, #f6ead0, #e9d8ae); }
+/* the 13 px notes must not push “Powder” out of the market list at 768 px: tighter line boxes in the rows */
+.mrow .gn, .mrow .tr, .mrow .hv, .mrow .mg { line-height: 0.98; }
+.mrow .gn small, .mrow .tr small, .mrow .hv small, .mrow .mg small { line-height: 1; margin-top: 0; }
+.mrow { padding-top: 0; padding-bottom: 0; }
+/* focus on the gilded menu and the location links: gold ring (beats the generic ink ring) */
+.port-layer .bm:focus-visible, .port-layer .ll:focus-visible { outline: 2px solid var(--focus-gold); outline-offset: 2px; background: rgba(12,8,4,0.6); }
+.port-layer .bm.leave .key { font-size: max(0.8em, 13px); }
+/* price buttons: a firmer rim (they sit on the gold row of goods in the hold too); the sell knob in light paper + ink */
+.pb { box-shadow: inset 0 0 0 1px #5a3c14; }
+.pb.sell .chev { background: #f6ead0; color: var(--ink); box-shadow: inset 0 0 0 1px #5a3c14; }
+.pb.sell:disabled .chev { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+/* price buttons: a 2 px rim (1 px vanished on the gold rows of goods in the hold); the sell knob without its own ring */
+.pb { box-shadow: inset 0 0 0 2px #5a3c14; }
+.pb.sell .chev { box-shadow: none; background: #fbf3dc; }
+.pb:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #3a2408, 0 0 0.6em rgba(255,200,90,0.5); }
+.pb.sell:disabled .chev, .pb.buy:disabled .chev { box-shadow: none; }

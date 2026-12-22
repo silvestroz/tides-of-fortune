@@ -200,7 +200,7 @@ export class Career {
   _age(years) {
     const g = this.game, s = g.state;
     s.ageF = (s.ageF || 0) + years;
-    while (s.ageF >= 1) { s.ageF -= 1; s.age++; g.events.emit('notify', { text: `The years at sea go by. Captain ${s.name} is now ${s.age} years old.`, kind: 'info', logOnly: true }); }   // journal only
+    while (s.ageF >= 1) { s.ageF -= 1; s.age++; g.events.emit('notify', { text: `The years at sea go by. Captain ${s.name} is now ${s.age} years old.`, kind: 'info', level: 1 }); }   // journal only
   }
 
   advanceDays(n = 1, atSea = false) {
@@ -371,7 +371,7 @@ export class Career {
       const acres = LAND_GRANT[r.idx + 1], at = g.ports?.isOpen ? g.ports.port : null;
       if (acres) s.lands.push({ nation, acres, title: RANKS[r.idx + 1], port: at?.id, portName: at?.name });   // concession near the port of the promotion
       g.events.emit('career:promote', { nation, title: r.next, acres });
-      g.events.emit('notify', { text: `Promoted to the rank of ${r.next}${acres ? `, with a grant of ${acres} acres${at ? ` near ${at.name}` : ''}` : ''}.`, kind: 'good', major: true, topic: 'rank', echo: 'career:promote' });
+      g.events.emit('notify', { text: `Promoted to the rank of ${r.next}${acres ? `, with a grant of ${acres} acres${at ? ` near ${at.name}` : ''}` : ''}.`, kind: 'good', level: 3, topic: 'rank', echo: 'career:promote' });
       return r.next;
     }
     return null;
@@ -433,29 +433,30 @@ export class Career {
     // dispatches
     if (others.length) {
       const to = pick(others), days = daysFor(dist(to), M.deliver?.days || [4, 9]);
-      add('deliver', mk('pl', { kind: 'deliver', title: `Dispatches for ${to.name}`, to: to.id, toName: to.name, days, reward: 600 + Math.round(r() * 500), rep: 6,
+      add('deliver', mk('pl', { kind: 'deliver', title: `Dispatches for ${to.name}`, to: to.id, toName: to.name, days, reward: 600 + Math.round(r() * 500), rep: 6, pay: {},
         text: `Carry sealed dispatches to the governor of ${to.name} within ${days}${NBSP}days.` }));
     }
     // hunt: the rover, or two ships of an enemy nation
     if (enemies.length && r() < 0.5) {
       const e = pick(enemies);
-      add('hunt', mk('hn', { kind: 'hunt', target: e, title: `Harass the ${nationPeople(e)}`, count: 2, days: M.hunt?.nationDays ?? 5, reward: 2200 + Math.round(r() * 1200), rep: 12,
+      add('hunt', mk('hn', { kind: 'hunt', target: e, title: `Harass the ${nationPeople(e)}`, count: 2, days: M.hunt?.nationDays ?? 5, reward: 2200 + Math.round(r() * 1200), rep: 12, pay: {},
         text: `Take or sink two ${nationAdj(e)} ships. The Crown will reward you handsomely, and with land.` }));
-    } else add('hunt', mk('hp', { kind: 'hunt', target: 'pirate', title: 'Hunt down the freebooter', count: 1, days: M.hunt?.pirateDays ?? 4, reward: 1400 + Math.round(r() * 900), rep: 10,
+    } else add('hunt', mk('hp', { kind: 'hunt', target: 'pirate', title: 'Hunt down the freebooter', count: 1, days: M.hunt?.pirateDays ?? 4, reward: 1400 + Math.round(r() * 900), rep: 10, pay: {},
       text: 'A pirate sloop is preying on our ships. Sink her or capture her, then come back and tell us.' }));
     // escort
     if (others.length > 1) {
       const to = pick(others), days = daysFor(dist(to), M.escort?.days || [4, 10], M.escort?.slack ?? 1.7);
-      add('escort', mk('es', { kind: 'escort', title: `Escort a merchantman to ${to.name}`, to: to.id, toName: to.name, days, reward: 900 + Math.round(r() * 400), rep: 7,
+      add('escort', mk('es', { kind: 'escort', title: `Escort a merchantman to ${to.name}`, to: to.id, toName: to.name, days, reward: 900 + Math.round(r() * 400), rep: 7, pay: {},
         text: `The merchantman sails with you to ${to.name}. Bring her safe and sound into port before ${dayLabel(today + days)}.` }));
     }
     // transport: goods supplied, to deliver to another port of the nation
     { const T = M.transport, dests = others.filter(p => p.faction === nation && dist(p) >= T.minDist);
       if (dests.length) {
         const to = pick(dests), c = pick(CARGOES), qty = range(c.qty), d = dist(to), days = daysFor(d, T.days), date = dayLabel(today + days);
+        const base = range(T.reward), km = Math.round(d / 100) / 10;
         const v = { to: to.name, qty: qtyLabel(qty, c.good, GOODS), date };
         add('transport', mk('tr', { kind: 'transport', title: fill(c.title, v), to: to.id, toName: to.name, good: c.good, qty, days,
-          reward: range(T.reward) + Math.round(d / 1000 * T.perKm) + (c.bonus || 0), rep: T.rep, merit: T.merit, text: fill(c.text, v) }));
+          reward: base + Math.round(d / 1000 * T.perKm) + (c.bonus || 0), pay: { base, km, perKm: T.perKm, kmGold: Math.round(d / 1000 * T.perKm), bonus: c.bonus || 0 }, rep: T.rep, merit: T.merit, text: fill(c.text, v) }));
       } }
     // quarry: a named captain cruises near an island
     { const Q = M.quarry, sites = this._islandSites(port, Q.minDist, Q.maxDist, false);
@@ -471,7 +472,7 @@ export class Career {
         const v = { who: `${captain}, known as ${nick}`, place: site.name, date, theship: theShipN(type, ship), Theship: cap(theShipN(type, ship)) };
         if (zone) add('quarry', mk('qr', { kind: 'quarry', sub, captain, nick, ship, type, place: site.name, zone: { x: Math.round(zone.x), z: Math.round(zone.z), r: Q.zoneR },
           title: sub === 'pirate' ? `The head of ${captain}` : `The smuggler of ${site.name}`,
-          days, reward: range(Q.reward[sub]) + tier * 400, rep: sub === 'pirate' ? Q.rep : Q.rep - 3, merit: sub === 'pirate' ? Q.merit : Q.merit - 1,
+          days, ...(q => ({ reward: q + tier * 400, pay: { base: q, rank: tier * 400 } }))(range(Q.reward[sub])), rep: sub === 'pirate' ? Q.rep : Q.rep - 3, merit: sub === 'pirate' ? Q.merit : Q.merit - 1,
           duel: Q.duel[0] + r() * (Q.duel[1] - Q.duel[0]), text: fill(pick(QUARRY_TEXT[sub]), v) }));
       } }
     // scouting: an enemy port (failing that, a Brethren of the Coast haven), then back here
@@ -482,7 +483,7 @@ export class Career {
         const to = pick(tg), d = dist(to), days = daysFor(2 * d, S.days), date = dayLabel(today + days);
         const v = { to: to.name, near: `${S.near}${NBSP}m`, date, people: nationPeople(to.faction) };
         add('scout', mk('sc', { kind: 'scout', haven, to: to.id, toName: to.name, title: haven ? `Scout the ${to.name} haven` : `Scout ${to.name}`, days,
-          reward: range(S.reward) + Math.round(2 * d / 1000 * S.perKm), rep: S.rep, merit: S.merit, near: S.near, text: fill(pick(SCOUT_TEXT[haven ? 'haven' : 'port']), v) }));
+          ...(q => ({ reward: q + Math.round(2 * d / 1000 * S.perKm), pay: { base: q, km: Math.round(2 * d / 100) / 10, perKm: S.perKm, kmGold: Math.round(2 * d / 1000 * S.perKm) } }))(range(S.reward)), rep: S.rep, merit: S.merit, near: S.near, text: fill(pick(SCOUT_TEXT[haven ? 'haven' : 'port']), v) }));
       } }
     // rescue: castaways on an islet with no port
     { const R = M.rescue, sites = this._islandSites(port, R.minDist, R.maxDist, true);
@@ -491,7 +492,7 @@ export class Career {
         const wreck = pick(WRECKS[nation] || WRECKS.english), men = range(R.men), d = dist(spot || site), days = daysFor(2 * d, R.days), date = dayLabel(today + days);
         const v = { theship: `The ship “${wreck}”`, ofship: `of the ship “${wreck}”`, Theship: `The ship “${wreck}”`, from: port.name, place: site.name, date };
         if (spot) add('rescue', mk('rs', { kind: 'rescue', wreck, place: site.name, spot: { x: Math.round(spot.x), z: Math.round(spot.z) }, men, near: R.near,
-          title: `The castaways of ${site.name}`, days, reward: range(R.reward), rep: R.rep, merit: R.merit, text: fill(pick(RESCUE_TEXT), v) }));
+          title: `The castaways of ${site.name}`, days, reward: range(R.reward), pay: {}, rep: R.rep, merit: R.merit, text: fill(pick(RESCUE_TEXT), v) }));
       } }
     // sea tiers: tier of the mission's place (destination, cruising zone, castaways) and bounty
     // × ZONE_TIERS[t].reward (1 / 1.25 / 1.6); m.tier is shown in the offer
@@ -499,6 +500,7 @@ export class Career {
       const m = c.m, q = m.zone || m.spot || (m.to && (ports.find(p => p.id === m.to)?.harborPoint));
       if (!q) continue;
       m.tier = g.seaZones.tierAt(q.x, q.z);
+      if (m.pay) { m.pay.pre = m.reward; m.pay.zone = ZONE_TIERS[m.tier]?.reward ?? 1; }   // reward panel: the sum's parts
       m.reward = Math.round(m.reward * (ZONE_TIERS[m.tier]?.reward ?? 1) / 10) * 10;
     }
     // weighted draw without replacement: 3 or 4 different types
@@ -673,7 +675,7 @@ export class Career {
     sh2._captain = { name: `${m.captain}, known as ${m.nick}`, faction: 'pirate', difficulty: m.duel ?? 0.58, weapon: 'cutlass' };
     if (sh2.ai) sh2.ai.waypoint = { x: z.x, z: z.z };
     g.events.emit('mission:quarry', { mission: m, ship: sh2 });
-    g.events.emit('notify', { text: `A suspicious sail near ${m.place}: ${theShipN(m.type, m.ship)}, ship of ${m.captain}, known as ${m.nick}. That is your man.`, kind: 'bad', major: true, tone: 'bad', topic: 'lord', key: 'quarry' });
+    g.events.emit('notify', { text: `A suspicious sail near ${m.place}: ${theShipN(m.type, m.ship)}, ship of ${m.captain}, known as ${m.nick}. That is your man.`, kind: 'bad', level: 3, tone: 'bad', topic: 'lord', key: 'quarry' });
   }
   // the quarry went down without the player's hand in it: no bounty, no blame
   _quarryGone(ship) {
@@ -735,7 +737,7 @@ export class Career {
 
   _complete(m) {
     const g = this.game;
-    m.status = 'done'; m.reward = Math.round((m.reward || 0) * (g.fortune?.fx.missionMul ?? 1)); g.state.gold += m.reward;   // jewel
+    m.status = 'done'; if (m.pay) { m.pay.agreed = m.reward; m.pay.mul = g.fortune?.fx.missionMul ?? 1; } m.reward = Math.round((m.reward || 0) * (g.fortune?.fx.missionMul ?? 1)); g.state.gold += m.reward;   // jewel
     this._merit(m.nation, m.merit ?? (m.kind === 'hunt' ? 3 : 2));   // envoy missions carry their own merit
     changeReputation(g, m.nation, m.rep, 'mission');
     g.events.emit('career:mission', { mission: m, status: 'done' });

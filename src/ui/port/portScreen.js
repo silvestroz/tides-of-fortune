@@ -65,7 +65,7 @@ export class PortScreen {
     this.mi = 0;   // selected market row (keyboard)
     // action feedback: the HUD is hidden ashore, so port notifications land on a slip pinned over the sheet
     // (a message echoing a celebrated event is told by the celebration: src/ui/celebrations.js)
-    game.events.on('notify', d => { if (this.isOpen && !(d?.echo && game.hud?.celebrations?.covers(d.echo))) this.toast(d?.text ?? String(d), d?.kind || 'info'); });
+    game.events.on('notify', d => { if (this.isOpen && d?.level !== 1 && !d?.logOnly && !(d?.echo && game.hud?.celebrations?.covers(d.echo))) this.toast(d?.text ?? String(d), d?.kind || 'info'); });
     game.events.on('trade', d => {
       if (!this.isOpen || !d || !GOODS[d.good]) return;
       this._flash = d.good;

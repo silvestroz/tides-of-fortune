@@ -167,7 +167,7 @@ export class PirateLords {
   // events for other systems, the Journal for what is notable, a toast only when it concerns the player
   _report(happen) {
     const g = this.game, s = g.state, w = s.lordsWorld, ev = g.events, order = standing(s);
-    const journal = text => ev.emit('notify', { text, kind: 'info', topic: 'lord', logOnly: true });
+    const journal = text => ev.emit('notify', { text, kind: 'info', topic: 'lord', level: 1 });
     let told = 0;
     for (const h of happen) {
       if (h.kind === 'fall') {
@@ -204,16 +204,16 @@ export class PirateLords {
       const above = this.board().rows[r - 2];
       const text = why === 'downfall' ? `Your misfortune is the talk of the taverns: you fall to ${ord(r)} place in the Ledger.`
         : `Overtaken in the Ledger: ${above ? `${above.nick} now stands above you` : 'another captain now stands above you'}. You are ${ord(r)}.`;
-      if (why === 'downfall') g.events.emit('notify', { text, kind: 'info', topic: 'lord', logOnly: true });
+      if (why === 'downfall') g.events.emit('notify', { text, kind: 'info', topic: 'lord', level: 1 });
       else g.events.emit('notify', { text, kind: 'info', topic: 'lord', key: 'lords:rank' });
     } else {
-      g.events.emit('notify', { text: `As the Brethren of the Coast thin out, you move up to ${ord(r)} place in the Ledger.`, kind: 'info', topic: 'lord', logOnly: true });
+      g.events.emit('notify', { text: `As the Brethren of the Coast thin out, you move up to ${ord(r)} place in the Ledger.`, kind: 'info', topic: 'lord', level: 1 });
       if (r === 1) this._firstPlace();
     }
   }
   _firstPlace() {
     const g = this.game;
-    g.events.emit('notify', { text: 'First in the Ledger: no captain of the Brethren of the Coast is more feared than you.', kind: 'good', topic: 'lord', logOnly: true });
+    g.events.emit('notify', { text: 'First in the Ledger: no captain of the Brethren of the Coast is more feared than you.', kind: 'good', topic: 'lord', level: 1 });
     g.hud?.celebrations?.celebrate?.('small', { eyebrow: 'Ledger of captains', title: 'First in the Ledger', icon: 'lord' });
   }
   _onDownfall(kind) {
@@ -267,7 +267,7 @@ export class PirateLords {
     if (hunt && g.player) sh.ai?.setTarget?.(g.player);
     g.events.emit('lord:spawn', { id: l.id, ship: sh });
     // a lord sighted near his lair: news, not an emergency; dropped during the guided prologue (it would be stale)
-    if (!hunt && !inPrologue(g)) g.events.emit('notify', { text: `A black sail near the lair: the ${l.ship}, ship of ${lordTitle(l)}.`, kind: 'bad', major: true, tone: 'bad', topic: 'lord' });
+    if (!hunt && !inPrologue(g)) g.events.emit('notify', { text: `A black sail near the lair: the ${l.ship}, ship of ${lordTitle(l)}.`, kind: 'bad', level: 3, tone: 'bad', topic: 'lord' });
     return sh;
   }
 
@@ -303,7 +303,7 @@ export class PirateLords {
       sh = c?.spawnAI?.({ type: 'raider', faction: 'pirate', role: 'hunter', x, z, heading: 0, name: 'Grudge', crew: 150 });
       sh?.ai?.setTarget?.(p);
     }
-    if (sh) g.events.emit('notify', { text: `A black sail is cracking on in your wake: ${l ? lordTitle(l) : 'a pirate'} wants the treasure!`, kind: 'bad', major: true, tone: 'bad', topic: 'lord' });
+    if (sh) g.events.emit('notify', { text: `A black sail is cracking on in your wake: ${l ? lordTitle(l) : 'a pirate'} wants the treasure!`, kind: 'bad', level: 3, tone: 'bad', topic: 'lord' });
     return sh;
   }
 
@@ -323,7 +323,7 @@ export class PirateLords {
       const near = g.player && Math.hypot(ship.position.x - g.player.position.x, ship.position.z - g.player.position.z) < 3000;
       const hunted = near || ship.grudges?.has?.(g.player) || g.player?.grudges?.has?.(ship);
       const text = `The ${l.ship} of ${lordTitle(l)} has been sunk by ${other ? `${other.nick}` : `a ${nationAdj(by)} man-of-war`}: the bounty on ${l.fem ? 'her' : 'his'} head goes down with her.`;
-      g.events.emit('notify', { text, kind: 'info', topic: 'lord', ...(hunted ? {} : { logOnly: true }) });
+      g.events.emit('notify', { text, kind: 'info', topic: 'lord', ...(hunted ? {} : { level: 1 }) });
       this._rankCheck('world');
       return;
     }
@@ -339,7 +339,7 @@ export class PirateLords {
     g.events.emit('lord:defeated', { id: l.id, how });
     g.events.emit('lords:fallen', { id: l.id, by: 'player', rank: rankAt });
     if (after !== before) g.events.emit('lords:rank', { from: before, to: after, why: 'player' });
-    g.events.emit('notify', { text: `${lordTitle(l)} is defeated! The bounty: ${fmtInt(gold)} gold${it ? ', and an item from the cabin' : ''}. You ${after === 1 && before > 1 ? 'are now first' : after < before ? `move up from ${ord(before)} to ${ord(after)} place` : `stay in ${ord(after)} place`} in the Ledger (L).`, kind: 'good', major: true, topic: 'lord', echo: 'lord:defeated' });
+    g.events.emit('notify', { text: `${lordTitle(l)} is defeated! The bounty: ${fmtInt(gold)} gold${it ? ', and an item from the cabin' : ''}. You ${after === 1 && before > 1 ? 'are now first' : after < before ? `move up from ${ord(before)} to ${ord(after)} place` : `stay in ${ord(after)} place`} in the Ledger (L).`, kind: 'good', level: 3, topic: 'lord', echo: 'lord:defeated' });
   }
   // a captain sunk at sea by someone else never hands the player the first place (LORD_WORLD.guardMargin)
   _guardFirst(before) {

@@ -22,7 +22,7 @@ const _p = new THREE.Vector3();
 const STYLE = `
 .tof-plate{position:absolute;left:0;top:0;transform:translate(-50%,-100%);min-width:9.5em;padding:.3em .6em .4em;
  background:linear-gradient(180deg,#f5e9c9,#e2cd98);color:#2a1c10;border:.12em solid #8a6424;border-radius:.3em;
- box-shadow:0 0 0 .08em #f6e09a inset,0 .2em .5em rgba(0,0,0,.45);font-size:clamp(14px,.95vw,19px);line-height:1.15;white-space:nowrap;
+ box-shadow:0 0 0 .08em #f6e09a inset,0 .2em .5em rgba(0,0,0,.45);font-size:clamp(14px,1.7vh,20px);line-height:1.15;white-space:nowrap;
  transition:opacity .25s;pointer-events:none}
 .tof-plate.hostile{border-color:#8e1b1b;box-shadow:0 0 0 .08em #e8a0a0 inset,0 .2em .6em rgba(80,0,0,.5)}
 .tof-plate:after{content:'';position:absolute;left:calc(50% + var(--ax,0px));bottom:-.55em;margin-left:-.45em;border:.45em solid transparent;border-top-color:#8a6424;border-bottom:0}
@@ -37,13 +37,13 @@ const STYLE = `
 .tof-plate .bar{height:.32em;background:#3a2716;border-radius:.2em;margin-top:.15em;overflow:hidden}
 .tof-plate .bar i{display:block;height:100%}
 .tof-plate .h i{background:linear-gradient(90deg,#8e1b1b,#d9763a)} .tof-plate .s i{background:linear-gradient(90deg,#bfae86,#f5ecd2)}
-.tof-plate .cl{margin-left:auto;padding:0 .4em;border-radius:.7em;background:#3a2716;color:#f5e9c9;font-size:max(.82em,12px);letter-spacing:.04em}
+.tof-plate .cl{margin-left:auto;padding:0 .4em;border-radius:.7em;background:#3a2716;color:#f5e9c9;font-size:max(.82em,13px);letter-spacing:.04em}
 .tof-plate .cl.prey{background:#46703a}.tof-plate .cl.tough{background:#a8661a}.tof-plate .cl.over{background:#8e1b1b}
 `;
 // fixed interface that plates keep clear of (direct #hud children or their pills); [selector, 'top' = may push a plate down]
 const OBSTACLES = [
   ['.ledger-strip', 1], ['.res-band', 1], ['.toasts .toast', 1], ['.goal-line', 1], ['.chart', 1], ['.chart .legend', 1], ['.target', 1],
-  ['.shoal-alert', 1], ['.banner', 1], ['.prompt', 0], ['.helm .bar', 0], ['.helm .tacline', 0], ['.helm .cam-pill', 0],
+  ['.shoal-alert', 1], ['.banner', 1], ['.prompt-rail .prompt', 1], ['.helm .bar', 0], ['.helm .tacline', 0], ['.helm .cam-pill', 0],
   ['.hint-card', 0], ['.mate-guide', 0], ['.mission-brief', 0], ['.hint', 0],
 ];
 const GAP = 5;   // px kept between a plate and anything else
@@ -145,6 +145,14 @@ export class Nameplates {
         const cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.1) continue;
         list.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, top: !!top });
+      }
+      // the top band's celebrations live in their own layer (over the port screen too): kept clear likewise
+      const cl = document.querySelector('.cel-layer');
+      if (cl && !this._seen.has(cl)) { this._seen.add(cl); this._mo.observe(cl, { childList: true }); }
+      for (const el of cl?.children || []) {
+        if (!el.classList.contains('cel') || el.classList.contains('held')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 2 && r.height > 2) list.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, top: true });
       }
     }
     this.obst = list; this._dirty = false;

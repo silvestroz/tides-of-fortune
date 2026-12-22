@@ -73,3 +73,7 @@
 .lb-obj.enemy b { color: #ffc2b0; box-shadow: 0 0 0 1px rgba(216,69,47,.8); }
 .lb-obj.contested b { color: #fff; animation: lbBlink .6s ease-in-out infinite alternate; }
 @keyframes lbBlink { to { box-shadow: 0 0 0 1px #fff, 0 0 .8em rgba(255,255,255,.7); } }
+/* Contrast (UI audit lot A): shared dark plate (0.85) for messages and tags over the terrain */
+.lb-toast { background: var(--plate, rgba(18,11,5,.85)); box-shadow: var(--plate-ring, 0 0 0 1px rgba(201,162,74,.55)); }
+.lb-tag span, .lb-obj b { background: var(--plate, rgba(18,11,5,.85)); }
+.lb-tag { font-size: max(.78em, 13px); }

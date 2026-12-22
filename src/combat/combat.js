@@ -737,9 +737,10 @@ export class CombatSystem {
     if (g === ship._wgTold || t - (ship._wgSince ?? t) < WEATHER_GAUGE.noteHold || t < (ship._wgNoteT || 0)) return;
     if (!fightingFoe(this.game, foe)) return;
     ship._wgTold = g; ship._wgNoteT = t + WEATHER_GAUGE.noteGap;
+    // journal only (UI lot B): the status pill above the helm ('Windward' / 'Leeward') and the chart already show it
     this.game.events.emit('notify', g > 0
-      ? { text: `To windward of ${theShip(foe)}: truer fire, quicker reloading and handling.`, kind: 'good', key: 'wind', topic: 'wind' }
-      : { text: `${theShip(foe, true)} has the weather gauge: her fire and handling are better.`, kind: 'bad', key: 'wind', topic: 'wind' });
+      ? { text: `To windward of ${theShip(foe)}: truer fire, quicker reloading and handling.`, kind: 'good', key: 'wind', topic: 'wind', level: 1 }
+      : { text: `${theShip(foe, true)} has the weather gauge: her fire and handling are better.`, kind: 'bad', key: 'wind', topic: 'wind', level: 1 });
   }
   // dismasting from rigging damage: speed / turn penalty + one notification per stage for the player and their foe
   _rigState(ship) {

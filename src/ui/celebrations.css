@@ -10,17 +10,10 @@
 .cel.out { animation: celFade 0.5s ease-in both; }
 @keyframes celFade { to { opacity: 0; } }
 
-/* ---------- top ribbon (medium, large, dark): below the resource band and the F prompt (which keep their place),
-   between the toasts' column and the chart; lower when the B prompt shows too. No part of it ever rises above its
+/* ---------- top ribbon (medium, large, dark): in the top band (UI lot C, topBand.js), the prompt rail steps under it. No part of it ever rises above its
    top edge, even mid-animation (tools/test-celebrations.mjs measures it) ---------- */
-.cel.at-sea, .cel.at-village { left: 50%; top: 8.3em; transform: translateX(-50%); }
-.cel.at-sea.low { top: 9.5em; }
-.cel-large.at-sea, .cel-large.at-village { top: 9.6em; }   /* room for the seal's stamp above the ribbon */
-.cel-large.at-sea.low { top: 10.8em; }
-@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .cel.at-sea:not(.cel-small), .cel.at-village:not(.cel-small) { top: 11.4em; } }
-/* the prompts stepped under the resource band (narrow window): the ribbon goes under them */
-.cel.at-sea.under:not(.cel-small) { top: 11.4em; } .cel.at-sea.under.low:not(.cel-small) { top: 14em; }
-.cel-large.at-sea.under:not(.cel-small) { top: 12.7em; } .cel-large.at-sea.under.low:not(.cel-small) { top: 15.3em; }
+.cel.at-sea, .cel.at-village { left: 50%; top: var(--band-top, 3em); transform: translateX(-50%); }
+.cel-large.at-sea, .cel-large.at-village { top: calc(var(--band-top, 3em) + 0.7em); }   /* room for the seal's stamp above the ribbon */
 /* in port: over the 3D stage, left of the sheet, below the tabs */
 .cel.at-port { left: 29.5%; top: 9.5em; transform: translateX(-50%); }
 .cel-ribbon { position: relative; display: flex; align-items: center; gap: 0.75em; width: max-content; max-width: min(40em, max(22em, calc(100vw - 50em)));
@@ -91,8 +84,8 @@
 @keyframes celRing { from { transform: scale(0.85); opacity: 0.9; } to { transform: scale(1.2); opacity: 0; } }
 .cel.at-sheet.out { animation-duration: 0.9s; }
 
-/* ---------- small: a medallion under the resource band (at sea), under the tabs over the stage (in port) ---------- */
-.cel-small.at-sea, .cel-small.at-village { left: 1.2em; top: 8.25em; transform: none; }
+/* ---------- small: a medallion in the top band (at sea), under the tabs over the stage (in port) ---------- */
+.cel-small.at-sea, .cel-small.at-village { left: 50%; top: var(--band-top, 3em); transform: translateX(-50%); }
 .cel-small.at-port { left: 2em; top: 9.5em; transform: none; }
 .cel-small { display: flex; align-items: center; }
 .cel-medal { position: relative; display: block; z-index: 1; flex: none; width: 3.1em; height: 3.1em; padding: 0.42em; border-radius: 50%;
@@ -115,9 +108,6 @@
   .cel:not(.out) { animation: tofFade 0.3s ease both; }
 }
 
-/* the toasts step down under the medallion meanwhile */
-#hud .toasts { transition: opacity 0.4s, transform 0.35s ease; }
-#hud.cel-small-on .toasts { transform: translateY(4.1em); }
 
 /* ---------- coins flying into the gold counter ---------- */
 .cel-coins { position: absolute; inset: 0; overflow: hidden; }

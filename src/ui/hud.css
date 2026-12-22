@@ -202,11 +202,12 @@
   border-top: 1px solid rgba(60,36,14,0.3); margin-top: 0.3em; padding-top: 0.25em; }
 
 /* ---------- port prompt (top, under the goal line; distance-faded, never below 0.85) ---------- */
-.prompt { position: absolute; left: 50%; top: var(--prompt-top, 3.1em); transform: translateX(-50%); padding: 0.3em 0.95em 0.34em; border-radius: 2em;
+.prompt { position: relative; padding: 0.3em 0.95em 0.34em; border-radius: 2em;
   display: flex; align-items: center; gap: 0.55em; white-space: nowrap; font-size: max(0.98em, 13px); opacity: var(--near, 1);
   box-shadow: inset 0 0 0.8em rgba(110,66,18,0.5), 0 0.2em 0.6em rgba(0,0,0,0.4), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(201,162,74,0.7);
-  transition: opacity 0.4s, transform 0.4s cubic-bezier(.2,.8,.2,1); animation: tofPromptPulse 2.4s ease-in-out infinite; }
-.prompt.off { opacity: 0; transform: translate(-50%, -0.8em); animation: none; }
+  animation: tofPromptIn 0.35s cubic-bezier(.2,.8,.2,1) both, tofPromptPulse 2.4s 0.35s ease-in-out infinite; }
+.prompt.off { display: none; }
+@keyframes tofPromptIn { from { opacity: 0; transform: translateY(-0.6em); } }
 @keyframes tofPromptPulse { 50% { box-shadow: inset 0 0 0.8em rgba(110,66,18,0.5), 0 0.2em 1.1em rgba(255,200,110,0.55), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(241,212,136,1); } }
 .prompt .key { font-family: var(--sc); display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 0.3em;
   border-radius: 0.3em; background: var(--brass-grad-v); color: #2a1a06; box-shadow: 0 0.12em 0 #4a3108, 0 0.15em 0.3em rgba(0,0,0,0.4); }
@@ -403,11 +404,9 @@
 
 /* boarding prompt (B) — same place as the port prompt (top centre); glows red when alongside; when both show,
    the port prompt steps under it */
-.prompt.board:not(.off) ~ .prompt:not(.off) { top: calc(var(--prompt-top, 3.1em) + 2.6em); }
 .prompt.board b { color: var(--blood); }
 .prompt.board:not(.ready) { filter: saturate(0.6); opacity: 0.85; }
 .prompt.board.ready { box-shadow: 0 0 0 0.12em #6e1010, 0 0 1.4em rgba(200, 40, 30, 0.55); }
-.prompt.board.off { opacity: 0; }
 .row.rof { font-style: italic; font-size: 0.82em; color: var(--blood); opacity: 0.85; justify-content: center; line-height: 1; }
 .row.rof[hidden] { display: none; }
 /* weather gauge / repairs / dismasting status line */
@@ -449,7 +448,7 @@
 .ledger-strip .gold, .ledger-strip .supplies, .ledger-strip .gold + .sep, .ledger-strip .date + .sep { display: none; }   /* moved to .res-band */
 .log { top: 8.4em; }   /* below the resource band */
 /* ---------- shoal alert ---------- */
-.shoal-alert { position: absolute; left: 50%; top: 7.5em; transform: translateX(-50%); display: flex; gap: 0.55em; align-items: center;
+.shoal-alert { position: absolute; left: 50%; top: var(--band-top); transform: translateX(-50%); display: flex; gap: 0.55em; align-items: center;
   padding: 0.3em 0.95em; border-radius: 0.3em; font-size: 1.1em; color: #3a2408; transition: opacity 0.4s ease;
   box-shadow: inset 0 0 1em rgba(110,66,18,0.5), 0 0.2em 0.6em rgba(0,0,0,0.4), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(201,162,74,0.7); }
 .shoal-alert.off { opacity: 0; pointer-events: none; }
@@ -511,7 +510,8 @@
 .helm .tacline { position: absolute; left: 50%; bottom: calc(100% + 0.15em); transform: translateX(-50%); white-space: nowrap; font-family: var(--sc); font-size: 0.82em;
   letter-spacing: 0.04em; word-spacing: 0.3em; padding: 0.12em 0.7em; border-radius: 1em; background: rgba(20,12,6,0.55); color: #f1e2b8; display: flex; gap: 0.4em; }
 .helm .tacline[hidden] { display: none; }
-.helm .tacline .up { color: #b9e08a; } .helm .tacline .dn { color: #ffb39a; } .helm .tacline .rep { color: #f3cf6a; } .helm .tacline i { opacity: 0.5; font-style: normal; }
+.helm .tacline { width: max-content; }
+.helm .tacline .tl-up { color: #b9e08a; } .helm .tacline .tl-dn { color: #ffb39a; } .helm .tacline .tl-rep { color: #f3cf6a; } .helm .tacline i { opacity: 0.5; font-style: normal; }
 .helm .row.rof, .helm .row.tac { display: none; }
 #hud .hint { bottom: 0.55em; font-size: 0.85em; opacity: 0.8; }
 #hud .hint .kc { font-size: 0.85em; min-width: 1.5em; height: 1.45em; }
@@ -538,15 +538,8 @@
 
 /* ---------- banner (major announcements): top centre, just under the goal line, compact; the prompts step under it ---------- */
 /* width: what the ledger and resource band (≈ 41em on the left) leave free, mirrored; on narrow screens it drops below the band */
-.banner { position: absolute; left: 50%; top: 3em; transform: translateX(-50%); width: max-content; max-width: min(46em, max(20em, calc(100vw - 84em))); transition: opacity 0.5s, transform 0.6s cubic-bezier(.2,.9,.3,1.1); }
-/* set on the prompts, not on #hud: a custom property on #hud is inherited by the whole HUD, and changing it restyled all
-   of it (30-40 ms in software rendering, forced inside a frame by the minimap's text); --bh is set on them likewise */
-#hud.banner-on .prompt { --prompt-top: calc(3.6em + var(--bh, 3.4em)); }
-@media (max-aspect-ratio: 3/2), (max-width: 1352px) { .banner { top: 7.9em; max-width: min(46em, 86vw); } #hud.banner-on .prompt { --prompt-top: calc(8.5em + var(--bh, 3.4em)); } }
-/* a centred prompt that would reach the resource band (narrow window, long port name or mission): both prompts step
-   under the band (hud.js _fitPrompts) */
-#hud .prompt.low { --prompt-top: 8.5em; }
-#hud.banner-on .prompt.low { --prompt-top: calc(8.5em + var(--bh, 3.4em)); }
+.banner { position: absolute; left: 50%; top: var(--band-top); transform: translateX(-50%); width: max-content; max-width: min(46em, max(20em, calc(100vw - 84em))); transition: opacity 0.5s, transform 0.6s cubic-bezier(.2,.9,.3,1.1); }
+@media (max-aspect-ratio: 3/2), (max-width: 1480px) { .banner { max-width: min(46em, 86vw); } }
 .banner.off { opacity: 0; transform: translate(-50%, -0.8em) scale(0.96); }
 .banner.on { opacity: 1; animation: bannerIn 0.7s cubic-bezier(.2,.9,.3,1.15) both; }
 @keyframes bannerIn { from { opacity: 0; transform: translate(-50%, -1em) scaleX(0.6); } }
@@ -802,9 +795,8 @@
 .mission-brief .mb-o .kc { flex: none; font-family: var(--sc); font-style: normal; line-height: 1.15; padding: 0 0.32em; border: 1px solid rgba(233,215,168,0.6); border-radius: 0.2em; font-size: max(0.85em, 11px); color: #fbf0d0; }
 .mission-brief .mb-more { font-family: var(--txt); font-style: italic; font-size: max(0.85em, 11.5px); color: #d9c38f; margin-top: 0.1em; }
 
-/* the shoal alert drops below the prompts when a banner takes the top of the screen */
-.shoal-alert { transition: opacity 0.4s ease, top 0.35s ease; }
-.banner.on ~ .shoal-alert { top: 33%; }
+/* the shoal alert takes the top band over its occupant (topBand.js), which is held (hidden) meanwhile */
+.banner.held { visibility: hidden; }
 
 /* F prompt — what entering the port achieves for a mission (“· hand over the dispatches”) */
 .prompt .pmis { color: #7a3d0c; font-style: italic; }
@@ -847,3 +839,176 @@
 .ctx-sheet { width: min(30em, 92vw); text-align: center; }
 .ctx-sheet .ctx-txt { font-family: var(--txt); font-size: max(1.05em, 13px); line-height: 1.45; color: var(--ink); margin: 0.3em 0 0; }
 .ctx-sheet .actions { justify-content: center; }
+
+/* ======================================================================================================
+   Shared tokens and contrast fixes (UI audit 19/12/2026, lot A). One ink, one secondary ink, one pair of
+   status inks per surface (parchment / dark plate), an opaque dark plate (0.85) for any text over the 3D,
+   parchment edges no darker than --paper-edge, 13 px minimum (keys 12 px), three corner radii, one drop,
+   two faces. No opacity < 1 on a text container: an inactive state reads by its colour.
+   Checked by tools/test-contrast.mjs (4.5:1, 3:1 from 24 px, real background under every text).
+   ====================================================================================================== */
+:root, #ui {
+  --ink: #24180c; --ink-2: #4a3420; --ink-soft: var(--ink-2); --ink-faded: var(--ink-2);
+  --good-ink: #24521f; --bad-ink: #7e1414; --gold-ink: #5a3a08; --blood: #7e1414;
+  --paper: #efe0b8; --paper-edge: #dcc796;
+  --plate: rgba(18,11,5,0.85); --plate-edge: rgba(201,162,74,0.55); --plate-ring: 0 0 0 1px rgba(201,162,74,0.55);
+  --on-plate: #f6ead0; --on-plate-2: #e2cf9f; --good-light: #b9e08a; --bad-light: #ffb39a; --gold-light: #e8c978;
+  --fs-min: 13px; --fs-key: 12px;
+  --r-s: 0.2em; --r-pill: 1em; --r-l: 0.4em;
+  --drop: 0 0.15em 0.5em rgba(0,0,0,0.4);
+  --sc: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+  --txt: 'Spectral', Georgia, 'Times New Roman', serif;
+}
+/* parchment: lighter vignette, the edges stay ≥ --paper-edge so that --ink-2 and the status inks keep 4.5:1 */
+.tof-parch {
+  background-image:
+    radial-gradient(130% 120% at 50% 45%, rgba(255,248,225,0.55), rgba(255,248,225,0) 55%, rgba(120,72,20,0.12) 100%),
+    var(--tex-parchment);
+  box-shadow: inset 0 0 1.4em rgba(110, 66, 18, 0.26), inset 0 0 0.2em rgba(70, 40, 10, 0.5);
+}
+.prompt { box-shadow: inset 0 0 0.8em rgba(110,66,18,0.26), 0 0.2em 0.6em rgba(0,0,0,0.4), 0 0 0 0.12em #5a3c14, 0 0 0 0.2em rgba(201,162,74,0.7); }
+.journal { box-shadow: inset 0 0 2em rgba(110,66,18,0.26), 0 0 0 0.15em #6e4f1a, 0 1em 3em rgba(0,0,0,0.6); }
+
+/* status inks on parchment */
+.toast.bad .mark { color: var(--bad-ink); } .toast.good .mark { color: var(--good-ink); }
+.journal li.bad .j-txt { color: var(--bad-ink); } .journal li.good .j-txt { color: var(--good-ink); }
+.banner.good .b-head, .hint-card .hc-title { color: var(--gold-ink); }
+.rl.ready { color: var(--gold-ink); }
+.prompt .pmis { color: var(--gold-ink); }
+#hud .res-band .res small { color: var(--ink-2); }
+
+/* helm: action chips B / R — inactive = secondary ink + hollow key, no transparency */
+.helm .act.off { opacity: 1; filter: none; color: var(--ink-2); }
+.helm .act.off .kc { color: var(--ink-2); background: transparent; border-style: dashed; box-shadow: none; }
+.helm .glyph .k { color: var(--ink-2); }
+.helm .glyph.on .k { color: var(--bad-ink); }
+.helm .glyph.locked { opacity: 1; color: rgba(42,28,16,0.38); }
+.helm .glyph.locked .k { color: var(--ink-2); }
+.helm .pos-banner { color: color-mix(in srgb, var(--gold-ink) calc(var(--q) * 100%), var(--ink-2)); }
+
+/* target sheet: opaque; class pill and threat words in status inks */
+.target, .target.compact { opacity: 1; }
+.target .hdr .threat b { color: #fbf0d6; }
+.target .hdr .threat.prey b { background: var(--good-ink); } .target .hdr .threat.prey span { color: var(--good-ink); }
+.target .hdr .threat.tough b { background: #6a3c0c; } .target .hdr .threat.tough span { color: var(--gold-ink); }
+.target .hdr .threat.over b { background: var(--bad-ink); } .target .hdr .threat.over span { color: var(--bad-ink); }
+.target .stance.friendly { color: var(--good-ink); } .target .stance.struck { color: var(--gold-ink); }
+
+/* B prompt not ready: grey key + secondary ink, the pill itself stays opaque */
+.prompt.board:not(.ready) { opacity: 1; filter: none; }
+.prompt.board:not(.ready) .key { background: #cdbb92; color: var(--ink-2); box-shadow: inset 0 0 0 1px rgba(74,52,32,0.6); }
+.prompt.board:not(.ready) b { color: var(--ink-2); }
+.prompt .key { color: var(--ink); background: linear-gradient(180deg, #fbe7a6 0%, #e2c070 60%, #c9a24a 100%); }
+
+/* text over the 3D: dark plate 0.85 everywhere (key help, status pill, C pill, minimap legend, goal line) */
+#hud .hint { opacity: 1; background: var(--plate); box-shadow: var(--plate-ring); color: var(--on-plate); font-size: max(0.88em, var(--fs-min)); }
+#hud .hint .kc { color: var(--on-plate); border-color: rgba(233,215,168,0.75); font-size: max(0.92em, var(--fs-key)); }
+.helm .tacline, .helm .cam-pill { background: var(--plate); box-shadow: var(--plate-ring); }
+.helm .tacline i { opacity: 1; color: var(--on-plate-2); }
+#hud .chart .legend { background: var(--plate); box-shadow: var(--plate-ring); }
+.goal-line { background: var(--plate); box-shadow: var(--plate-ring); }
+.goal-line .gl-lbl { color: var(--gold-light); }
+.mission-brief { background: var(--plate); }
+
+/* sizes: 13 px minimum, keys 12 px */
+.journal li .j-when { font-size: max(0.85em, var(--fs-min)); }
+.journal .j-foot { font-size: max(0.9em, var(--fs-min)); }
+.journal-layer .kc, .journal .kc { color: var(--ink); background: #f5e9c9; border-color: rgba(42,28,16,0.6); font-size: max(0.92em, var(--fs-key)); }
+.journal .j-x { color: var(--ink); }
+.hint-card .kc, .mate-guide .kc, .goal-line .kc { font-size: max(0.8em, var(--fs-key)); }
+#hud .mission-brief .mb-h { font-size: max(0.85em, var(--fs-min)); }
+#hud .mission-brief .mb-h .kc, #hud .mission-brief .mb-o .kc { font-size: max(0.9em, var(--fs-key)); }
+#hud .mission-brief .mb-w, #hud .mission-brief .mb-more { font-size: max(0.9em, var(--fs-min)); }
+#hud .mission-brief .mb-h { color: var(--gold-light); } #hud .mission-brief .mb-w { color: var(--on-plate-2); } #hud .mission-brief .mb-more { color: var(--on-plate-2); }
+#hud .mission-brief .mb-row.urgent .mb-w { color: var(--bad-light); } #hud .mission-brief .mb-row.ready .mb-w { color: var(--good-light); }
+
+/* title screen: the subtitle on a plate, the menu column on a soft dark backdrop, “Continue” (no save) in solid colour */
+.title-block .sub { display: inline-block; padding: 0.1em 0.9em 0.15em; border-radius: var(--r-pill); background: var(--plate); box-shadow: var(--plate-ring); color: var(--on-plate); }
+.main-menu::before { content: ''; position: absolute; inset: -1.2em -3em -1.2em -2.4em; z-index: -1; pointer-events: none; border-radius: var(--r-l);
+  background: radial-gradient(120% 100% at 20% 50%, rgba(12,8,4,0.82), rgba(12,8,4,0.7) 55%, rgba(12,8,4,0) 100%); }
+.main-menu { isolation: isolate; }
+.mi:disabled { color: #b9a67e; }
+.mi .note { color: var(--on-plate-2); }
+/* key digit at the corner of the ammo / sail glyphs: on its own paper chip, no longer straddling the glyph's rim */
+#hud .helm .glyph .k { background: var(--paper); border-radius: var(--r-s); padding: 0 0.12em; line-height: 1; right: -0.3em; bottom: -0.38em; }
+
+/* ======================================================================================================
+   UI lot C (19/12/2026) — reserved screen zones. No two zones overlap; nothing is placed by case-by-case offsets.
+     level 0  world labels (ship plates): in the scene, kept clear of every zone below (nameplates.js OBSTACLES)
+     level 1  one status pill above the helm bar (.helm .tacline) + the chart legend; goal line top centre (0.95em)
+     level 2  toasts, top left column under the resource band (8.4em), 2 at most
+     level 2b one prompt rail under the top band, fixed order B > F > V on two lines at most (B, then F and V)
+     level 3  the top band (--band-top), one occupant: banner, celebration, shoal alert (topBand.js)
+     level 4  the reward panel, right, full height (rewardPanel.css)
+   Narrow windows (aspect ≤ 3:2 or ≤ 1480 px wide): the band drops under the resource band. The rail keeps clear of the
+   toasts' column (max-width): under ~1200 px, F and V no longer fit side by side and V takes a third line.
+   ====================================================================================================== */
+#ui { --band-top: 3.3em; }
+/* the band needs ≈ 30em between the resource band and the chart: below ~1480 px it drops under the resource band */
+@media (max-aspect-ratio: 3/2), (max-width: 1480px) { #ui { --band-top: 7.9em; } }
+.prompt-rail { position: absolute; left: 50%; top: 3.4em; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 46em);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5em 0.6em; pointer-events: none; }
+.prompt-rail.low { top: 8.5em; }
+.prompt-rail > .prompt.board { order: 1; }
+.prompt-rail > .prompt:not(.board):not(.v-prompt) { order: 3; }
+.prompt-rail > .v-prompt { order: 4; }
+/* B on its own first line; F and V share the second one */
+.prompt-rail::before { content: ''; order: 2; flex-basis: 100%; height: 0; }
+.prompt-rail:has(> .prompt.board.off)::before, .prompt-rail:not(:has(> .prompt.board)):before { display: none; }
+/* V (town assault, landBattle.js) wears the same pill as F and B */
+.prompt-rail > .lb-prompt { position: relative; left: auto; bottom: auto; transform: none; font-family: var(--txt); border-radius: 2em; }
+.prompt-rail > .lb-prompt .key { font-family: var(--sc); font-size: 1em; min-width: 1.7em; height: 1.7em; padding: 0 0.3em; margin: 0; display: inline-grid; place-items: center;
+  border-radius: 0.3em; background: linear-gradient(180deg, #fbe7a6 0%, #e2c070 60%, #c9a24a 100%); color: var(--ink); box-shadow: 0 0.12em 0 #4a3108, 0 0.15em 0.3em rgba(0,0,0,0.4); }
+.prompt-rail > .lb-prompt b { color: var(--bad-ink); }
+body:has(.menu-layer.show) .prompt-rail > .lb-prompt { display: none; }
+/* helm compass (lot C): large enough for its degree numbers and “head to wind” to reach 12 px (24 of its 250 units:
+   128 px at least); it rises above the bar like a binnacle, the status pill steps above it */
+.helm { --cp: max(128px, 7.9em); }
+.helm .compass-wrap { width: var(--cp); height: var(--cp); margin: calc(3.9em - var(--cp)) -0.3em -0.1em; }
+.helm .tacline { bottom: calc(100% + var(--cp) - 4.3em); }
+/* UI lot B: level 4 (reward panel) holds the toasts; the journal counts a message repeated (×2…) */
+.toasts.held { visibility: hidden; }
+.journal .j-n { font-family: var(--sc); font-weight: normal; color: var(--ink-2); margin-left: 0.2em; white-space: nowrap; }
+/* windows under ~1480 px: the key help and the mission reminder rise above the helm compass (lot C made it 128 px),
+   the reminder above the help (it used to overlap it by a few pixels) */
+@media (max-width: 1480px) { #hud .hint { bottom: calc(var(--cp, 128px) + 0.9em); } #hud .mission-brief { bottom: calc(var(--cp, 128px) + 3.6em); } }
+
+/* ======================================================================================================
+   UI lot fit (19/12/2026) — texts inside their boxes (tools/test-fit.mjs)
+   ====================================================================================================== */
+/* short labels and titles never leave one word alone on their last line */
+#ui { text-wrap: pretty; }
+#hud .target .ttype, #hud .target .tname { text-wrap: balance; }
+/* ammunition: the key number on its own disc beside the icon, no longer over it */
+.helm .ammo .glyph { width: auto; padding: 0 0.12em 0 0.04em; display: inline-flex; align-items: center; gap: 0.1em; }
+.helm .ammo .glyph .k { position: static; font-size: max(0.62em, 12px); min-width: 1.2em; height: 1.2em; line-height: 1.2em; border-radius: 50%; text-align: center;
+  font-family: var(--sc); color: var(--ink); background: rgba(42,28,16,0.14); }
+#hud .helm .ammo .glyph.on .k { color: #fff3dc; background: #8e1b1b; }
+.helm .ammorow { gap: 0.15em; }
+.helm .ammo-name { margin-left: 0.15em; white-space: nowrap; }
+/* broadsides: each side named (Port / Starboard), its bar and its state (Ready, 45 %) under the name */
+#hud .helm .cell.guns { width: 13.4em; }
+.helm .row.guns { gap: 0.5em; }
+.helm .rl { align-items: center; gap: 0.3em; min-width: 0; }
+.helm .rl .rcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.08em; }
+.helm .rl-s .rcol { align-items: flex-end; }
+.helm .rl .side { font-family: var(--sc); font-size: max(0.82em, 12px); line-height: 1; color: var(--ink-soft); letter-spacing: 0.02em; }
+.helm .rl .rline { display: flex; align-items: center; gap: 0.25em; width: 100%; }
+.helm .rl .rline .rbar { flex: 1; min-width: 1em; }
+.helm .rl .st { min-width: 0; font-size: max(0.82em, 12px); line-height: 1; white-space: nowrap; }
+/* the reward panel (level 4, right, full height) takes the right of the screen: the chart and the key help step aside */
+#ui:has(.rw-layer.on) #hud .chart, #ui:has(.rw-layer.on) #hud .hint { visibility: hidden; }
+/* journal: the watch and the date never leave the date alone on a line */
+.journal li .j-when { text-wrap: balance; }
+/* lot fit, pass 2: target type and guns on two lines; one column per broadside (name, bar, state), a thin rule
+   between them; unselected ammo keys on an opaque disc (≥ 3:1 against the parchment, digit ≥ 4.5:1) */
+#hud .target .ttype .tt-t, #hud .target .ttype .tt-g { display: block; }
+#hud .helm .ammo .glyph .k { color: #fff3dc; background: #6b4a2a; }
+#hud .helm .ammo .glyph.on .k { color: #fff3dc; background: #8e1b1b; }
+#hud .helm .row.guns { gap: 0; align-items: stretch; }
+#hud .helm .rl { flex: 1; padding: 0 0.35em; }
+#hud .helm .rl-s { border-left: 1px solid rgba(70,42,14,0.45); }
+#hud .helm .rl .rcol { gap: 0.12em; }
+#hud .helm .rl .rbar { flex: none; width: 100%; }
+#hud .helm .rl-p .rcol { align-items: flex-start; }
+#hud .helm .rl { gap: 0.45em; }

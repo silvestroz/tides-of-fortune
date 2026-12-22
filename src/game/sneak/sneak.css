@@ -34,3 +34,16 @@
 .sn-ctx > * { vertical-align: middle; }
 .sn-ctx { text-shadow: 0 1px 2px #000; }
 .sn-ctx::before { content: ''; position: absolute; inset: -.2em 1.5em; background: rgba(18,12,6,.72); border-radius: .8em; z-index: -1; }
+/* Contrast (UI audit lot A): secondary ink, 13 px floor, keys 12 px */
+.sn-lvl { color: var(--ink-2, #4a3420); }
+.sn-tools { color: var(--ink-2, #4a3420); }
+.sn-goalmark { font-size: max(.9em, 13px); }
+.sn-hud .kc { font-size: max(.9em, 12px); }
+
+/* Port lot (19/12/2026): the infiltration offer at a hostile quay — shared inks, rimmed choices, 13 px floor, focus */
+.sn-screen .lb-sheet { color: var(--ink); }
+.sn-screen .lb-sheet .sub, .sn-screen .lb-ch span { color: var(--ink-2); }
+.sn-screen .lb-ch { color: var(--ink); border-color: rgba(74,52,32,0.85); background: rgba(255,246,220,0.6); }
+.sn-screen .lb-ch:hover { border-color: #4a3108; }
+.sn-screen .lb-ch span { font-size: max(0.9em, 13px); }
+.sn-screen button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

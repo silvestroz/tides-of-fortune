@@ -1,29 +1,32 @@
 // Unified event messages: hierarchical toasts + central banner + journal (J).
-// Every 'notify' goes through Toasts.push(text, kind, opts):
-//   kind  'info' | 'good' | 'bad' | 'major'  ('warn' → 'bad'); opts.major = true or a text match (war, promotion,
-//         Top 10 captain sighted/defeated, alliance, treaty…) promotes a message to the central banner.
+// Every 'notify' goes through Toasts.push(text, kind, opts), routed by level (messages.js: 1 journal, 2 toast,
+// 3 top band; levelOf also reads the old flags and MAJOR_RX):
+//   kind  'info' | 'good' | 'bad' | 'major'  ('warn' → 'bad'): the tone; opts.level 1 | 2 | 3 (opts.major / a text
+//         match — war, promotion, Top 10 captain sighted/defeated, alliance, treaty… — mean level 3).
 //   opts.key  coalescing key: a new message with the same key replaces the visible one (hit reports, wind gauge);
 //         identical texts are grouped (“×3”) instead of stacking.
 //   opts.topic  icon override: 'wind' | 'weather' | 'diplomacy' | 'rumour' | 'gold' | 'combat' | 'crew' | 'shoal'
 //               | 'lord' | 'rank' | 'treasure' (otherwise guessed from the text).
-//   opts.logOnly  journal only, no toast (low-stakes news, echoes of what the HUD already shows)
+//   opts.level 1 (was logOnly)  journal only, no toast (low-stakes news, echoes of what the HUD already shows)
 //   opts.echo  name of the event this message reports ('career:promote'…): when game.hud.celebrations covers it, the
 //              celebration shows the news (with this text) and the message goes to the journal only
 //   opts.defer 'prologue'  held back while the guided prologue runs (notifyRules.inPrologue), shown a few seconds
 //               after it ends (world news: wars, alliances, convoys)
-// Queue: at most MAX visible toasts (2; MAX_FROZEN in ?frozen screenshots), the rest waits; lifetime by importance;
-// an info still waiting after QUEUE_STALE ms is dropped from the screen (it stays in the journal).
+// Queue: at most MAX visible toasts (2; MAX_FROZEN in ?frozen screenshots), the rest waits; lifetime by tone (LIFE,
+// messages.js: info 4 s, good 5 s, bad 6 s); an info still waiting after QUEUE_STALE ms is dropped from the screen (it
+// stays in the journal). Identical texts are grouped (×2…) on screen and in the journal. While a level-4 panel is up
+// (topBand.suspended) the toasts are held: hidden, their clocks stopped, nothing new shown.
 // Toasts carry no ship's-bell line on screen (the journal keeps it); every toast is fully opaque (no fading stack).
-// Banner: one at a time, under the goal line at the top (never over the ships); #hud gets .banner-on meanwhile so
-// the F / B prompts step down below it. It waits while a celebration holds the top (celebrations.topBusy).
+// Banner: one at a time, in the top band (topBand.js: under the goal line, never over the ships; the prompt rail steps
+// under it), in the band's one queue shared with the celebrations (oldest first); held under the shoal alert and level 4.
 // Journal: the last 60 messages with ship's-bell time and date, opened with J at sea (Esc / J close).
 // API: new Toasts(game, hudEl) · push(text, kind, opts) · update(real) · journal.open()/close()/toggle()
 import { isKey } from '../core/keys.js';
 import { TOAST_ART } from './paintedIcons.js';
 import { inPrologue } from '../game/notifyRules.js';
+import { LIFE, LEVEL, levelOf } from './messages.js';
 
-const MAX = 2, MAX_FROZEN = 2, LOG_N = 60, QUEUE_STALE = 6000, DEFER_AFTER = 4000;
-const LIFE = { info: 3200, good: 4600, bad: 5600, major: 4200 };
+const MAX = 2, MAX_FROZEN = 2, LOG_N = 60, QUEUE_STALE = 6000, DEFER_AFTER = 4000, LOG_GROUP = 60000;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---- painted icons (paintedIcons.js): one per message topic ----
@@ -41,7 +44,6 @@ const TOPIC_RX = [
   ['crew', /\bm[ae]n\b|sailor|crew|mutin|desert|picked up/i],
   ['combat', /\bshots?\b|broadside|strikes? her colours|sinks|\bmast|dismasted|magazine|board|\bhits?\b/i],
 ];
-const MAJOR_RX = /^war!|^alliance:|promoted to the rank|black sail|is defeated!|^peace signed|^mutiny!|^dismasted!|our ship is going down/i;
 
 export class Toasts {
   constructor(game, hudEl) {
@@ -74,15 +76,13 @@ export class Toasts {
     }
     if (kind === 'warn') kind = 'bad';
     if (!LIFE[kind]) kind = 'info';
-    const major = kind === 'major' || opts.major || MAJOR_RX.test(text);
+    const level = levelOf(text, kind, opts), major = level === LEVEL.BAND;
     const tone = kind === 'major' ? (opts.tone || 'good') : kind;
+    if (kind === 'major') kind = tone === 'bad' ? 'bad' : 'good';   // a level-3 text that falls back to a toast
     const topic = this._topic(text, tone, opts.topic);
-    const g = this.game;
-    this.log.unshift({ text, kind: major ? 'major' : kind, topic, bell: opts.bell || '', date: g.state?.date ? { ...g.state.date } : null });
-    if (this.log.length > LOG_N) this.log.length = LOG_N;
-    this.journal.dirty = true;
-    if (opts.logOnly) return null;   // journal only: the screen already shows it (target card, gauges…) or it can wait
-    const cel = g.hud?.celebrations;
+    this._log(text, major ? 'major' : kind, topic, opts.bell || '');
+    if (level === LEVEL.LOG) return null;   // journal only: the screen already shows it (target card, gauges…) or it can wait
+    const cel = this.game.hud?.celebrations;
     if (opts.echo && cel?.covers(opts.echo)) { cel.take(opts.echo, text); return null; }   // the celebration tells it
     if (major) { this._banner(text, tone, topic); return null; }
     // group duplicates / coalesce by key
@@ -101,11 +101,19 @@ export class Toasts {
     return this._show(item);
   }
   // journal only (no toast): flying resource gains already animate on screen
-  record(text, kind = 'good', topic = 'gold') {
-    const g = this.game;
-    this.log.unshift({ text, kind, topic, bell: '', date: g.state?.date ? { ...g.state.date } : null });
-    if (this.log.length > LOG_N) this.log.length = LOG_N;
+  record(text, kind = 'good', topic = 'gold') { this._log(text, kind, topic, ''); }
+  // one journal line; the same text again within LOG_GROUP ms is counted (×2…) on the line already there
+  _log(text, kind, topic, bell) {
+    const g = this.game, t = performance.now(), top = this.log[0];
+    if (top && top.text === text && t - (top.t || 0) < LOG_GROUP) { top.n = (top.n || 1) + 1; top.t = t; top.bell = bell || top.bell; }
+    else {
+      this.log.unshift({ text, kind, topic, bell, n: 1, t, date: g.state?.date ? { ...g.state.date } : null });
+      if (this.log.length > LOG_N) this.log.length = LOG_N;
+    }
+    this.journal.dirty = true;
   }
+  // the band's queue (topBand.js): arrival time of the next banner, null when none waits
+  get headT() { return this.bq.length ? this.bq[0]._t : null; }
   _evictInfo() {   // make room for a waiting important message by retiring the oldest info early
     const imp = this.queue.find(t => t.kind !== 'info'); if (!imp) return;
     const old = this.live.find(t => t.kind === 'info' && !t.out);
@@ -125,36 +133,40 @@ export class Toasts {
   }
   _banner(text, tone, topic) {
     if (this.bq.some(b => b.text === text) || (this._bOn && this._bText === text)) return;
-    this.bq.push({ text, tone, topic });
+    this.bq.push({ text, tone, topic, _t: performance.now() });
   }
   update() {
-    const now = performance.now();
+    const now = performance.now(), dt = now - (this._uLast || now); this._uLast = now;
+    const band = this.game.hud?.band, susp = !!band?.suspended;
+    // level 4 up: the toasts are held (hidden, clocks stopped), nothing new is shown
+    if (susp !== !!this._susp) { this._susp = susp; this.stack.classList.toggle('held', susp); }
+    if (susp) { for (const t of this.live) t.t0 += dt; for (const t of this.queue) t.q0 += dt; }
     // toasts: age, fade, refill from the queue
     for (const t of this.live) {
-      if (t.out || this.keep) continue;
+      if (t.out || this.keep || susp) continue;
       if (now - t.t0 > t.life) { t.out = true; t.el.classList.add('out'); setTimeout(() => t.el.remove(), 520); }
     }
     this.live = this.live.filter(t => !t.out || t.el.isConnected);
     if (!this.keep) this.queue = this.queue.filter(t => t.kind !== 'info' || now - t.q0 < QUEUE_STALE);
     const vis = this.live.filter(t => !t.out).length;
-    if (vis < this.max && this.queue.length) this._show(this.queue.shift());
+    if (vis < this.max && this.queue.length && !susp) this._show(this.queue.shift());
     // world news held back during the prologue: released a few seconds after it ends
     if (this.later.length) {
       if (inPrologue(this.game)) this._laterT = now + DEFER_AFTER;
       else if (now > this._laterT) for (const l of this.later.splice(0)) this.push(l.text, l.kind, l.opts);
     }
     // banner: one at a time
-    if (this._bOn && !this.keep && now > this._bT) { this._bOn = false; this.banner.className = 'banner off'; this._bGap = now + 450; this.hudEl?.classList.remove('banner-on'); }
-    if (!this._bOn && this.bq.length && now > (this._bGap || 0) && !this.game.hud?.celebrations?.topBusy) {
+    // the shoal alert or a level-4 panel takes the top band: the banner is held meanwhile, its clock stopped
+    if (this._bOn) { const held = !!band?.alertOn || susp; this.banner.classList.toggle('held', held); if (held) this._bT += dt; }
+    if (this._bOn && !this.keep && now > this._bT) { this._bOn = false; this.banner.className = 'banner off'; band?.release('banner'); }
+    if (!this._bOn && this.bq.length && (band ? band.mayShow('banner') : true)) {
       const b = this.bq.shift();
       this._bOn = true; this._bText = b.text; this._bT = now + LIFE.major + Math.min(1800, b.text.length * 20);
-      this.hudEl?.classList.add('banner-on');
       const [head, ...rest] = splitHead(b.text);
       this.banner.innerHTML = `<div class="b-inner tof-parch"><i class="b-orn l"></i><span class="b-ico">${TOAST_ICONS[b.topic] || TOAST_ICONS.major}</span>
         <div class="b-txt"><div class="b-head">${esc(head)}</div>${rest.length ? `<div class="b-sub">${esc(rest.join(' '))}</div>` : ''}</div><i class="b-orn r"></i></div>`;
       this.banner.className = `banner on ${b.tone}`;
-      // the prompts step under it (--bh on the prompts themselves: on #hud it restyled the whole HUD, see hud.css)
-      requestAnimationFrame(() => { const h = `${this.banner.offsetHeight || 0}px`; for (const p of this.hudEl?.querySelectorAll('.prompt') || []) p.style.setProperty('--bh', h); });
+      band?.claim('banner', this.banner);   // the prompt rail steps under it (topBand.js)
       this.game.audio?.play?.('ui:page');
     }
   }
@@ -197,7 +209,7 @@ class Journal {
     const L = this.toasts.log;
     const fmtD = d => d ? `${d.day}/${d.month}/${d.year}` : '';
     const rows = L.length ? L.map(m => `<li class="${m.kind}"><span class="j-ico">${TOAST_ICONS[m.topic] || TOAST_ICONS[m.kind]}</span>
-      <span class="j-txt">${esc(m.text)}</span><span class="j-when">${esc(m.bell)}${m.bell && m.date ? ' · ' : ''}${fmtD(m.date)}</span></li>`).join('')
+      <span class="j-txt">${esc(m.text)}${m.n > 1 ? ` <b class="j-n">×${m.n}</b>` : ''}</span><span class="j-when">${esc(m.bell)}${m.bell && m.date ? ' · ' : ''}${fmtD(m.date)}</span></li>`).join('')
       : '<li class="empty">Nothing to log for now.</li>';
     this.el.innerHTML = `<div class="journal tof-parch"><h2>Ship’s journal</h2><div class="j-lede">The latest news from aboard, newest first</div>
       <ul>${rows}</ul><div class="j-foot"><span class="kc">J</span> or <span class="kc">Esc</span> closes the journal</div>

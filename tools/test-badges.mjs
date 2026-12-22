@@ -86,7 +86,7 @@ ok('prizes: bronze at the 8th, celebrated once with its seal, journaled, saved; 
   assert.strictEqual(g.cel.calls.length, 1);
   assert.deepStrictEqual({ ...g.cel.calls[0], icon: !!g.cel.calls[0].icon }, { tier: 'bronze', name: 'Broadside Master', line: '', icon: true });
   assert.deepStrictEqual(evs(g, 'badge:earned').map(e => [e.id, e.tier]), [['broadside', 'bronze']]);
-  assert.ok(evs(g, 'notify').some(e => e.logOnly && /Bronze badge: Broadside Master/.test(e.text)), 'journaled');
+  assert.ok(evs(g, 'notify').some(e => (e.level === 1 || e.logOnly) && /Bronze badge: Broadside Master/.test(e.text)), 'journaled');
   assert.strictEqual(JSON.parse(mem.get(BADGE_KEY)).earned.broadside.tier, 1);
   g.kill({ type: 'sloop' });
   assert.strictEqual(g.cel.calls.length, 1, 'not celebrated again');

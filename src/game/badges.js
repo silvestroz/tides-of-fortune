@@ -267,7 +267,7 @@ export class Badges {
     if (quiet) return;
     const cel = g.hud?.celebrations;
     const text = `${cap(tierName)} badge: ${b.name}.${title ? ` New title: ${cap(title)}${worn ? ', now your nickname' : ' (Ledger, L)'}.` : ''}`;
-    g.events.emit('notify', { text, kind: b.mock ? 'info' : 'good', topic: 'rank', ...(cel?.on ? { logOnly: true } : {}) });
+    g.events.emit('notify', { text, kind: b.mock ? 'info' : 'good', topic: 'rank', ...(cel?.on ? { level: 1 } : {}) });
     cel?.badge?.({ tier: tierName, name: b.name, line: title ? cap(title) : '', icon: badgeIcon(b.id) });
   }
 

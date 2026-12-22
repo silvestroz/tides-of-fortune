@@ -1,6 +1,6 @@
 // HUD lives in DOM inside game.uiRoot (#ui). Shows: compass + wind, speed/sail setting, hull/sails/crew,
 // broadside reload, gold/date, notifications (listens to 'notify'), minimap.
-// API: hud.update(dt), hud.notify(text, kind), hud.show(bool)
+// API: hud.update(dt), hud.notify(text, kind, opts), hud.message(level, text, opts) (messages.js), hud.show(bool)
 // Extended API:
 //   hud.showMenu(screen='title'|'captain'|'settings'|'controls'|'pause'), hud.menu (Menu)
 //   hud.minimap (Minimap; .range metres), hud.compass (Compass)
@@ -29,12 +29,15 @@ import { ResourceBar } from './resourceBar.js';
 import { ShoalAlert } from './shoalAlert.js';
 import { MissionBrief } from './missionBrief.js';   // reminder of the missions under way (bottom right)
 import { Hints } from './hints.js';   // onboarding: contextual hints + early-career goals
+import { Rewards } from './rewards.js';   // reward panel: collector (the panel itself is loaded at the first reward)
 import { Celebrations } from './celebrations.js';   // celebrations of successes, dark signatures of misfortunes
 import { flagSVG, factionColor } from './flags.js';
 import { relation } from '../combat/factions.js';
 import { threatOf } from '../data/seaZones.js';   // sea tiers: threat pill
 import { isAssist } from '../data/assist.js';   // “Assisted” mode: “Auto” broadsides, “Cease fire” reminder
 import { reducedMotion } from '../core/motion.js';
+import { TopBand } from './topBand.js';
+import { LEVEL } from './messages.js';
 import { MONTHS, fmtInt, fmtNum, shipDesc, shipType, theShip, ofShip, pointOfSail } from '../core/i18n.js';
 
 const AMMO_NAMES = { round: 'Round shot', chain: 'Chain shot', grape: 'Grapeshot' };
@@ -109,8 +112,8 @@ export class HUD {
               <span class="glyph" data-a="round">${ICONS.round}<span class="k">1</span></span>
               <span class="glyph" data-a="chain">${ICONS.chain}<span class="k">2</span></span>
               <span class="glyph" data-a="grape">${ICONS.grape}<span class="k">3</span></span></span><span class="ammo-name">Round shot</span></div>
-            <div class="row guns"><span class="rl rl-p" title="Port broadside">${kc('KeyQ', 'kc sm')}<span class="rbar"><i></i></span><span class="st">ready</span></span>
-              <span class="rl rl-s" title="Starboard broadside"><span class="st">ready</span><span class="rbar"><i></i></span>${kc('KeyE', 'kc sm')}</span></div>
+            <div class="row guns"><span class="rl rl-p" title="Port broadside">${kc('KeyQ', 'kc sm')}<span class="rcol"><span class="side">Port</span><span class="rbar"><i></i></span><span class="st">ready</span></span></span>
+              <span class="rl rl-s" title="Starboard broadside"><span class="rcol"><span class="side">Starboard</span><span class="rbar"><i></i></span><span class="st">ready</span></span>${kc('KeyE', 'kc sm')}</span></div>
           </div>
           <div class="cell acts tof-parch">
             <span class="act a-rep off" title="Emergency repairs"><span class="kc sm">R</span><span class="al">Repair</span></span>
@@ -125,16 +128,24 @@ export class HUD {
         <div class="gauge"><span class="lbl">Sails</span><span class="track"><span class="fill sails"></span><span class="ticks"></span></span><span class="val t-s"></span></div>
         <div class="gauge"><span class="lbl">Men</span><span class="track"><span class="fill crew"></span><span class="ticks"></span></span><span class="val t-c"></span></div>
         <div class="meta"><span class="t-d"></span><span class="t-b"></span></div>`)}
+      <div class="prompt-rail">
       <div class="prompt board off tof-parch"><span class="key">B</span><span><b>Board her!</b> <span class="bname"></span></span><span class="bdist"></span></div>
       <div class="prompt off tof-parch"><span class="key">F</span><span><span class="pto">Enter</span> <b class="pname">port</b></span><span class="dist"></span><span class="pmis"></span></div>
+      </div>
       <div class="hint"><span class="kc">M</span> map <span class="kc">J</span> journal <span class="kc">L</span> ledger <span class="kc">I</span> hold <span class="kc">P</span> picture <span class="kc">Esc</span> options</div>`;
     root.appendChild(el);
     this.res = new ResourceBar(game, el);
+    this.rail = el.querySelector('.prompt-rail');   // prompt rail B > F > V (the V prompt is added by landBattle.js)
+    this.band = new TopBand(game, el);       // the top band: one level-3 occupant at a time, the rail under it
     this.toasts = new Toasts(game, el);   // unified event messages + banner + journal (J)
     this.shoal = new ShoalAlert(game, el);  // shoal warning (depth under the keel)
     this.missions = new MissionBrief(game, el);   // discreet reminder of the missions under way (missionBrief.js)
     this.hints = new Hints(game, el);       // onboarding: hint card (bottom left) + goal line (top centre)
+    game.rewards = this.rewards = new Rewards(game);
     this.celebrations = new Celebrations(game, el);
+    // the top band's one queue: banners and celebrations, oldest first (topBand.js)
+    this.band.source('banner', () => this.toasts.headT);
+    this.band.source('cel', () => this.celebrations.headT, { ownGap: true });
     const q = s => el.querySelector(s);
     this.$ = {
       flag: q('.ledger-strip .flagwrap'), name: q('.ledger-strip .shipname'), cls: q('.ledger-strip .shipclass'), gold: q('.ledger-strip .gv'), date: q('.ledger-strip .date'),
@@ -157,7 +168,7 @@ export class HUD {
 
     // ---- events ----
     const ev = game.events;
-    ev.on('notify', d => this.notify(d?.text ?? String(d), d?.kind || 'info', { major: d?.major, key: d?.key, topic: d?.topic, tone: d?.tone, defer: d?.defer, logOnly: d?.logOnly, echo: d?.echo }));
+    ev.on('notify', d => this.notify(d?.text ?? String(d), d?.kind || 'info', { level: d?.level, major: d?.major, key: d?.key, topic: d?.topic, tone: d?.tone, defer: d?.defer, logOnly: d?.logOnly, echo: d?.echo }));
     ev.on('cannon:hit', d => this._onHit(d));
     // sinkings: only ours and those of ships we fight or escort (third parties: no message); surrenders are
     // reported once, by combat.strike; entering a port opens the port screen (no “Anchor dropped” echo)
@@ -181,6 +192,8 @@ export class HUD {
   showMenu(screen = 'title') { this.menu.open(screen); }
   celebrate(level, opts) { return this.celebrations.celebrate(level, opts); }
 
+  // one message at a level (messages.js: 1 journal, 2 toast, 3 top band); same as emitting 'notify' with `level`
+  message(level, text, opts = {}) { this.game.events.emit('notify', { kind: 'info', ...opts, text, level }); }
   notify(text, kind = 'info', opts = {}) {
     if (!text) return null;
     return this.toasts.push(text, kind, { bell: shipsBells(this.game.sky?.timeOfDay), ...opts });
@@ -204,9 +217,10 @@ export class HUD {
         const part = Object.entries(a.parts).sort((x, y) => y[1] - x[1])[0]?.[0] || 'hull';
         const W = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
         const balls = a.n > 1 ? `${W[a.n] || a.n} shots` : 'One shot';
-        // our hits: journal only (the target card shows the damage); hits taken: one coalesced toast
-        if (a.kind === 'bad') this.notify(`${balls} ${ofShip(a.d.attacker)} hit${a.n > 1 ? '' : 's'} ${PART_ART[part]}!`, 'bad', { key: 'hit-in' });
-        else this.notify(`${balls} hit${a.n > 1 ? '' : 's'} ${a.d.target ? `the ${PART_NAMES[part]} ${ofShip(a.d.target)}` : 'their target'}.`, 'good', { logOnly: true });
+        // journal only both ways (UI lot B, no news twice): our hits show on the target card, the hits taken on our
+        // hull / sails / men gauges (and the screen shakes)
+        if (a.kind === 'bad') this.notify(`${balls} ${ofShip(a.d.attacker)} hit${a.n > 1 ? '' : 's'} ${PART_ART[part]}!`, 'bad', { level: LEVEL.LOG, key: 'hit-in' });
+        else this.notify(`${balls} hit${a.n > 1 ? '' : 's'} ${a.d.target ? `the ${PART_NAMES[part]} ${ofShip(a.d.target)}` : 'their target'}.`, 'good', { level: LEVEL.LOG });
       }, 650);
     }
     a.n++; a.dmg += d.damage || 0; a.parts[d.part || 'hull'] = (a.parts[d.part || 'hull'] || 0) + 1;
@@ -230,19 +244,20 @@ export class HUD {
     }
   }
 
-  // The prompts sit top centre, the resource band top left: when a centred prompt would reach the band (a narrow
-  // window, a long port name or mission), both prompts step under it (.prompt.low, hud.css), and the celebrations
-  // under them (celebrations.js). One layout read, when the prompts change (see update) — never every frame.
+  // The prompt rail sits top centre, the resource band top left: when the rail would reach the band (a narrow window,
+  // a long port name or mission), the whole rail steps under it (.prompt-rail.low, hud.css); the top band (topBand.js)
+  // keeps it under its occupant. One layout read, when the prompts change (see update) — never every frame.
   _fitPrompts() {
-    const band = this.res?.el, shown = [this.$.prompt, this.$.bprompt].filter(el => !el.classList.contains('off'));
+    const band = this.res?.el, rail = this.rail;
     let low = false;
-    if (band && shown.length) {
-      const right = band.getBoundingClientRect().right, em = parseFloat(getComputedStyle(this.$.prompt).fontSize) || 13;
-      low = shown.some(el => innerWidth / 2 - el.offsetWidth / 2 < right + em);
+    if (band && rail && rail.querySelector('.prompt:not(.off)')) {
+      const right = band.getBoundingClientRect().right, em = parseFloat(getComputedStyle(rail).fontSize) || 13;
+      low = innerWidth / 2 - rail.offsetWidth / 2 < right + em;
     }
     if (low === !!this._promptLow) return;
     this._promptLow = low;
-    for (const el of shown) el.classList.toggle('low', low);
+    rail?.classList.toggle('low', low);
+    this.band?.layout();
   }
 
   _set(key, el, value, prop = 'textContent') {
@@ -270,6 +285,7 @@ export class HUD {
   update(dt) {
     this.menu.update?.(dt);
     this.hints?.update();   // onboarding: runs even with the HUD hidden (goals tracked in port); the card is suspended there
+    this.rewards?.update();
     this.celebrations?.update();   // shown in port and on the captivity sheets too, where the HUD is hidden
     if (!this.visible) return;
     const g = this.game, p = g.player, st = g.state || {};
@@ -354,7 +370,7 @@ export class HUD {
       const key = parts.map(x => x.join(':')).join('|');
       if (this._cache.tac !== key && this.$.tac) {
         this._cache.tac = key; this.$.tac.hidden = !parts.length;
-        this.$.tac.innerHTML = parts.map(([c, t]) => `<span class="${c}">${t}</span>`).join('<i>·</i>');
+        this.$.tac.innerHTML = parts.map(([c, t]) => `<span class="tl-${c}">${t}</span>`).join('<i>·</i>');
       }
       // gaining / losing the weather gauge: one message, from combat._gaugeNote (hysteresis, fighting foe only)
     }
@@ -390,8 +406,7 @@ export class HUD {
     if (nv?.village && nv.dist < (np?.dist ?? Infinity)) np = { port: nv.village, dist: nv.dist };
     const near = np?.port && np.dist < 400 && g.mode === 'sail' && !this.menu.isOpen;
     this._nearPort = near ? np : null;
-    const low = this._promptLow ? ' low' : '';   // narrow window or long name: under the resource band (_fitPrompts)
-    this._set('pOff', this.$.prompt, near ? `prompt tof-parch${low}` : 'prompt tof-parch off', 'className');
+    this._set('pOff', this.$.prompt, near ? 'prompt tof-parch' : 'prompt tof-parch off', 'className');
     if (near) {
       // “Enter Havana”, “Land at The Mangroves”: a verb of its own for villages
       const nm = np.port.name || '', vil = !!np.port.village;
@@ -405,13 +420,14 @@ export class HUD {
     // ---------- boarding prompt ----------
     let bh = g.mode === 'sail' && !this.menu.isOpen ? g.combat?.boardHint : null;
     if (bh && (!bh.ship || bh.ship.alive === false || bh.ship.sinking || bh.ship.sunk)) bh = null;   // stale hint (paused frame)
-    this._set('bOff', this.$.bprompt, bh ? (bh.inReach ? `prompt board ready tof-parch${low}` : `prompt board tof-parch${low}`) : 'prompt board tof-parch off', 'className');
+    this._set('bOff', this.$.bprompt, bh ? (bh.inReach ? 'prompt board ready tof-parch' : 'prompt board tof-parch') : 'prompt board tof-parch off', 'className');
     if (bh) {
       this._set('bname', this.$.bname, bh.ship.name);
       this._set('bdist', this.$.bdist, bh.inReach ? 'ready' : `close in to board · ${fmtInt(bh.dist)} m`);
     }
     // the prompts are measured again only when one appears, changes port or ship, or the window changes width
-    const sig = `${near ? `${np.port.name}|${this.$.pmis.textContent}` : ''}|${bh ? `${bh.ship.name}|${bh.inReach}` : ''}|${innerWidth}`;
+    const vp = g.landBattle?.prompt, vk = vp && !vp.classList.contains('off') ? vp.textContent : '';
+    const sig = `${near ? `${np.port.name}|${this.$.pmis.textContent}` : ''}|${bh ? `${bh.ship.name}|${bh.inReach}` : ''}|${vk}|${innerWidth}`;
     if (sig !== this._promptSig) { this._promptSig = sig; this._fitPrompts(); }
 
     // ---------- target card ----------
@@ -435,7 +451,12 @@ export class HUD {
         this._cache.tShip = best;
         this.$.tflag.innerHTML = flagSVG(best.faction, { w: 42, h: 28 });
         this.$.tname.textContent = best.name && best.name !== 'Unnamed' ? best.name : 'Unknown ship';
-        this.$.ttype.textContent = `${shipDesc(best.faction, best.type, true)} · ${best.guns ?? '?'} guns`;
+        // type and guns: the gun count never leaves “guns” alone on a line (no-break space, balanced lines)
+        // type and guns on two lines of their own (“Spanish frigate” / “28 guns”), never a word alone
+        const tt = document.createElement('span'), tg = document.createElement('span');
+        tt.className = 'tt-t'; tt.textContent = shipDesc(best.faction, best.type, true);
+        tg.className = 'tt-g'; tg.textContent = `${best.guns ?? '?'}\u00a0guns`;
+        this.$.ttype.replaceChildren(tt, tg);
         this.$.target.querySelector('.inner').style.boxShadow = `inset 0.3em 0 0 ${factionColor(best.faction)}, inset 0 0 1.4em rgba(110,66,18,0.55)`;
       }
       const f = [clamp01(best.hull / (best.hullMax || 1)), clamp01(best.sails ?? 1), clamp01((best.crew ?? 0) / (best.crewMax || 1))];

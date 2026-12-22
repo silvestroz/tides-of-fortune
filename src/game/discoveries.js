@@ -325,7 +325,7 @@ export class Discoveries {
     const ev = { kind: e.kind, region: this._region(e.x, e.z), tier, gold: got.gold, goods: got.goods, food: got.food, men: got.men, piece: got.piece, reveal: got.reveal,
       hull: got.hull, title, sub, icon: E.icon, celebrate };
     g.events.emit('encounter:resolved', ev);
-    g.events.emit('notify', { text, kind: celebrate ? 'good' : 'info', topic: e.kind === 'castaways' ? 'crew' : e.kind === 'bottle' ? 'treasure' : 'gold', ...(celebrate ? { echo: 'encounter:resolved' } : { logOnly: !!got.piece }) });
+    g.events.emit('notify', { text, kind: celebrate ? 'good' : 'info', topic: e.kind === 'castaways' ? 'crew' : e.kind === 'bottle' ? 'treasure' : 'gold', ...(celebrate ? { echo: 'encounter:resolved' } : { level: got.piece ? 1 : 2 }) });
     if (got.piece) g.fortune?.addMapPiece?.(1, true);   // after our note: the piece is told by its own message and celebration
     return ev;
   }
