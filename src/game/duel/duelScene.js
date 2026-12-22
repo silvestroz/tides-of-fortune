@@ -76,8 +76,8 @@ export class DuelSystem {
     this._buildTrailMats();
     this._buildHUD();
     if (wantGLBCaptain(game)) this.preloadModel();
-    // guns speak: a boarding may follow. The two crews' figures are fetched now, the enemy captain at the grapnels
-    if (wantSculptCaptain(game)) game.events.on('cannon:shot', () => { if (!this._asked) { this._asked = true; this.prepare(); } });
+    // the player's guns speak (not those of the title screen's or of other people's fights): a boarding may follow. The two crews' figures are fetched now, the enemy captain at the grapnels
+    if (wantSculptCaptain(game)) game.events.on('cannon:shot', ({ ship } = {}) => { if (!this._asked && ship?.isPlayer && game.mode === 'sail') { this._asked = true; this.prepare(); } });
   }
 
   // A/B: GLB captains (?captain=glb / settings.duelModel='glb'); resolves when the model is parsed (no-op otherwise)

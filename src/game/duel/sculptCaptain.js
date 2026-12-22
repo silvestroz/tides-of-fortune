@@ -12,7 +12,8 @@ import * as THREE from 'three';
 import { QUALITY } from '../../core/constants.js';
 import { weaveTex, leatherTex, skinTex } from './textures.js';
 
-export const wantSculptCaptain = game => !['drawn', 'glb'].includes(game?.params?.get?.('captain')) && typeof DecompressionStream !== 'undefined';
+export const wantSculptCaptain = game => !['drawn', 'glb'].includes(game?.params?.get?.('captain')) && typeof DecompressionStream !== 'undefined'
+  && location.protocol !== 'file:';   // the single offline file has no data/ beside it: the drawn figures
 export const SCULPT_IDS = ['player', 'crew', 'spanish', 'english', 'french', 'dutch', 'pirate'];
 
 const _models = {}, _loads = {};
