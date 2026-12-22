@@ -141,20 +141,22 @@ if (process.argv.includes('--browser')) {
     clear(); p.teleport(fr.x - 400, fr.z, 0); g.combat.setTrafficTarget(0); step(600);
     out.lordsAtStart = g.ships.filter(s => s.lordId).length;
     out.lairs = Object.values(g.state.lords).map(e => e.lair);
+    // (12 steps: a ship far off thinks one frame in several, ship.js)
     // pirate raiding corvette (class III) off the boundary: it chases the player on the routes, gives up in guarded waters
     clear();
     const edge = { x: fr.x - 1800, z: fr.z - 1800 };   // trade routes, ~550 m beyond the boundary (radius 2,000 m)
     p.teleport(edge.x, edge.z, -Math.PI / 2);
     out.edgeTier = zs.tierAt(edge.x, edge.z);
     const f = g.combat.spawnAI({ type: 'raider', faction: 'pirate', role: 'pirate', x: edge.x - 350, z: edge.z - 350, heading: Math.PI / 2, name: 'Essai' });
-    f.ai._scanT = 0; step(3);
+    f.ai._scanT = 0; step(12);
     out.chaseOutside = f.ai.target === p;
+    out.why = { target: f.ai.target?.name || null, state: f.ai.state, scanT: f.ai._scanT, crew: f.crew, hull: f.hull / f.hullMax, d: Math.hypot(f.position.x - p.position.x, f.position.z - p.position.z), pCrew: p.crew, pHull: p.hull / p.hullMax, pAlive: p.alive, hostile: g.combat.isHostile(f, p), forbids: zs.forbids(f, p.position.x, p.position.z, p), discreet: p.discreetUntil, time: g.time, ships: g.ships.map(s => s.name) };
     // the player crosses the boundary, the corvette stays 400 m from him (in range): it gives up
     p.teleport(fr.x - 700, fr.z - 300, -Math.PI / 2); out.insideTier = zs.tierAt(p.position.x, p.position.z);
-    f.teleport(p.position.x - 300, p.position.z - 260, Math.PI / 2); f.ai._scanT = 0; step(3);
+    f.teleport(p.position.x - 300, p.position.z - 260, Math.PI / 2); f.ai._scanT = 0; step(12);
     out.chaseInside = f.ai.target === p;
     out.breakToast = [...document.querySelectorAll('.toast, .toasts *')].some(e => /gives up following you/.test(e.textContent || '')) || g.hud?.toasts?.journal?.some?.(j => /gives up/.test(j.text || j));
-    f.lastAttacker = p; f.lastHitT = g.time; f.ai._scanT = 0; step(3);
+    f.lastAttacker = p; f.lastHitT = g.time; f.ai._scanT = 0; step(12);
     out.provoked = f.ai.target === p;
     return out;
   });
@@ -168,7 +170,7 @@ if (process.argv.includes('--browser')) {
   const pir = a => a.filter(s => s.role === 'pirate').length / Math.max(1, a.length);
   chk(pir(pe) > pir(gu), `pirates : ${Math.round(pir(gu) * 100)} % en eaux gardées, ${Math.round(pir(pe) * 100)} % en mers périlleuses`);
   chk(r.lordsAtStart === 0, `aucun capitaine du Top 10 devant Fort Royal après 20 s (repaires : ${r.lairs.join(', ')})`);
-  chk(r.edgeTier === 2 && r.insideTier === 1 && r.chaseOutside && !r.chaseInside, `corvette de course pirate : chasse sur les routes (niveau ${r.edgeTier}, ${r.chaseOutside}), renonce en eaux gardées (niveau ${r.insideTier}, ${!r.chaseInside})`);
+  chk(r.edgeTier === 2 && r.insideTier === 1 && r.chaseOutside && !r.chaseInside, `corvette de course pirate : chasse sur les routes (niveau ${r.edgeTier}, ${r.chaseOutside}), renonce en eaux gardées (niveau ${r.insideTier}, ${!r.chaseInside})${r.chaseOutside ? '' : ' ' + JSON.stringify(r.why)}`);
   chk(r.provoked, `corvette de course touchée en eaux gardées : riposte (${r.provoked})`);
   chk(!errors.length, `console : ${errors.length ? errors.slice(0, 5).join(' | ') : 'aucune erreur'}`);
   await browser.close();

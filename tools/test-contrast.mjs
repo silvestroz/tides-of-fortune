@@ -10,7 +10,7 @@
 // offer. They also check (in their scope): text under 13 px, an inactive state drawn by transparency (opacity < 1 on a
 // text container, or a text colour with alpha), the keyboard focus ring of every button (visible, 3:1 against its
 // surroundings) and the edge of every boxed button (3:1 between its box and what surrounds it, WCAG 1.4.11).
-// Usage: node tools/test-contrast.mjs [--only day,port] [--group port] [--shots dir] [--prefix ui-A-] [--soft] [--report]
+// Usage: node tools/test-contrast.mjs [--only day,port] [--group port] [--part 2/3] [--shots dir] [--prefix ui-A-] [--soft] [--report]
 //   --report : print every failure but always exit 0 (used to count the cases before a change)
 // Dev server: TOF_URL (see tools/_env.mjs). Background decoding is done in a blank page (canvas), no Python needed.
 import { chromium } from 'playwright';
@@ -75,6 +75,7 @@ STATES.push(
 );
 const only = args.only ? args.only.split(',') : null;
 const group = args.group || null;
+if (args.part) { const [k, n] = args.part.split('/').map(Number), l = STATES.filter((_, i) => i % n === k - 1); STATES.length = 0; STATES.push(...l); }   // a third of the scenes, for test-all.mjs
 
 const browser = await chromium.launch(launchOpts());
 const T0 = Date.now();

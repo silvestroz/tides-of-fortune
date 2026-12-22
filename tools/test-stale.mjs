@@ -121,6 +121,7 @@ try {
     const t0 = performance.now();
     while (g.landBattle.active && performance.now() - t0 < 20000) await new Promise(r => setTimeout(r, 200));
     await new Promise(r => setTimeout(r, 1500));
+    for (let i = 0; i < 100 && document.querySelector('.town-loader:not(.out)'); i++) await new Promise(r => setTimeout(r, 200));   // it leaves with the next frames
     return { active: g.landBattle.active, mode: g.mode, override: !!g.renderOverride, loader: !!document.querySelector('.town-loader:not(.out)'), hull: p.hull === before.hull, crew: p.crew === before.crew };
   });
   s = await sheet();

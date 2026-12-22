@@ -80,7 +80,8 @@ await page.waitForTimeout(2500);
 
 // ---- at sea: port prompt vs resource band, key hint vs helm bar; then the pause menu and its options
 await ev(() => {   // in the roads of the nearest port, 250 m out, so the prompt shows; a mission reminder on show
-  const g = window.__game, p = g.player, np = g.islands.nearestPort(p.position.x, p.position.z).port;
+  const g = window.__game, p = g.player; g.combat.setTrafficTarget(0); for (const s of [...g.ships]) if (s !== p) g.removeShip(s);   // nobody to fight: a fight hides the prompt
+  const np = g.islands.nearestPort(p.position.x, p.position.z).port;
   p.teleport(np.harborPoint.x + np.seaward.x * 250, np.harborPoint.z + np.seaward.z * 250);
   p.speed = 0;
   const mb = g.hud.missions; mb.update = () => {};
@@ -96,6 +97,7 @@ for (const [w, h] of SIZES) {
   });
   // a few frames (slow in software rendering): the prompt shown, the reminder faded in
   await page.waitForFunction(() => document.querySelector('#hud .prompt:not(.board):not(.off)') && getComputedStyle(document.querySelector('#hud .mission-brief')).opacity === '1', null, { timeout: 60000, polling: 200 }).catch(() => null);
+  await ev(() => new Promise(r => { let i = 0; const f = () => (++i >= 5 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));   // laid out for this size
   await page.waitForTimeout(600);
   const m = await ev(() => {
     const q = s => document.querySelector(s), vis = el => el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden' && +getComputedStyle(el).opacity > 0.05;
@@ -120,7 +122,8 @@ for (const [w, h] of SIZES) {
   // a banner (major news): under the goal line, never under the resource band
   await ev(() => { const g = window.__game; g.hud.toasts.keep = true; g.events.emit('notify', { text: 'War with Spain! Spanish ships will now attack you on sight.', kind: 'major', major: true }); });
   await page.waitForFunction(() => document.querySelector('#hud .banner.on'), null, { timeout: 60000, polling: 100 }).catch(() => null);
-  await page.waitForTimeout(1200);   // its entrance (0.7 s) is over
+  await ev(() => Promise.all(document.querySelector('#hud .banner.on')?.getAnimations().map(a => a.finished.catch(() => {})) || []));   // its entrance is over
+  await page.waitForTimeout(300);
   const b = await ev(() => {
     const el = document.querySelector('#hud .banner.on'), band = document.querySelector('.res-band');
     if (!el) return null;

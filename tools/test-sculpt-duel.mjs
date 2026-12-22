@@ -5,8 +5,8 @@ import { BASE, launchOpts } from './_env.mjs';
 const b = await chromium.launch(launchOpts([])), p = await b.newPage({ viewport: { width: 640, height: 360 } }), err = [];
 let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'PASS  ' : 'FAIL  ') + m, x); if (!c) fails++; };
 p.on('console', m => m.type() === 'error' && err.push(m.text())); p.on('pageerror', e => err.push(e.message));
-await p.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=duel&frozen=1&quality=${process.env.Q || 'low'}${process.env.OLD ? '&captain=drawn' : ''}`, { timeout: 120000 });
-await p.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
+await p.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=duel&frozen=1&quality=${process.env.Q || 'low'}${process.env.OLD ? '&captain=drawn' : ''}`, { timeout: 300000 });
+await p.waitForFunction(() => window.__ready || window.__error, null, { timeout: 900000 });
 const r = await p.evaluate(async () => {
   const g = window.__game, d = g.duel, out = {};
   d.prepareMax = 90000;   // software rendering: a frame takes seconds, and the files wait for it
@@ -39,8 +39,8 @@ for (const [name, cut] of [['boarding', false], ['boarding without the files', t
   const q = await b.newPage({ viewport: { width: 640, height: 360 } }), files = [];
   q.on('request', r => { const m = /captain-([a-z-]+)\.bin/.exec(r.url()); if (m) files.push(m[1]); }); q.on('pageerror', e => err.push(e.message));
   if (cut) await q.route(/captain-.*\.bin/, r => r.abort());
-  await q.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=ocean&quality=${process.env.Q || 'low'}`, { timeout: 120000 });
-  await q.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
+  await q.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=ocean&quality=${process.env.Q || 'low'}`, { timeout: 300000 });
+  await q.waitForFunction(() => window.__ready || window.__error, null, { timeout: 900000 });
   const atSea = files.length;
   const got = await q.evaluate(async () => {
     const g = window.__game, c = g.combat; g.duel.prepareMax = 90000;

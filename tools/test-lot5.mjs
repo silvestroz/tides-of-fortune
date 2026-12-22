@@ -154,10 +154,18 @@ const r6 = await page.evaluate(() => {
   const seg = sh ? (() => { const ax = pos.a.x, az = pos.a.z, bx = pos.b.x - ax, bz = pos.b.z - az, L2 = bx * bx + bz * bz || 1;
     const t = Math.max(0, Math.min(1, ((sh.position.x - ax) * bx + (sh.position.z - az) * bz) / L2));
     return Math.hypot(sh.position.x - (ax + bx * t), sh.position.z - (az + bz * t)); })() : -1;
-  return { rum: rum.map(r => r.text), spawned: !!sh, d: sh ? Math.hypot(sh.position.x - pos.x, sh.position.z - pos.z) : -1, seg, guards: sh?.guards?.length || 0, to: c.to, wp: sh?.ai?.waypoint?.port?.id };
+  // a route that crosses an island (Santo Domingo to Havana, along Hispaniola): the convoy is in the nearest open water
+  const now = lv.today, over = s.convoys.push({ id: 'cv_land', faction: 'spanish', from: 'santodomingo', to: 'havana', treasure: true, depart: now - 60, arrive: now + 40, status: 'planned', known: true }) && s.convoys.at(-1);
+  const q = lv.convoyPos(over), inland = g.islands.isLand(q.x, q.z, 80); let qx, qz, found = false;
+  for (let r = 1500; r < 2700 && !found; r += 200) for (let a = 0; a < 16 && !found; a++) { qx = q.x + Math.cos(a * 0.393) * r; qz = q.z + Math.sin(a * 0.393) * r; found = !g.islands.isLand(qx, qz, 60); }
+  g.player.teleport(qx, qz, 0); lv._updateConvoys(); g.combat.shipCache({ finish: true }); lv._updateConvoys();
+  const os = lv.convoyShips.get('cv_land'), afloat = !!os && !g.islands.isLand(os.position.x, os.position.z, 60); s.convoys = s.convoys.filter(x => x !== over);
+  if (os) for (const x of [os, ...(os.guards || [])]) g.combat._despawn(x); lv.convoyShips.delete('cv_land'); g.player.teleport(px, pz, 0);
+  return { inland, found, afloat, land: g.islands.isLand(pos.x, pos.z, 80), rum: rum.map(r => r.text), spawned: !!sh, d: sh ? Math.hypot(sh.position.x - pos.x, sh.position.z - pos.z) : -1, seg, guards: sh?.guards?.length || 0, to: c.to, wp: sh?.ai?.waypoint?.port?.id };
 });
 console.log('  rumeurs : ' + r6.rum.join(' | '));
-ok(r6.spawned && (r6.d < 600 || (r6.d < 1500 && r6.seg < 200)) && r6.wp === r6.to, `convoi annoncé apparu sur sa route (écart ${Math.round(r6.d)} m, ${Math.round(r6.seg)} m de la route, ${r6.guards} escortes, cap sur ${r6.to})`);
+ok(r6.inland && r6.found && r6.afloat, `convoi dont la route passe sur une île : il est là, en eau libre (${r6.inland}, ${r6.found}, ${r6.afloat})`);
+ok(r6.spawned && (r6.d < 600 || (r6.d < 1500 && r6.seg < 200) || (r6.land && r6.d < 3700)) && r6.wp === r6.to, `convoi annoncé apparu sur sa route (écart ${Math.round(r6.d)} m, ${Math.round(r6.seg)} m de la route, ${r6.guards} escortes, cap sur ${r6.to})`);
 await tick(10);
 const r6b = await page.evaluate(() => { const g = window.__game; const port = g.islands.nearestPort(g.player.position.x, g.player.position.z).port; return g.living.tips(port, 2).map(t => (t.none ? '∅ ' : '') + t.text); });
 console.log('  serveuse : ' + r6b.join(' | '));

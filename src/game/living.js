@@ -367,6 +367,12 @@ export class LivingWorld {
         x = pos.a.x + (pos.b.x - pos.a.x) * tt + (k % 2 ? 120 : -120) * (k > 6 ? 1 : 0); z = pos.a.z + (pos.b.z - pos.a.z) * tt;
         ok = !g.islands?.isLand?.(x, z, 80);
       }
+      // the straight route crosses an island here (Santo Domingo to Havana, along Hispaniola): the nearest open water
+      // around, out of the player's face; a convoy told of at the tavern must be there to be found
+      for (let r = 300; r <= 3600 && !ok; r += 300) for (let k = 0; k < 16 && !ok; k++) {
+        x = pos.x + Math.cos(k * Math.PI / 8) * r; z = pos.z + Math.sin(k * Math.PI / 8) * r;
+        ok = Math.hypot(x - p.x, z - p.z) >= 900 && !g.islands?.isLand?.(x, z, 120);
+      }
       if (!ok) continue;
       const heading = Math.atan2(pos.b.x - x, -(pos.b.z - z));
       const tier = g.seaZones?.tierAt(x, z) ?? 2;

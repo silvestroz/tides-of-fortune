@@ -71,11 +71,12 @@ for (const [si, [W, H]] of SIZES.entries()) {
     s.reputation[nat] = 20; s.merit[nat] = 0; s.rank[nat] = 0;
     s.date = { ...s.date }; am.deadline = c._dateNum(s.date) + 2;
     c._complete(am);
-    return { reward: am.reward, pay: am.pay, rep: am.rep, merit: am.merit, nat, title: am.title, tier: am.tier, need: c.rankOf(nat).need, meritNow: c.rankOf(nat).merit, next: c.rankOf(nat).next, repNow: s.reputation[nat] };
+    g.step(0); g.hud.update(1 / 60);
+    return { early: !!g.rewards.panel?.isOpen, reward: am.reward, pay: am.pay, rep: am.rep, merit: am.merit, nat, title: am.title, tier: am.tier, need: c.rankOf(nat).need, meritNow: c.rankOf(nat).merit, next: c.rankOf(nat).next, repNow: s.reputation[nat] };
   });
   await step();
   let p = await panel();
-  ok('mission: nothing shown before the moment settles', !p.open);
+  ok('mission: nothing shown before the moment settles', !m1.early);   // asked in the same breath: a slow machine may be past the delay by now
   ok('mission: no mission ribbon (celebration) any more', !p.cel && !p.celQ.some(t => t === m1.title), JSON.stringify(p.celQ));
   await show(); p = await panel();
   ok('ordinary mission → short panel (J)', p.open && p.size === 'short', p.size);
