@@ -3,6 +3,7 @@
 //   npm test -- --fast            the ones without a browser (a few seconds)
 //   npm test -- --only fit,boot   these ones            --skip save,stale   all but these ones
 //   npm test -- --soft            software rendering (no GPU, much slower: the time limits follow); TOF_SOFT=1 does it too
+//   --shard 2/6                   a sixth of the browser tests, of about the same length each (GitHub: .github/workflows/tests.yml)
 //   --limit 30                    minutes allowed to one test (default 8, 40 in software rendering)
 // It builds dist/ once and owns its dev server: started on a free port, checked before every test, started again if it
 // died. Verdicts:
@@ -11,7 +12,7 @@
 //   FAIL     failed twice
 //   TIMEOUT  cut by the time limit: says nothing about the game (raise --limit)
 //   ENV      the server or the browser went away, twice: says nothing about the game
-// Exit code 0 only if everything is ok. Outputs of the tests: <tmp>/tof-tests-*/<name>[-2].log
+// Exit code 0 only if everything is ok. Outputs of the tests: <tmp>/tof-tests-*/<name>[-2].log (or TOF_LOGS)
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -21,13 +22,23 @@ import path from 'node:path';
 const has = k => process.argv.includes(k), arg = k => (has(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
 const SOFT = process.env.TOF_SOFT === '1' || has('--soft'), LIMIT = (+arg('--limit') || (SOFT ? 40 : 8)) * 60000;
 const only = arg('--only')?.split(','), skip = arg('--skip')?.split(',') || [];
-const LOGS = fs.mkdtempSync(path.join(os.tmpdir(), 'tof-tests-'));   // one folder a run: two runs may overlap
+const LOGS = process.env.TOF_LOGS || fs.mkdtempSync(path.join(os.tmpdir(), 'tof-tests-')); fs.mkdirSync(LOGS, { recursive: true });   // one folder a run: two runs may overlap
 const ENV_RX = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|browserType\.launch|Target page, context or browser has been closed|Target crashed|EADDRINUSE/;
 
-const tests = fs.readdirSync('tools').filter(f => /^test-.*\.mjs$/.test(f) && f !== 'test-all.mjs').map(f => {
+// seconds of the long ones in software rendering on two cores, to share them out (60 for the others: no need to be exact)
+const COST = { contrast: 1600, aftermath: 1300, fit: 560, feed: 470, 'sculpt-duel': 300, save: 300, site: 300, stale: 250, salvage: 220, screens: 220, leave: 220, memory: 200, colours: 200, 'spawn-hitch': 200, wind: 160, interiors: 120, still: 110, split: 100, shipyard: 100, names: 90, 'fleet-compare': 90, onboarding: 90 };
+const cost = t => COST[t.name] || 60;
+
+let tests = fs.readdirSync('tools').filter(f => /^test-.*\.mjs$/.test(f) && f !== 'test-all.mjs').map(f => {
   const src = fs.readFileSync(`tools/${f}`, 'utf8'), name = f.slice(5, -4);
   return { name, file: `tools/${f}`, browser: /playwright/.test(src), dist: /--nobuild/.test(src), args: [...(/--nobuild/.test(src) ? ['--nobuild'] : []), ...(/'--browser'/.test(src) ? ['--browser'] : [])] };
 }).filter(t => (!only || only.includes(t.name)) && !skip.includes(t.name) && (!has('--fast') || !t.browser)).sort((a, b) => a.browser - b.browser);
+if (arg('--shard')) {   // the longest first, each to the part that has the least to do
+  const [k, n] = arg('--shard').split('/').map(Number); if (!(k >= 1 && k <= n)) { console.error('--shard k/n'); process.exit(2); }
+  const parts = Array.from({ length: n }, () => ({ t: 0, l: [] }));
+  for (const t of tests.filter(t => t.browser).sort((a, b) => cost(b) - cost(a) || (a.name < b.name ? -1 : 1))) { const p = parts.reduce((m, p) => (p.t < m.t ? p : m)); p.l.push(t); p.t += cost(t); }
+  tests = parts[k - 1].l;
+}
 if (has('--fast')) for (const t of tests) t.args = [];
 if (only) for (const n of only) if (!tests.some(t => t.name === n)) { console.error(`no test named ${n}`); process.exit(2); }
 
@@ -67,6 +78,7 @@ for (const t of tests) {
     r = await once(t, 2); state = r.state === 'ok' ? (first.state === 'ENV' ? 'ok' : 'FLAKY') : r.state;
   }
   res.push({ name: t.name, state }); console.log(`${state.padEnd(8)}${t.name.padEnd(18)}${String(secs(t0)).padStart(5)} s`);
+  if (state !== 'ok' && process.env.GITHUB_ACTIONS) console.log(`::error title=${state} ${t.name}::${why(state === 'FLAKY' ? first : r).trim().replace(/%/g, '%25').replace(/\n/g, '%0A') || 'see the logs'}`);   // shown on the run's page
   if (state !== 'ok') console.log(`${why(state === 'FLAKY' ? first : r)}\n      ${(state === 'FLAKY' ? first : r).log}`);
 }
 const n = s => res.filter(r => r.state === s).length, bad = res.filter(r => r.state !== 'ok');

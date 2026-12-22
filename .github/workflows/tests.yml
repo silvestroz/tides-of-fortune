@@ -1,0 +1,65 @@
+# Every push: the build and all the scripted tests (npm test), in software rendering, spread over several machines.
+# The job “Green light” sums them up: the one to look at (or to require) before a merge into main.
+# A test that fails is named on the run's page and on the commit; the outputs are kept 7 days (artifact logs-<n>).
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a new push on a branch replaces the run of the one before; on main every version is tested to the end
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  fast:
+    name: Build and quick tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --include=dev
+      - run: npm run build
+      - run: npm test -- --fast
+
+  browser:
+    name: Game tests ${{ matrix.shard }}/6
+    needs: fast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      TOF_SOFT: '1'
+      TOF_LOGS: ${{ github.workspace }}/test-logs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --include=dev
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          export PW_EXE="$(node -e "import('playwright').then(p => console.log(p.chromium.executablePath()))")"
+          npm test -- --shard ${{ matrix.shard }}/6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: 'logs-${{ matrix.shard }}', path: test-logs, retention-days: 7, if-no-files-found: ignore }
+
+  green-light:
+    name: Green light
+    needs: [fast, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.fast.result }}" = success && test "${{ needs.browser.result }}" = success

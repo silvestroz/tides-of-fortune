@@ -11,18 +11,20 @@
 //             label × label, label out of the chart's disc
 // Scenes: those of test-contrast (day, night, combat with the B prompt, squall, port, chart M, journal J, title menu)
 // plus the reward panel and the top band occupied (banner + three prompts). Sizes: 1280×720, 1366×768, 1600×900,
-// 1920×1080, 1100×760. Annotated captures (red boxes) in --shots (default /home/claude/render-test), fit-<scene>-<size>.png.
+// 1920×1080, 1100×760. Annotated captures (red boxes) in --shots (default <tmp>/tof-fit), fit-<scene>-<size>.png.
 // Usage: node tools/test-fit.mjs [--only day,port] [--sizes 1600x900] [--shots dir] [--report]
 //   --report : print every case but always exit 0 (count before a change)
 import { chromium } from 'playwright';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { BASE, launchOpts } from './_env.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => {
   if (v.startsWith('--')) a.push([v.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : '1']);
   return a;
 }, []));
-const OUT = args.shots === '0' ? null : (args.shots || '/home/claude/render-test');
+const OUT = args.shots === '0' ? null : (args.shots || path.join(os.tmpdir(), 'tof-fit'));
 if (OUT) fs.mkdirSync(OUT, { recursive: true });
 const SIZES = (args.sizes || '1280x720,1366x768,1600x900,1920x1080,1100x760').split(',').map(s => s.split('x').map(Number));
 
