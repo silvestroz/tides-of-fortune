@@ -23,9 +23,9 @@ await ev(() => {
   const g = window.__game; g.hud.hints._proAct('skip');
   g.combat.setTrafficTarget?.(0); for (const s of [...g.ships]) if (s !== g.player) g.removeShip(s);
   g.rewards.allowed = false;
-  // a controllable clock for the toasts and the band
-  window.__t = performance.now(); const real = performance.now.bind(performance); window.__off = 0;
-  performance.now = () => real() + window.__off;
+  // the test's own clock for the toasts and the band: it moves with tick() only, whatever the speed of the machine
+  const t0 = performance.now(); window.__off = 0;
+  performance.now = () => t0 + window.__off;
 });
 const tick = (secs = 0.25) => ev(s => { window.__off += s * 1000; const g = window.__game; g.hud.update(s); g.hud.celebrations.advance(s); }, secs);
 const run = async secs => { for (let t = 0; t < secs; t += 0.25) await tick(0.25); };

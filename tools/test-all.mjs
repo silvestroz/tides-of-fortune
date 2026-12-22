@@ -5,7 +5,7 @@
 //   npm test -- --soft            software rendering (no GPU, much slower: the time limits follow); TOF_SOFT=1 does it too
 //   --shard 2/6                   a sixth of the browser tests, of about the same length each (GitHub: .github/workflows/tests.yml)
 //   --limit 30                    minutes allowed to one test (default 8, 40 in software rendering)
-// It builds dist/ once and owns its dev server: started on a free port, checked before every test, started again if it
+// It builds dist/ (and the single file, for the tests that open it) once and owns its dev server: started on a free port, checked before every test, started again if it
 // died. Verdicts:
 //   ok       passed
 //   FLAKY    failed, then passed when run again alone: a real defect that shows from time to time, to be looked into
@@ -26,13 +26,16 @@ const LOGS = process.env.TOF_LOGS || fs.mkdtempSync(path.join(os.tmpdir(), 'tof-
 const ENV_RX = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|browserType\.launch|Target page, context or browser has been closed|Target crashed|EADDRINUSE/;
 
 // seconds of the long ones in software rendering on two cores, to share them out (60 for the others: no need to be exact)
-const COST = { contrast: 1600, aftermath: 1300, fit: 560, feed: 470, 'sculpt-duel': 300, save: 300, site: 300, stale: 250, salvage: 220, screens: 220, leave: 220, memory: 200, colours: 200, 'spawn-hitch': 200, wind: 160, interiors: 120, still: 110, split: 100, shipyard: 100, names: 90, 'fleet-compare': 90, onboarding: 90 };
+const COST = { 'contrast.1': 540, 'contrast.2': 540, 'contrast.3': 540, 'aftermath.1': 650, 'aftermath.2': 650, fit: 560, feed: 470, 'sculpt-duel': 300, save: 300, site: 300, stale: 250, salvage: 220, screens: 220, leave: 220, memory: 200, colours: 200, 'spawn-hitch': 200, wind: 160, interiors: 120, still: 110, split: 100, shipyard: 100, names: 90, 'fleet-compare': 90, onboarding: 90 };
 const cost = t => COST[t.name] || 60;
 
+// the longest ones run in parts, so that none holds up a machine for an hour
+const PARTS = { contrast: [['--part', '1/3'], ['--part', '2/3'], ['--part', '3/3']], aftermath: [['--only', 'sunk,struck,keep,burn'], ['--only', 'release,assist,fault,repair']] };
 let tests = fs.readdirSync('tools').filter(f => /^test-.*\.mjs$/.test(f) && f !== 'test-all.mjs').map(f => {
   const src = fs.readFileSync(`tools/${f}`, 'utf8'), name = f.slice(5, -4);
   return { name, file: `tools/${f}`, browser: /playwright/.test(src), dist: /--nobuild/.test(src), args: [...(/--nobuild/.test(src) ? ['--nobuild'] : []), ...(/'--browser'/.test(src) ? ['--browser'] : [])] };
-}).filter(t => (!only || only.includes(t.name)) && !skip.includes(t.name) && (!has('--fast') || !t.browser)).sort((a, b) => a.browser - b.browser);
+}).flatMap(t => (PARTS[t.name] ? PARTS[t.name].map((a, i) => ({ ...t, base: t.name, name: `${t.name}.${i + 1}`, args: [...t.args, ...a] })) : [t]))
+  .filter(t => (!only || only.includes(t.name) || only.includes(t.base)) && !skip.includes(t.name) && !skip.includes(t.base) && (!has('--fast') || !t.browser)).sort((a, b) => a.browser - b.browser);
 if (arg('--shard')) {   // the longest first, each to the part that has the least to do
   const [k, n] = arg('--shard').split('/').map(Number); if (!(k >= 1 && k <= n)) { console.error('--shard k/n'); process.exit(2); }
   const parts = Array.from({ length: n }, () => ({ t: 0, l: [] }));
@@ -40,7 +43,7 @@ if (arg('--shard')) {   // the longest first, each to the part that has the leas
   tests = parts[k - 1].l;
 }
 if (has('--fast')) for (const t of tests) t.args = [];
-if (only) for (const n of only) if (!tests.some(t => t.name === n)) { console.error(`no test named ${n}`); process.exit(2); }
+if (only) for (const n of only) if (!tests.some(t => t.name === n || t.base === n)) { console.error(`no test named ${n}`); process.exit(2); }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -65,9 +68,9 @@ function once(t, n) {
     p.on('exit', code => { clearTimeout(timer); try { process.kill(-p.pid, 'SIGKILL'); } catch {} fs.closeSync(out); const text = fs.readFileSync(log, 'utf8'); done({ log, text, state: cut ? 'TIMEOUT' : code === 0 ? 'ok' : ENV_RX.test(text) ? 'ENV' : 'FAIL' }); });
   });
 }
-const why = r => r.text.split('\n').filter(l => /\bFAIL|FAILED|Error|ERROR/.test(l)).slice(0, 3).map(l => '      ' + l.trim().slice(0, 220)).join('\n');
+const why = r => r.text.split('\n').filter(l => /\bFAIL|FAILED|Error: |ERROR/.test(l)).slice(0, 4).map(l => '      ' + l.trim().slice(0, 220)).join('\n');
 
-if (tests.some(t => t.dist) && !has('--nobuild')) { console.log('build…'); execSync('npm run build', { stdio: 'ignore' }); }
+if (tests.some(t => t.dist) && !has('--nobuild')) { console.log('build…'); execSync('npm run build', { stdio: 'ignore' }); if (tests.some(t => /dist-single/.test(fs.readFileSync(t.file, 'utf8')))) execSync('npm run build:single', { stdio: 'ignore' }); }
 const res = [], T0 = Date.now(), secs = t => Math.round((Date.now() - t) / 1000);
 for (const t of tests) {
   const t0 = Date.now(); if (t.browser) await server();

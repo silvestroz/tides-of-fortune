@@ -54,9 +54,9 @@ await ev(() => window.__game.renderer.forceContextRestore());
 await page.waitForFunction(() => window.__game.contextLoss?.restored >= 1, null, { timeout: 20000, polling: 100 }).catch(() => null);
 const s3 = await ev(() => ({ restored: window.__game.contextLoss?.restored, frozen: window.__game.frozen, veil: !!document.querySelector('.ctx-layer.show'), lostNow: window.__game.renderer.getContext().isContextLost() }));
 ok(s3.restored === 1 && !s3.veil && !s3.frozen && !s3.lostNow, `given back: veil gone, game running (${JSON.stringify(s3)})`);
-await page.waitForTimeout(4000);
-const p2 = await pos();
-ok(dist(p1, p2) > 1, `the ship sails on (${dist(p1, p2).toFixed(1)} m in 4 s)`);
+let p2 = await pos(); const tSail = Date.now();   // a slow machine draws few frames: as long as it takes, 60 s at most
+while (dist(p1, p2) <= 1 && Date.now() - tSail < 60000) { await page.waitForTimeout(500); p2 = await pos(); }
+ok(dist(p1, p2) > 1, `the ship sails on (${dist(p1, p2).toFixed(1)} m)`);
 const draws = await ev(() => { const r = window.__game.renderer; return { calls: r.info.render.calls, programs: r.info.programs?.length }; });
 ok(draws.calls > 0 && draws.programs > 0, `the view is drawn again (${JSON.stringify(draws)})`);
 // a port visit after the restore: scenes built before the loss are disposed and rebuilt

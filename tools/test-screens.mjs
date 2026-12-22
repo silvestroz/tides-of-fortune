@@ -120,7 +120,8 @@ for (const [w, h] of SIZES) {
   // a banner (major news): under the goal line, never under the resource band
   await ev(() => { const g = window.__game; g.hud.toasts.keep = true; g.events.emit('notify', { text: 'War with Spain! Spanish ships will now attack you on sight.', kind: 'major', major: true }); });
   await page.waitForFunction(() => document.querySelector('#hud .banner.on'), null, { timeout: 60000, polling: 100 }).catch(() => null);
-  await page.waitForTimeout(1200);   // its entrance (0.7 s) is over
+  await ev(() => Promise.all(document.querySelector('#hud .banner.on')?.getAnimations().map(a => a.finished.catch(() => {})) || []));   // its entrance is over
+  await page.waitForTimeout(300);
   const b = await ev(() => {
     const el = document.querySelector('#hud .banner.on'), band = document.querySelector('.res-band');
     if (!el) return null;
