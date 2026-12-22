@@ -2,7 +2,7 @@
 // Waterline foam skirt: buildFoamGeometry(H), makeFoamMaterial() (userData.u: uSpeed and the hull's local sea
 // surface). The wake astern is not part of the ship: it is foam of the sea itself (src/world/ocean/wakes.js).
 import * as THREE from 'three';
-import { GLOBAL, SEA_GLSL, NIGHT_SHIP } from './materials.js';
+import { GLOBAL, SEA_GLSL, NIGHT_SHIP, LAMP_VERT, LAMP_FRAG, LAMP_COL } from './materials.js';
 
 // ---------------------------------------------------------------- flags
 // hoists: [{ pos: Vector3, kind: 0 ensign | 1 pennant | 2 jack, L, H }]
@@ -94,13 +94,22 @@ function mergeSimple(geos) {
   return out;
 }
 
-let _crewMat = null;
-export function getCrewMaterial() {
-  if (_crewMat) return _crewMat;
+// one material per ship (one shared program): the hull's uniforms `hu` carry her lanterns and her night fill, so that
+// the men on deck are lit like the planks they stand on instead of being black shapes
+export function makeCrewMaterial(hu) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, envMapIntensity: 0.6 });
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uLampA: hu.uLampA, uLampB: hu.uLampB, uLit: hu.uLit, uSea: hu.uSea, uNight: GLOBAL.uNight });
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight; uniform float uSea;\n' + LAMP_FRAG)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ float lp = lampPool(vLampA, uLampA.w, normal) + 0.8 * lampPool(vLampB, uLampB.w, normal);
+  totalEmissiveRadiance += diffuseColor.rgb * uNight * uSea * (${LAMP_COL} * lp * 2.6 + vec3(0.10, 0.12, 0.17) * uLit); }`);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aPart;\nattribute vec4 aHat;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vLampA = (modelViewMatrix * vec4(uLampA.xyz, 1.0)).xyz - mvPosition.xyz;
+vLampB = (modelViewMatrix * vec4(uLampB.xyz, 1.0)).xyz - mvPosition.xyz;`)
+      .replace('#include <common>', '#include <common>\nattribute float aPart;\nattribute vec4 aHat;' + LAMP_VERT)
       .replace('#include <color_vertex>', `
 vColor = vec4(1.0);
 vColor.rgb = color;
@@ -116,8 +125,7 @@ vColor.rgb = color;
   if (aPart > 4.5 && fract(instanceColor.r * 5.31 + instanceColor.g * 2.17) > 0.4) transformed = vec3(0.0, 1.6, 0.0);
 #endif`);
   };
-  m.customProgramCacheKey = () => 'shipCrew_v2';
-  _crewMat = m;
+  m.customProgramCacheKey = () => 'shipCrew_v3';
   return m;
 }
 

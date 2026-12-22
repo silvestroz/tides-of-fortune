@@ -183,6 +183,9 @@ export function createTerrainMaterial() {
           float wl = h + (fine - 0.5) * 0.25 + (mid - 0.5) * 0.3;
           col = mix(col, col * vec3(0.72, 0.68, 0.62), smoothstep(1.1, 0.35, wl) * smoothstep(-0.2, 0.2, wl) * (1.0 - rockMask) * 0.8);
           col = mix(col, srgb(vec3(0.97, 0.97, 0.93)), smoothstep(0.22, 0.0, abs(wl - 0.12)) * 0.75);
+          // tide wrack: a broken dark line of weed and shells left at the top of the wet sand
+          float wr = h + (mid - 0.5) * 0.7 + (fine - 0.5) * 0.2;
+          col = mix(col, srgb(vec3(0.36, 0.30, 0.20)), smoothstep(0.11, 0.0, abs(wr - 1.35)) * smoothstep(0.42, 0.6, texture2D(uDetail, P.xz * 0.09).r) * (1.0 - rockMask) * (1.0 - bare) * hiF * 0.65);
           // painterly brush modulation + fine grain
           col *= 0.88 + 0.24 * brush;
           col *= 0.94 + 0.12 * fine;
@@ -203,6 +206,6 @@ export function createTerrainMaterial() {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(0.55, 0.95, smoothstep(0.0, 1.2, vWPos.y));`);
   };
-  mat.customProgramCacheKey = () => 'terrain-v9';
+  mat.customProgramCacheKey = () => 'terrain-v10';
   return mat;
 }

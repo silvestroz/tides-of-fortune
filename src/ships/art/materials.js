@@ -154,13 +154,13 @@ const HIDE_GLSL = `
 
 // lantern light pools (night, sea only): vertex side passes the fragment->lamp vector in view space, fragment side
 // turns it into a soft wrapped falloff. uLamp*.w = reach (m); 0 = no lamp.
-const LAMP_VERT = /* glsl */`
+export const LAMP_VERT = /* glsl */`
 uniform vec4 uLampA; uniform vec4 uLampB; varying vec3 vLampA; varying vec3 vLampB;`;
 const LAMP_VERT_MAIN = /* glsl */`
 { vec3 mvp = (modelViewMatrix * vec4(transformed, 1.0)).xyz;
   vLampA = (modelViewMatrix * vec4(uLampA.xyz, 1.0)).xyz - mvp;
   vLampB = (modelViewMatrix * vec4(uLampB.xyz, 1.0)).xyz - mvp; }`;
-const LAMP_FRAG = /* glsl */`
+export const LAMP_FRAG = /* glsl */`
 uniform vec4 uLampA; uniform vec4 uLampB; uniform float uLit; varying vec3 vLampA; varying vec3 vLampB;
 float lampPool(vec3 d, float reach, vec3 n) {
   if (reach <= 0.0) return 0.0;
@@ -168,7 +168,7 @@ float lampPool(vec3 d, float reach, vec3 n) {
   float wrap = 0.35 + 0.65 * max(0.0, dot(n, normalize(d)));
   return wrap * (1.0 - smoothstep(0.35, 1.0, q)) / (1.0 + q * 9.0);
 }`;
-const LAMP_COL = 'vec3(1.0, 0.56, 0.22)';
+export const LAMP_COL = 'vec3(1.0, 0.56, 0.22)';
 // Lantern light of the detailed hull (QUALITY.shipDetail), in place of lampPool * LAMP_COL: candle yellow close to
 // the lamp deepening to ember orange toward the edge of the pool, half as bright again, and less wrapped round the
 // surface so that planks, carving and rigging turn in the light (the plank relief shows by lantern light).

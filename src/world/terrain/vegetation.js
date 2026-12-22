@@ -503,11 +503,13 @@ export class Vegetation {
         if (slope > 1.3) continue;
         // palms: beach fringe & lowlands, clumped
         const palmZone = Math.max(0, 1 - Math.abs(h - (beachTop + 3)) / 9) * palmBias;
-        const palmP = palmZone * (0.12 + 0.5 * patch) * (1 - Math.min(1, slope * 1.4)) * (isl.dry > 0.5 ? 0.35 : 1);
+        // groves and clearings (~60 m): an even fringe read as a curtain of identical trees behind every beach
+        const grove = Math.min(1.5, Math.max(0.08, 0.72 + 1.7 * sh.n2(x / 58 - isl.index * 3, z / 58 + 9)));
+        const palmP = palmZone * grove * (0.12 + 0.5 * patch) * (1 - Math.min(1, slope * 1.4)) * (isl.dry > 0.5 ? 0.35 : 1);
         if (r0 < palmP * (h < beachTop + 4 ? 1.25 : 0.75) && h > beachTop - 0.9) {
           // lean toward the sea: downhill direction
           const lean = Math.atan2(-gz, -gx);
-          recs.palm.push([x, h - 0.2, z, -lean + (rand() - 0.5) * 1.2, 1.0 + rand() * 0.5, 0, rand(), Math.floor(rand() * 3)]);
+          recs.palm.push([x, h - 0.2, z, -lean + (rand() - 0.5) * 1.9, 0.62 + 0.3 * Math.min(1, grove) + rand() * rand() * 0.95, (rand() - 0.5) * 0.12, rand(), Math.floor(rand() * 3)]);
           continue;
         }
         if (h < beachTop + 0.8) continue;
@@ -678,7 +680,7 @@ export class Vegetation {
   _tint(kind, t) {
     if (kind === 'tree' || kind === 'mangrove') return t < 0.15 ? _c.setRGB(1.25, 1.05, 0.55) : _c.setRGB(0.75 + t * 0.5, 0.82 + t * 0.35, 0.65 + t * 0.4);
     if (kind === 'seagrape') return _c.setRGB(0.95 + t * 0.2, 1.0, 0.6);
-    if (kind === 'palm') return _c.setRGB(0.9 + t * 0.2, 0.92 + t * 0.15, 0.85 + t * 0.2);
+    if (kind === 'palm') return _c.setRGB(0.82 + t * 0.42, 0.88 + t * 0.2, 0.74 + t * 0.2);   // deep green to sun-yellowed
     if (kind === 'rock') return _c.setRGB(0.85 + t * 0.3, 0.83 + t * 0.3, 0.8 + t * 0.3);
     return _c.setRGB(0.85 + t * 0.3, 0.9 + t * 0.2, 0.85 + t * 0.2);
   }

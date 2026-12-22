@@ -31,11 +31,19 @@ import { QUALITY } from './constants.js';
 import { GodRaysPass } from '../post/godRaysPass.js';
 import { BloomPass } from '../post/bloomPass.js';
 import { GradePass } from '../post/gradePass.js';
+import { regionOf } from '../data/discoveries.js';
 import { FsrPass } from '../post/fsrPass.js';
 import { ATMOS } from '../world/sky/atmosphere.js';
 
 const _v = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
+
+// light of each region (display-space gain and saturation offset, on top of the time of day): deliberately slight
+const REGION_GRADE = {
+  great: { gain: [1, 1, 1], sat: 0 }, banks: { gain: [0.975, 1.01, 1.03], sat: 0.05 }, windward: { gain: [0.985, 1.01, 0.99], sat: 0.05 },
+  dry: { gain: [1.045, 1, 0.92], sat: -0.03 }, main: { gain: [1.0, 1.005, 0.95], sat: -0.02 }, western: { gain: [1.01, 1, 1.02], sat: 0.03 }, open: { gain: [0.985, 1, 1.025], sat: 0 },
+};
+const _rgv = new THREE.Vector3();
 
 export class PostFX {
   constructor(game) {
@@ -140,6 +148,8 @@ export class PostFX {
     gu.uGamma.value.setScalar(this.game.mode === 'duel' ? 1 : 1 - golden * 0.07 * (1 - storm));
     gu.uLift.value.set(0.012, 0.02, 0.04 + night * 0.02);
     gu.uGain.value.set(1.02 + golden * 0.02, 1.0, 0.97 - golden * 0.02);
+    const rg = this._regionGrade(dt);   // every region of the archipelago has its own light
+    gu.uGain.value.multiply(rg.gain); gu.uSat.value += rg.sat;
     gu.uVignette.value = 0.3 + storm * 0.12 + night * 0.08;
     gu.uGrain.value = 0.022 + night * 0.02 + storm * 0.01;
     // bloom: a bit softer/stronger at golden hour and night (lanterns, moon)
@@ -164,6 +174,18 @@ export class PostFX {
     // layered haze on distant land: full by day, lighter at night and in a storm (already grey and close)
     this._layerHaze = duel ? 0 : 1.0 * (1 - night * 0.5) * (1 - storm * 0.5);
     this.godRays.tint.copy(sky.sunColor);
+  }
+
+  // grade of the region the player is in, eased over some twenty seconds when she crosses into another
+  _regionGrade(dt) {
+    const S = this._rg ||= { gain: new THREE.Vector3(1, 1, 1), sat: 0, t: 0, to: null }, g = this.game, p = g.player?.position;
+    if (p && g.islands?.world && (S.t -= dt) <= 0) {
+      S.t = 2; const first = !S.to;
+      S.to = REGION_GRADE[regionOf(g.islands.world.islands, p.x, p.z)] || REGION_GRADE.great;
+      if (first) { S.gain.fromArray(S.to.gain); S.sat = S.to.sat; }
+    }
+    if (S.to) { const k = Math.min(1, dt / 7); _rgv.fromArray(S.to.gain); S.gain.lerp(_rgv, k); S.sat += (S.to.sat - S.sat) * k; }
+    return S;
   }
 
   render(dt) {

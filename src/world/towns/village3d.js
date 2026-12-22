@@ -8,8 +8,9 @@ import * as THREE from 'three';
 import { GeoBuilder, M } from './builder.js';
 import { mulberry32 } from '../../core/rng.js';
 
-const WALL = ['#8a6a48', '#9c7a52', '#7a5a3c', '#a88a62', '#6e5238', '#b39468'];
-const ROOF = ['#b09660', '#a08a56', '#bca46c', '#93804e'];
+const WALL = ['#8a6a48', '#9c7a52', '#7a5a3c', '#a88a62', '#6e5238', '#8d7f6a'];
+const DAUB = ['#c9b391', '#b89a72', '#d6c7a6', '#a98a68'];   // mud and lime over wattle
+const ROOF = ['#a08a5c', '#8d7b55', '#b39a62', '#7f705a', '#94836a', '#6f6350'];   // fresh straw to weathered grey
 const BOAT = ['#c8442e', '#2e6a8a', '#e8dcc0', '#3e7a4a', '#d8a040', '#6a8aa0', '#8e3a2a'];
 const PLANK = ['#8c7a5e', '#7e6c52', '#96846a', '#6f5f48'];
 
@@ -26,6 +27,44 @@ export function buildVillage(towns, v) {
   const free = (x, z, r) => placed.every(p => Math.hypot(p[0] - x, p[1] - z) > p[2] + r);
   const place = (x, z, r) => placed.push([x, z, r]);
   const chim = v._chimneys = [];
+  const tint = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  // thatched gable: three overlapping courses a side, each with a ragged lower edge and its own shade, a bound ridge
+  // and crossed poles at its ends (near mesh only; same footprint as GeoBuilder.gable)
+  const thatch = (x, y0, z, w, d, h, color, rot, o = 0.75) => {
+    const P = (lx, ly, lz) => { const [px, pz] = off(x, z, rot, lx, lz); return [px, y0 + ly, pz]; };
+    const hx = w / 2 + o, hz = d / 2 + o, k = h / (d / 2), n = Math.max(5, Math.round(w / 1.3)), C = 3;
+    for (const sd of [-1, 1]) for (let c = 0; c < C; c++) {
+      const u0 = Math.max(0, c / C - 0.06), u1 = (c + 1) / C, lift = 0.05 + (C - 1 - c) * 0.09;   // 0 ridge .. 1 eave
+      const H = u => h - u * hz * k + lift;
+      let prev = u1 + (rand() - 0.5) * 0.06;
+      for (let i = 0; i < n; i++) {
+        const xa = -hx + 2 * hx * i / n, xb = -hx + 2 * hx * (i + 1) / n, next = u1 + (rand() - 0.5) * 0.07, col = tint(color, 0.82 + rand() * 0.3);
+        const a = P(xa, H(u0), sd * u0 * hz), b = P(xb, H(u0), sd * u0 * hz), e = P(xa, H(prev), sd * prev * hz), f = P(xb, H(next), sd * next * hz);
+        const e2 = P(xa, H(prev) - 0.16, sd * (prev * hz - 0.04)), f2 = P(xb, H(next) - 0.16, sd * (next * hz - 0.04)), dark = tint(color, 0.5);
+        if (sd > 0) { B.quad(e, f, b, a, col, M.THATCH); B.quad(e2, f2, f, e, dark, M.THATCH); }
+        else { B.quad(f, e, a, b, col, M.THATCH); B.quad(f2, e2, e, f, dark, M.THATCH); }
+        prev = next;
+      }
+    }
+    B.block(x, y0 + h + 0.12, z, 2 * hx - 0.1, 0.22, 0.42, tint(color, 0.72), M.THATCH, rot);
+    for (const e of [-1, 0, 1]) { const [px, pz] = off(x, z, rot, e * (hx - 0.35), 0); B.block(px, y0 + h + 0.28, pz, 0.1, 0.1, 1.5, '#4a3a28', M.WOOD, rot + (e || 0.2) * 0.35); }
+  };
+  // round hut: daub wall, conical thatch in three ragged courses
+  const roundHut = (x, y, z, r, wallH, h, wall, color) => {
+    B.cyl(x, y - 0.2, z, r, r * 0.97, wallH + 0.2, 12, wall, M.PLASTER);
+    const n = 14, R = r + 0.85;
+    for (let c = 0; c < 3; c++) {
+      const u0 = Math.max(0, c / 3 - 0.06), u1 = (c + 1) / 3, lift = 0.05 + (2 - c) * 0.1, H = u => y + wallH - 0.35 + h * (1 - u) + lift;
+      let p0 = u1 + (rand() - 0.5) * 0.05; const first = p0;
+      for (let i = 0; i < n; i++) {
+        const p1 = i === n - 1 ? first : u1 + (rand() - 0.5) * 0.06, a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2;
+        const Q = (a, u, dy = 0) => [x + Math.cos(a) * u * R, H(u) + dy, z + Math.sin(a) * u * R], col = tint(color, 0.82 + rand() * 0.3);
+        B.quad(Q(a1, p1), Q(a0, p0), Q(a0, u0), Q(a1, u0), col, M.THATCH); B.quad(Q(a1, p1, -0.16), Q(a0, p0, -0.16), Q(a0, p0), Q(a1, p1), tint(color, 0.5), M.THATCH);
+        p0 = p1;
+      }
+    }
+    B.cyl(x, y + wallH + h - 0.45, z, 0.28, 0.1, 0.6, 6, tint(color, 0.7), M.THATCH);
+  };
 
   // ---- jetty on piles, T head, lantern ----
   const pb = (rand() - 0.5) * 30;
@@ -85,7 +124,7 @@ export function buildVillage(towns, v) {
     const w = 10.5, d = 5.6, rot = rotFace + Math.PI / 2 + (rand() - 0.5) * 0.15, ph = 2.7;
     B.ground = y; B.aoH = 2.6;
     for (const [px, pz] of [[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]]) { const [cx, cz] = off(x, z, rot, px * (w / 2 - 0.3), pz * (d / 2 - 0.3)); B.cyl(cx, y - 0.2, cz, 0.13, 0.11, ph + 0.25, 5, '#4a3828', M.WOOD); }
-    B.gable(x, y + ph, z, w, d, 2.6, pick(ROOF), M.THATCH, rot, 0.9);
+    thatch(x, y + ph, z, w, d, 2.6, pick(ROOF), rot, 0.9);
     B.block(x, y + 0.82, z, 3.4, 0.12, 1.2, pick(PLANK), M.WOOD, rot);   // sorting table
     for (const e of [-1.2, 1.2]) { const [tx2, tz2] = off(x, z, rot, e, 0); B.block(tx2, y, tz2, 0.12, 0.8, 1.0, '#4a3828', M.WOOD, rot); }
     for (let i = 0; i < 6; i++) { const [cx, cz] = off(x, z, rot, -3.6 + i * 1.4 + rand() * 0.4, (rand() < 0.5 ? -1 : 1) * (1.6 + rand() * 0.5)); B.cyl(cx, y, cz, 0.32, 0.27, 0.5, 6, pick(['#a8875a', '#8e7048', '#b8986a']), M.WOOD); }   // baskets
@@ -102,24 +141,36 @@ export function buildVillage(towns, v) {
     const a = 12 + rand() * (k < 200 ? 36 : 54), b = (rand() - 0.5) * 2 * (k < 200 ? 48 : 60);   // first in an arc near the beach
     const [x, z] = W(a, b), y = g(x, z);
     if (y < 0.5 || y > 7 || !free(x, z, 7.2)) continue;
-    const w = 5.4 + rand() * 3.0, d = 4.6 + rand() * 2.0, rot = rotFace + (rand() - 0.5) * 0.45 + (rand() < 0.2 ? Math.PI / 2 : 0);
+    const w = 5.4 + rand() * 3.0, d = 4.6 + rand() * 2.0, rot = rotFace + (rand() - 0.5) * 0.9 + (rand() < 0.2 ? Math.PI / 2 : 0);
     const stilts = y < 1.6 && rand() < 0.7, y0 = stilts ? y + 1.1 : y, wallH = 2.6 + rand() * 0.45;
-    const wall = pick(WALL), roof = pick(ROOF);
+    const daub = !stilts && rand() < 0.4, wall = pick(daub ? DAUB : WALL), wm = daub ? M.PLASTER : M.WOOD, roof = pick(ROOF);
     B.ground = y; B.aoH = 2.2;
+    if (!stilts && rand() < 0.22) {   // a round one
+      const r = 2.5 + rand() * 0.7, rh = 2.6 + rand() * 0.6;
+      roundHut(x, y, z, r, 2.3, rh, pick(DAUB), roof);
+      const [dx, dz] = off(x, z, rot, 0, r - 0.02); B.block(dx, y, dz, 0.95, 1.75, 0.14, '#2a1c12', M.DARK, rot); B.block(dx, y + 1.75, dz, 1.3, 0.12, 0.3, '#4a3828', M.WOOD, rot);
+      const [wx, wz] = off(x, z, rot + 0.9, 0, r - 0.02); B.block(wx, y + 1.1, wz, 0.6, 0.55, 0.12, '#24180e', M.WINDOW, rot + 0.9);
+      F.cyl(x, y, z, r, r, 2.3, 7, pick(DAUB), M.PLASTER); F.spire(x, y + 1.95, z, r + 0.8, rh, 7, roof, M.THATCH);
+      place(x, z, r + 1.9); huts++; continue;
+    }
     if (stilts) {
       B.block(x, y0 - 0.12, z, w + 0.6, 0.16, d + 0.6, pick(PLANK), M.WOOD, rot);
       for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]]) { const [cx, cz] = off(x, z, rot, px * (w / 2), pz * (d / 2)); B.cyl(cx, y - 0.6, cz, 0.12, 0.11, y0 - y + 0.5, 4, '#3e2e1e', M.WOOD); }
       const [sx2, sz2] = off(x, z, rot, 0, d / 2 + 0.9); B.block(sx2, y, sz2, 0.9, 0.12, 1.4, '#6e5a40', M.WOOD, rot + 0.0);   // step
     }
-    B.block(x, y0, z, w, wallH, d, wall, M.WOOD, rot);
+    B.block(x, y0, z, w, wallH, d, wall, wm, rot);
+    // corner posts, wall plate and, on the sea front, a post between door and window
+    for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0.12, 1]]) { const [cx, cz] = off(x, z, rot, px * w / 2, pz * d / 2); B.cyl(cx, y0 - 0.1, cz, 0.12, 0.1, wallH + 0.15, 5, '#4e3c2a', M.WOOD); }
+    B.block(x, y0 + wallH - 0.14, z, w + 0.16, 0.16, d + 0.16, '#5a4632', M.WOOD, rot);
     // dark door and window on the sea side, one window on the side
     { const [dx, dz] = off(x, z, rot, (rand() - 0.5) * w * 0.4, d / 2 + 0.02); B.block(dx, y0, dz, 0.85, 1.75, 0.06, '#2a1c12', M.DARK, rot); }
-    { const [wx, wz] = off(x, z, rot, w / 2 - 0.9, d / 2 + 0.02); B.block(wx, y0 + 1.15, wz, 0.75, 0.62, 0.06, '#24180e', M.WINDOW, rot); }   // lit at night
+    { const [wx, wz] = off(x, z, rot, w / 2 - 0.9, d / 2 + 0.02); B.block(wx, y0 + 1.15, wz, 0.75, 0.62, 0.06, '#24180e', M.WINDOW, rot);   // lit at night
+      const sc = pick(['#5c7a78', '#8a4a34', '#6e5a40', '#7d8a5a']); for (const e of [-1, 1]) { const [qx, qz] = off(x, z, rot, w / 2 - 0.9 + e * 0.6, d / 2 + 0.05); B.block(qx, y0 + 1.1, qz, 0.4, 0.74, 0.06, sc, M.WOOD, rot); } }   // shutters
     { const [wx, wz] = off(x, z, rot, w / 2 + 0.02, 0); B.block(wx, y0 + 1.15, wz, 0.06, 0.58, 0.8, '#24180e', M.WINDOW, rot); }
     if (lamps < 3 && rand() < 0.45) { const [lx3, lz3] = off(x, z, rot, -w / 2 + 0.4, d / 2 + 0.7); towns._lantern?.(B, lx3, y0 - 0.05, lz3, 1.7); lamps++; B.ground = y; B.aoH = 2.2; }   // lantern at the door
     const pitch = d * (0.55 + rand() * 0.2);
-    if (rand() < 0.55) B.gable(x, y0 + wallH, z, w, d, pitch, roof, M.THATCH, rot, 0.75, wall, M.WOOD);
-    else B.hip(x, y0 + wallH, z, w, d, pitch, roof, M.THATCH, rot, 0.75);
+    B.gable(x, y0 + wallH, z, w, d, pitch - 0.06, tint(roof, 0.55), M.THATCH, rot, 0.6, wall, wm);   // dark underside and gable ends
+    thatch(x, y0 + wallH, z, w, d, pitch, roof, rot);
     // awning on two posts
     if (rand() < 0.45) {
       for (const sd of [-1, 1]) { const [px, pz] = off(x, z, rot, sd * w * 0.42, d / 2 + 1.7); B.cyl(px, y, pz, 0.08, 0.07, y0 - y + wallH - 0.25, 4, '#4a3828', M.WOOD); }
@@ -212,15 +263,49 @@ export function buildVillage(towns, v) {
     break;
   }
 
-  // ---- palm trees around the huts (instanced by the vegetation) ----
+  // ---- fenced gardens behind the huts, washing hung out to dry ----
+  for (let k = 0, n = 0; k < 60 && n < 3; k++) {
+    const a = 30 + rand() * 34, b = (rand() - 0.5) * 2 * 50, [x, z] = W(a, b), y = g(x, z);
+    if (y < 1 || y > 7 || !free(x, z, 5.5)) continue;
+    const r = rotFace + (rand() - 0.5) * 0.5, w = 7 + rand() * 2.5, d = 5.5, crop = pick(['#5f8a3a', '#7a9a44', '#4e7a40']);
+    B.ground = y - 0.5; B.aoH = 1;
+    for (let j = 0; j < 4; j++) {
+      const lz = -d / 2 + 1 + j * 1.2; { const [cx, cz] = off(x, z, r, 0, lz); B.block(cx, g(cx, cz) - 0.12, cz, w - 1, 0.26, 0.6, '#6b5138', M.CLOTH, r); }
+      for (let i = 0; i < 8; i++) { const [cx, cz] = off(x, z, r, -w / 2 + 1 + i * (w - 2) / 7, lz); B.spire(cx, g(cx, cz) + 0.08, cz, 0.34 + rand() * 0.14, 0.45 + rand() * 0.5, 5, tint(crop, 0.8 + rand() * 0.4), M.CLOTH, rand() * 3); }
+    }
+    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) for (let i = 0; i < 9; i++) {
+      const t = i / 9, [cx, cz] = off(x, z, r, (ax + (bx - ax) * t) * w / 2, (az + (bz - az) * t) * d / 2);
+      if (az === -1 && bz === -1 && (i === 4 || i === 5)) continue;   // the way in
+      B.cyl(cx, g(cx, cz) - 0.2, cz, 0.06, 0.05, 1.15 + rand() * 0.25, 4, pick(['#6e5a40', '#5a4830', '#7d6a4e']), M.WOOD);
+      if (i % 2 === 0) { const [mx, mz] = off(x, z, r, (ax + (bx - ax) * (t + 0.11)) * w / 2, (az + (bz - az) * (t + 0.11)) * d / 2); B.block(mx, g(mx, mz) + 0.6, mz, ax === bx ? 0.05 : w * 0.23, 0.06, ax === bx ? d * 0.23 : 0.05, '#6e5a40', M.WOOD, r); }
+    }
+    place(x, z, 5.5); n++;
+  }
+  for (let k = 0, n = 0; k < 40 && n < 2; k++) {
+    const a = 14 + rand() * 26, b = (rand() - 0.5) * 2 * 46, [x, z] = W(a, b), y = g(x, z);
+    if (y < 0.6 || y > 6 || !free(x, z, 3)) continue;
+    const r = rotFace + (rand() - 0.5) * 0.8; B.ground = y; B.aoH = 1;
+    for (const e of [-2.6, 2.6]) { const [cx, cz] = off(x, z, r, e, 0); B.cyl(cx, y - 0.3, cz, 0.08, 0.06, 2.5, 4, '#4a3828', M.WOOD); }
+    B.block(x, y + 2.02, z, 5.2, 0.03, 0.03, '#cfc3a4', M.CLOTH, r);
+    for (let i = 0; i < 5; i++) { const h = 0.7 + rand() * 0.6, [cx, cz] = off(x, z, r, -2 + i, 0); B.block(cx, y + 2.02 - h, cz, 0.62 + rand() * 0.25, h, 0.03, pick(['#e9e1cc', '#c8d2d0', '#a5443a', '#3f5f7a', '#d9b25a']), M.CLOTH, r + (rand() - 0.5) * 0.2); }
+    place(x, z, 3); n++;
+  }
+
+  // ---- palm trees and shrubs around the huts (instanced by the vegetation) ----
   {
+    const bushes = towns.plantBushes ||= [];
+    for (let k = 0, n = 0; k < 160 && n < 26; k++) {
+      const [x, z] = W(10 + rand() * 62, (rand() - 0.5) * 2 * 70), y = g(x, z);
+      if (y < 1.2 || y > 9 || !free(x, z, 1.5)) continue;
+      bushes.push([x, y - 0.25, z, rand() * 6.28, 0.35 + rand() * 0.6, 0, rand(), 0]); n++;
+    }
     const palms = towns.plantPalms ||= [];
     let np = 0;
     for (let k = 0; k < 120 && np < 14; k++) {
       const a = 4 + rand() * 75, b = (rand() - 0.5) * 2 * 75;
       const [x, z] = W(a, b), y = g(x, z);
       if (y < 0.6 || y > 9 || !free(x, z, 3.5)) continue;
-      if (rand() < 0.7) { np++; palms.push([x, y - 0.2, z, rand() * 6.28, 0.85 + rand() * 0.5, 0, rand(), Math.floor(rand() * 3)]); place(x, z, 2.2); }
+      if (rand() < 0.7) { np++; palms.push([x, y - 0.2, z, rand() * 6.28, 0.6 + rand() * 0.95, (rand() - 0.5) * 0.14, rand(), Math.floor(rand() * 3)]); place(x, z, 2.2); }
     }
   }
 

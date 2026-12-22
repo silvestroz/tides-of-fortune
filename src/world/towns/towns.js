@@ -44,7 +44,7 @@ const STYLE = {
 };
 
 // u: the uniforms, shared by the town material and its copy for instanced meshes (Towns.boatMaterial)
-function townMaterial(u = { uDetail: { value: getDetailTexture() }, uNight: { value: 0 } }) {
+function townMaterial(lamplit = true, u = { uDetail: { value: getDetailTexture() }, uNight: { value: 0 } }) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
   mat.userData.uniforms = u;
   mat.onBeforeCompile = (sh) => {
@@ -85,17 +85,17 @@ function townMaterial(u = { uDetail: { value: getDetailTexture() }, uNight: { va
           // weathering streaks + moss toward the base
           c *= 1.0 - 0.25 * smoothstep(0.55, 0.85, triT(P * vec3(1.0, 0.15, 1.0), N, 0.15).g);
           c = mix(c, vec3(0.18, 0.24, 0.12), smoothstep(0.5, 0.95, dB.r) * smoothstep(3.0, 0.0, P.y - 0.0) * 0.6); }                  // stone ashlar
-        else if (mid == 6.0) { c *= 0.65 + 0.6*d.g; }                                                                          // thatch
-        else if (mid == 7.0) { float lit = step(0.45, fract(sin(dot(floor(P*0.7),vec3(12.9,78.2,37.1)))*437.5)); c = mix(c, vec3(1.0,0.6,0.26), uNight*lit); emis = uNight * lit * 1.3; }                              // window
+        else if (mid == 6.0) { c *= 0.65 + 0.6*d.g; c *= 0.74 + 0.4*fract(sin(dot(floor(vec2(u*9.0 + d.r*1.5, P.y*1.1)), vec2(12.9,78.2)))*437.5); c = mix(c, c*vec3(0.72,0.76,0.7), smoothstep(0.5,0.85,dB.r)*0.6); }                                                                          // thatch
+        else if (mid == 7.0) { float lit = step(0.45, fract(sin(dot(floor(P*0.7),vec3(12.9,78.2,37.1)))*437.5)); c = mix(c, vec3(1.0,0.5,0.17), uNight*lit); emis = uNight * lit * 1.25; }                              // window
         else if (mid == 8.0) { c = vec3(1.0,0.75,0.4); emis = 0.3 + uNight * 2.2; }                                                                    // lamp
         else if (mid == 11.0) { vec2 b = P.xz*1.4; c *= 0.75 + 0.3*fract(sin(dot(floor(b),vec2(12.9,78.2)))*437.5); c *= 0.8 + 0.3*dB.r; }
         // ground contact darkening for walls
         c *= mix(0.72, 1.0, smoothstep(0.0, 1.6, P.y - floor(P.y / 200.0) * 200.0 - 0.0 + 999.0));
         diffuseColor.rgb = c;
         vec3 townEmis = c * emis;`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += townEmis + diffuseColor.rgb * vec3(0.05,0.07,0.12) * uNight;');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += townEmis + diffuseColor.rgb * (vec3(0.05,0.07,0.12) + vec3(0.34,0.15,0.04) * ${lamplit ? '1.0' : '0.0'} * exp(-max(vTW.y - 2.0, 0.0) / 5.0) * (0.35 + dB.g)) * uNight;   // moonlit roofs, lamplit streets`);
   };
-  mat.customProgramCacheKey = () => 'town-v3';
+  mat.customProgramCacheKey = () => lamplit ? 'town-v4' : 'town-v4-boats';
   return mat;
 }
 
@@ -125,7 +125,7 @@ export class Towns {
     this.material = townMaterial();
     // the harbour boats are instanced, another program variant: drawn with the town material itself, three worked
     // its program out again at every switch between them and the town meshes; a copy on the same uniforms instead
-    this.boatMaterial = townMaterial(this.material.userData.uniforms);
+    this.boatMaterial = townMaterial(false, this.material.userData.uniforms)   /* no street lamps at sea */;
     this.flagMat = flagMaterial();
     this.list = [];
     this.flagData = [];      // { pos:[x,y,z], rotY, scale, flag }

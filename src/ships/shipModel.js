@@ -47,7 +47,7 @@ import { GeoBuilder, buildClock } from './art/builder.js';
 import { buildHullSteps } from './art/hull.js';
 import { buildRigSteps } from './art/rig.js';
 import { makeHullMaterial, makeSailMaterial, makeFlagMaterial, updateGlobals, GLOBAL, NIGHT_SHIP } from './art/materials.js';
-import { buildFlagGeometry, getCrewGeometry, getCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial } from './art/extras.js';
+import { buildFlagGeometry, getCrewGeometry, makeCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial } from './art/extras.js';
 import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
 import { QUALITY } from '../core/constants.js';
@@ -359,7 +359,7 @@ export function buildShipModel(type, opts = {}) {
   // crew (instanced)
   const nCrew = d.crew;
   const crewGeo = getCrewGeometry();
-  const crew = new THREE.InstancedMesh(crewGeo, getCrewMaterial(), nCrew);
+  const crew = new THREE.InstancedMesh(crewGeo, makeCrewMaterial(hullMat.userData.u), nCrew);
   crew.castShadow = true; crew.receiveShadow = true;
   const spots = crewSpots(H, d, info, rnd, nCrew);
   const shirtCols = ['#e9e1cc', '#d8cfb8', '#7a2a22', '#3a4d6e', '#c8b48a', '#efe9dc', '#5a6b3a', '#a54a2a'];
@@ -597,7 +597,7 @@ export function buildShipModel(type, opts = {}) {
       sailMat.dispose(); sailMat.userData.depth.dispose();
       flagMat.dispose(); flagMat.userData.depth.dispose(); foamMat.dispose();
       flagGeo.dispose(); glowGeo.dispose(); group.userData.staffGeo?.dispose();
-      crew.dispose();
+      crew.material.dispose(); crew.dispose();
       model._duelDeck?.userData.dispose?.();
       if (live) { live = false; T.refs--; trimGeoCache(); }
     },

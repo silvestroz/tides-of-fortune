@@ -30,14 +30,14 @@ const KEYS = [
     light: C('#ffba74'), lightI: 3.35, hemiSky: C('#7c9ed2'), hemiGround: C('#2c3c4c'), hemiI: 0.74,
     cloudLit: C('#ffd6a0'), cloudShade: C('#5e6c96'), exposure: 0.95, stars: 0.0, haze: 0.78 },
   { el: 38, zenith: C('#3174be'), horizon: C('#d2dcdc'), glow: C('#ffe4bc'), band: C('#ffdcae'), anti: C('#cadae4'),
-    light: C('#ffe4bc'), lightI: 3.3, hemiSky: C('#9cc0e2'), hemiGround: C('#364c58'), hemiI: 0.95,
-    cloudLit: C('#fff6e6'), cloudShade: C('#7286a6'), exposure: 0.96, stars: 0.0, haze: 0.85 },
+    light: C('#ffe4bc'), lightI: 3.6, hemiSky: C('#93b9e2'), hemiGround: C('#33464c'), hemiI: 0.78,
+    cloudLit: C('#fff6e6'), cloudShade: C('#7286a6'), exposure: 0.96, stars: 0.0, haze: 0.72 },
   { el: 52, zenith: C('#2f74c0'), horizon: C('#c6e2ee'), glow: C('#fff1d6'), band: C('#ffe6c0'), anti: C('#cfe2ec'),
-    light: C('#fff0d8'), lightI: 3.3, hemiSky: C('#a8cbea'), hemiGround: C('#38505a'), hemiI: 1.0,
-    cloudLit: C('#ffffff'), cloudShade: C('#7488a8'), exposure: 0.96, stars: 0.0, haze: 0.8 },
+    light: C('#fff0d8'), lightI: 3.65, hemiSky: C('#9cc3ea'), hemiGround: C('#35494e'), hemiI: 0.8,
+    cloudLit: C('#ffffff'), cloudShade: C('#7488a8'), exposure: 0.96, stars: 0.0, haze: 0.64 },
   { el: 75, zenith: C('#286cc0'), horizon: C('#bcdcec'), glow: C('#fff7e6'), band: C('#fff0d8'), anti: C('#c8e0ec'),
-    light: C('#fff6e8'), lightI: 3.4, hemiSky: C('#a8cbea'), hemiGround: C('#3a525c'), hemiI: 1.0,
-    cloudLit: C('#ffffff'), cloudShade: C('#7a8cac'), exposure: 0.95, stars: 0.0, haze: 0.75 },
+    light: C('#fff6e8'), lightI: 3.7, hemiSky: C('#9cc3ea'), hemiGround: C('#374b50'), hemiI: 0.8,
+    cloudLit: C('#ffffff'), cloudShade: C('#7a8cac'), exposure: 0.95, stars: 0.0, haze: 0.6 },
 ];
 const COLOR_KEYS = ['zenith', 'horizon', 'glow', 'band', 'anti', 'light', 'hemiSky', 'hemiGround', 'cloudLit', 'cloudShade'];
 const NUM_KEYS = ['lightI', 'hemiI', 'exposure', 'stars', 'haze'];

@@ -207,13 +207,28 @@ void main() {
   float sh2 = smoothstep( 5.0, 0.8, waterDepth );     // turquoise → sand-lit
   vec3 bodyCol = mix( openCol, uTeal, sh0 * 0.75 );
   bodyCol = mix( bodyCol, uTurq, sh1 * 0.9 );
-  bodyCol = mix( bodyCol, uSand, sh2 * mix( 0.4, 0.85, smoothstep( 0.04, 0.3, V.y ) ) );   // pale sand-lit water only seen from above (from sea level it read milky)
-  float shallowGlow = 1.0 + ( sh1 * 0.5 + sh2 * 0.6 ) * alt;   // luminous shallows from altitude
+  float shallowGlow = 1.0 + ( sh1 * 0.5 + sh2 * 0.2 ) * alt;   // luminous shallows from altitude
   // lot 0 — shoals readable from the chase camera: at deck height the turquoise was swamped by the Fresnel sky, so
   // reef-depth water (≈1–9 m) gets a lighter, more saturated turquoise that does not depend on altitude
   float reefD = smoothstep( 10.0, 4.0, waterDepth ) * ( 1.0 - smoothstep( 0.9, 0.3, waterDepth ) * 0.5 );
   bodyCol = mix( bodyCol, uTurq * 1.18 + vec3( 0.02, 0.05, 0.04 ), reefD * ( 1.0 - alt ) * 0.55 );
-  shallowGlow += reefD * ( 1.0 - alt ) * 0.55;
+  shallowGlow += reefD * ( 1.0 - alt ) * 0.4;
+  // the bed seen through clear water: sand, weed beds and coral heads, dimmed and turned green-blue by the depth (red
+  // goes first), lit by a moving net of caustics close to the camera. Nothing of it left below ~9 m.
+  if ( waterDepth < 9.0 && terrainF > -100.0 ) {
+    float w1 = texture2D( uFoamTex, vWorld.xz / 83.0 ).a, w2 = texture2D( uFoamTex, vWorld.xz / 23.0 + 0.4 ).r;
+    float weed = smoothstep( 0.5, 0.62, w1 * 0.72 + w2 * 0.3 ) * smoothstep( 0.7, 2.0, waterDepth );
+    vec3 bed = mix( vec3( 0.52, 0.43, 0.27 ), vec3( 0.62, 0.53, 0.36 ), w2 );
+    bed = mix( bed, vec3( 0.075, 0.15, 0.09 ), weed * 0.8 );
+    float cf = ( 1.0 - smoothstep( 0.12, 0.5, footprint ) ) * smoothstep( 0.1, 0.6, waterDepth ) * ( 1.0 - uIsMoon );
+    if ( cf > 0.0 ) {
+      vec2 cw = N.xz * waterDepth * 0.8 + vWorld.xz;
+      float c1 = texture2D( uFoamTex, cw / 7.0 + uTime * vec2( 0.011, 0.007 ) ).g, c2 = texture2D( uFoamTex, cw.yx / 8.3 - uTime * vec2( 0.008, 0.012 ) + 0.5 ).g;
+      bed *= 1.0 + cf * ( smoothstep( 0.1, 1.1, min( c1, c2 ) * 1.5 ) * 0.5 - 0.12 );
+    }
+    vec3 through = exp( -waterDepth * vec3( 0.75, 0.2, 0.24 ) );
+    bodyCol = mix( bodyCol, bed * mix( vec3( 1.0 ), vec3( 0.72, 1.05, 0.95 ), smoothstep( 0.0, 1.5, waterDepth ) ), through );
+  }
   // light reaching the water body: ambient sky + direct key light
   float NdotL = max( dot( N, uLightDir ), 0.0 );
   float lightUp = smoothstep( -0.03, 0.12, uLightDir.y );
@@ -309,6 +324,7 @@ void main() {
   float NdotV = max( dot( NF, V ), 0.0 );
   float F = 0.02 + 0.98 * pow( 1.0 - NdotV, 5.0 );
   F = min( F, mix( 0.75, 0.55, nVar ) );
+  F *= 1.0 - 0.35 * sh1;   // clear shallows: the bed shows through more than a real sky reflection would let it
   #ifdef OCEAN_ULTRA
     // ultra: sharper sky/cloud reflection at mid range (SMAA + supersampling absorb the extra contrast)
     float reflRough = clamp( 0.03 + footprint * 0.003 + uSeaState * 0.05 + smoothstep( 120.0, 1200.0, dist ) * 0.24, 0.0, 0.5 );
@@ -416,30 +432,43 @@ void main() {
   vec4 f2 = foamNT( vP0, 31.0, uOffF.zw );
   float foamTex = clamp( f1.g * 0.65 + f2.r * 0.55, 0.0, 1.0 );
   // shoreline: animated surf bands rolling toward the beach + a solid swash line
-  float shore = 0.0;
+  float shore = 0.0, bedSlope = 0.0; vec2 bedUp = vec2( 0.0 );   // slope of the sea bed (m per m) and its uphill direction
   if ( terrainF > -12.0 ) {
-    float sd = waterDepth;
+    float tx = uDepthBounds.z / float( textureSize( uDepthTex, 0 ).x );
+    bedUp = ( vec2( terrainFrag( vWorld.xz + vec2( tx, 0.0 ) ), terrainFrag( vWorld.xz + vec2( 0.0, tx ) ) ) - terrainF ) / tx;
+    bedSlope = length( bedUp ); bedUp /= max( bedSlope, 1e-4 );
+  }
+  if ( terrainF > -12.0 ) {
+    // surf is a matter of distance to the shore as much as of depth: on a nearly flat shelf, a depth-only rule laid
+    // white water over tens of metres (whole bays came out blank). The depth is rescaled to that of a 1-in-8 beach.
+    float sd = waterDepth * clamp( 0.125 / max( bedSlope, 0.004 ), 1.0, 12.0 );
     // surf lines roll in toward the beach (phase decreases with depth), wobbling along the coast
     float wob = fN.a * 9.0 + texture2D( uFoamTex, vP0 / 151.0 + uOffP * 2.63 ).r * 4.0;   // 397 m / 151 m: no visible repeat
     float band = sin( sd * 1.6 + uTime * 1.3 + wob );
-    shore = smoothstep( 0.68, 0.97, band ) * smoothstep( 8.0, 1.0, sd );
+    shore = smoothstep( 0.84, 1.0, band ) * smoothstep( 8.0, 1.0, sd ) * smoothstep( 0.0, 0.9, sd );   // thin lines; the last metre belongs to the swash
     // swash: the white water at the waterline surges up the shelf and drains back on the swell's rhythm, leaving a
     // thin lace line at its high-water mark
     float surge = 0.5 + 0.5 * sin( uTime * 0.55 + wob * 0.7 );
-    float reach = mix( 0.35, 1.1, surge );
-    shore += smoothstep( reach, reach * 0.15, sd ) * 1.0;
-    shore += exp( -pow( ( sd - 1.15 ) / 0.12, 2.0 ) ) * ( 1.0 - surge ) * 0.55;
-    shore += smoothstep( 2.2, 0.3, sd ) * 0.3 * ( 1.0 - smoothstep( 0.1, 0.5, footprint ) );
+    float reach = mix( 0.2, 0.62, surge ) * ( 0.7 + 0.6 * f1.g );   // ragged edge
+    shore += smoothstep( reach, reach * 0.3, sd ) * 0.85;
+    shore += exp( -pow( ( sd - 0.75 ) / 0.1, 2.0 ) ) * ( 1.0 - surge ) * 0.55;
+    shore += smoothstep( 1.6, 0.3, sd ) * 0.2 * ( 1.0 - smoothstep( 0.1, 0.5, footprint ) );
   }
+  // where the (coarse) depth map already says land, the sheet of water left over the sand is a clear film, not surf
+  shore *= smoothstep( -0.35, -0.02, vWorld.y - terrainF );
   // lot 0 — breakers on reef edges: where the seabed rises steeply to within ~4 m, broken white water rolls
   // over the lip (pulsing with the swell), so a submerged reef reads as a foam line even from the chase camera
   float reefBreak = 0.0;
   if ( waterDepth > 0.0 && waterDepth < 7.0 ) {
-    float slope = fwidth( terrainF ) / max( length( fwidth( vWorld.xz ) ), 1e-3 );
-    float lip = smoothstep( 6.8, 3.2, waterDepth ) * smoothstep( 0.4, 1.6, waterDepth ) * smoothstep( 0.025, 0.12, slope );
+    float lip = smoothstep( 6.8, 3.2, waterDepth ) * smoothstep( 0.4, 1.6, waterDepth ) * smoothstep( 0.025, 0.12, bedSlope );
+    // a bed that goes on rising to dry land is a beach, not a reef: it has its own surf (above). Taken for a reef lip,
+    // every gently shelving bay was painted white out to 7 m of depth.
+    float beach = max( smoothstep( -0.8, 0.6, terrainFrag( vWorld.xz + bedUp * 30.0 ) ), smoothstep( -0.8, 0.6, terrainFrag( vWorld.xz + bedUp * 70.0 ) ) );
+    lip *= 1.0 - 0.94 * beach;
     float roll = sin( uTime * 0.9 + fN.a * 11.0 + waterDepth * 1.1 ) * 0.5 + 0.5;
     // gfx-ultra: brighter, wider broken water that stays visible farther (was easy to miss from the chase camera)
-    reefBreak = lip * ( 0.6 + 0.6 * roll ) * ( 1.0 - smoothstep( 600.0, 1600.0, dist ) );
+    reefBreak = lip * ( 0.25 + 0.95 * smoothstep( 0.35, 0.85, roll ) )   // breaking lines, the coral showing between them
+      * ( 1.0 - smoothstep( 600.0, 1600.0, dist ) );
   }
   shore = max( shore, min( reefBreak, 1.0 ) );
   // wakes
