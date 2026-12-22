@@ -22,7 +22,8 @@ const url = `${BASE}?shot=${shot}&nohud=1`;
 const browser = await chromium.launch(launchOpts());
 const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 1 });
 const errors = [];
-page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
+page.on('console', m => { if (/GL Driver Message/.test(m.text())) return;   // software rendering talks about itself
+  if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', e => errors.push('[pageerror] ' + e.message));
 await page.goto(url, { waitUntil: 'load', timeout: 180000 });
 await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000, polling: 250 });

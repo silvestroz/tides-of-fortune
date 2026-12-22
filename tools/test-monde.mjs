@@ -161,10 +161,12 @@ Object.assign(r5, await page.evaluate(() => {
   document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
   const pause = !!g.hud?.menu?.isOpen;
   el.querySelector('[data-act="yield"]').click();
-  return { pause, gold: s.gold, crew: p.crew, morale: s.morale, after: { frozen: g.frozen, mode: g.mode, on: el.classList.contains('on'), pending: s.mutinyPending } };
+  const outcome = el.classList.contains('on') && !!el.querySelector('.mu-result [data-act="close"]');   // the outcome, on its sheet, until closed
+  el.querySelector('[data-act="close"]')?.click();
+  return { pause, outcome, gold: s.gold, crew: p.crew, morale: s.morale, after: { frozen: g.frozen, mode: g.mode, on: el.classList.contains('on'), pending: s.mutinyPending } };
 }));
 ok(r5.open && r5.frozen && r5.mode === 'map' && !r5.pause, `mutinerie : écran ouvert, monde gelé, Échap sans effet (« ${r5.text.slice(0, 140)}… »)`);
-ok(r5.gold === 600 && r5.crew === 56 && r5.morale === 45 && !r5.after.on && r5.after.mode === 'sail' && !r5.after.frozen && !r5.after.pending, `céder : or ${r5.gold}, hommes ${r5.crew}, moral ${r5.morale}`);
+ok(r5.outcome && r5.gold === 600 && r5.crew === 56 && r5.morale === 45 && !r5.after.on && r5.after.mode === 'sail' && !r5.after.frozen && !r5.after.pending, `céder : or ${r5.gold}, hommes ${r5.crew}, moral ${r5.morale}`);
 const r5b = await page.evaluate(async () => {
   const g = window.__game, s = g.state, p = g.player;
   const out = {};
@@ -175,6 +177,7 @@ const r5b = await page.evaluate(async () => {
     const duel = g.duel.active && g.mode === 'duel', onDeck = g.duel.ship === p;
     for (let i = 0; i < 20; i++) g.step(1 / 30);
     g.duel._teardown(); g.duel._finish({ winner: win ? 'player' : 'enemy', reason: 'wounds' });
+    document.querySelector('.mu-screen.on [data-act="close"]')?.click();   // the outcome's sheet
     out[win ? 'won' : 'lost'] = { duel, onDeck, gold: s.gold, crew: p.crew, morale: s.morale, wounds: s.wounds, mode: g.mode, ctl: !!p.controller };
   }
   return out;

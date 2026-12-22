@@ -557,6 +557,7 @@
 .port-layer button:focus-visible, .port-layer [tabindex]:focus-visible, .pcol-body button:focus-visible, .pcol-body [tabindex]:focus-visible,
 .fl-pick:focus-visible, .port-layer .lnk:focus-visible, .fl-cmp button.fl-cn:focus-visible { outline: 2px solid var(--focus-ink); outline-offset: 2px; }
 .mrow:focus-visible { outline: 2px solid var(--focus-ink); outline-offset: -2px; }
+.pcol-body .mrow .pb:focus-visible { outline-offset: 1px; }   /* the two price buttons are 4.5 px apart: the ring stays clear of the other one */
 .bm:focus-visible, .ll:focus-visible { outline: 2px solid var(--focus-gold); outline-offset: 2px; background: rgba(12,8,4,0.6); border-radius: var(--r-s); }
 .mrow .hvall:focus-visible { outline: 2px solid var(--focus-ink); outline-offset: 0; }
 

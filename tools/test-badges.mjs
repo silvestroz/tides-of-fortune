@@ -308,7 +308,7 @@ if (process.argv.includes('--browser')) {
   await ev(() => { localStorage.removeItem('tof.save.v1'); localStorage.removeItem('tof.badges'); localStorage.removeItem('tof.halloffame'); });
   // the Honours screen of the title menu, before any career
   await ev(() => { const m = window.__game.hud.menu; m._go('honours'); });
-  chk(await ev(() => document.querySelectorAll('.honours-sheet .bdg-cell').length === 27 && /No career ended yet/.test(document.querySelector('.honours-sheet').textContent)), 'Honours (title menu): 27 medallions, no career yet');
+  chk(await ev(n => document.querySelectorAll('.honours-sheet .bdg-cell').length === n && /No career ended yet/.test(document.querySelector('.honours-sheet').textContent), BADGES.length), `Honours (title menu): ${BADGES.length} medallions, no career yet`);
   await ev(() => { const g = window.__game; g.renderer.setAnimationLoop(null); const m = g.hud.menu; m.back(); m._go('captain'); m.sheet.name = 'Elias Thorne'; m._start(); });
   await page.waitForTimeout(1500);
   await ev(() => {
@@ -351,6 +351,7 @@ if (process.argv.includes('--browser')) {
     if (c && !seen.some(s => s.title === c.title)) { seen.push(c); if (c.level === 'large' && shotsDir) { await still(); await shot('celebration-bronze', [[1600, 900], [1366, 768]]); await settle(); } }
     if (!c && seen.length >= 2 && !(await ev(() => window.__game.hud.celebrations.queue.length))) break;
   }
+  const map = seen.findIndex(s => /treasure map/.test(s.title)); if (map >= 0) seen.splice(map, 1);   // the prize's chest may hold one (luck): not the subject here
   chk(seen.length === 2 && seen[0].level === 'medium' && seen[1].level === 'large' && seen[1].title === 'Broadside Master' && seen[1].tier === 'bronze' && /tier-bronze/.test(seen[1].cls) && seen[1].seal,
     `prise puis insigne de bronze, une fois chacun, sceau de bronze : ${seen.map(s => `${s.level} « ${s.title} » ${s.tier}`).join(' → ')}`);
   chk(await ev(() => window.__game.hud.toasts.log.some(l => /Bronze badge: Broadside Master/.test(l.text))), 'insigne inscrit au journal');
@@ -374,7 +375,7 @@ if (process.argv.includes('--browser')) {
   const led = await ev(() => ({ head: document.querySelector('.registry .cap-line')?.textContent || '', cells: document.querySelectorAll('.registry .bdg-cell').length, earned: document.querySelectorAll('.registry .bdg-cell:not(.locked):not(.sealed)').length,
     sealed: document.querySelectorAll('.registry .bdg-cell.sealed').length, chips: [...document.querySelectorAll('.registry .nick-row .btn')].map(b => b.textContent),
     me: document.querySelector('.registry table.top10 tr.me')?.textContent || '', over: (() => { const s = document.querySelector('.registry'); return [...s.querySelectorAll('.bdg-cell')].some(c => c.getBoundingClientRect().right > s.getBoundingClientRect().right + 1); })() }));
-  chk(led.head.includes('Captain Elias Thorne, the Storm Rider') && led.cells === 27 && led.earned === 3 && led.sealed === 4 && !led.over, `Ledger : en-tête « ${led.head.split('Badges')[0]} », ${led.cells} cases, ${led.earned} gagnés, ${led.sealed} scellés`);
+  chk(led.head.includes('Captain Elias Thorne, the Storm Rider') && led.cells === BADGES.length && led.earned === 3 && led.sealed === BADGES.filter(b => b.hidden).length && !led.over, `Ledger : en-tête « ${led.head.split('Badges')[0]} », ${led.cells} cases, ${led.earned} gagnés, ${led.sealed} scellés`);
   chk(led.me.includes('the Storm Rider'), `Top 10 : « ${led.me.slice(0, 80)} »`);
   chk(led.chips.join('|') === 'No nickname|The Uncatchable|The Storm Rider', `choix du surnom : ${led.chips.join(' | ')}`);
   await shot('ledger-few', undefined, toBadges);

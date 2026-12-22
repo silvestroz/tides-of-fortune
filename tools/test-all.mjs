@@ -11,7 +11,7 @@
 //   FAIL     failed twice
 //   TIMEOUT  cut by the time limit: says nothing about the game (raise --limit)
 //   ENV      the server or the browser went away, twice: says nothing about the game
-// Exit code 0 only if everything is ok. Outputs of the tests: <tmp>/tof-tests/<name>[-2].log
+// Exit code 0 only if everything is ok. Outputs of the tests: <tmp>/tof-tests-*/<name>[-2].log
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -21,7 +21,7 @@ import path from 'node:path';
 const has = k => process.argv.includes(k), arg = k => (has(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
 const SOFT = process.env.TOF_SOFT === '1' || has('--soft'), LIMIT = (+arg('--limit') || (SOFT ? 40 : 8)) * 60000;
 const only = arg('--only')?.split(','), skip = arg('--skip')?.split(',') || [];
-const LOGS = path.join(os.tmpdir(), 'tof-tests'); fs.rmSync(LOGS, { recursive: true, force: true }); fs.mkdirSync(LOGS, { recursive: true });
+const LOGS = fs.mkdtempSync(path.join(os.tmpdir(), 'tof-tests-'));   // one folder a run: two runs may overlap
 const ENV_RX = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|browserType\.launch|Target page, context or browser has been closed|Target crashed|EADDRINUSE/;
 
 const tests = fs.readdirSync('tools').filter(f => /^test-.*\.mjs$/.test(f) && f !== 'test-all.mjs').map(f => {

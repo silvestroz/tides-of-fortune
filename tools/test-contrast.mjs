@@ -230,7 +230,9 @@ for (const s of STATES) for (let attempt = 0; attempt < 2; attempt++) try {
     }).filter(Boolean).concat([{ btnRes: btn.map(b => {
       // median colour of a ring of pixels at distance d outside the box (inside when d < 0)
       const ring = d => { const px = []; const x0 = b.x - d, y0 = b.y - d, x1 = b.x + b.w + d, y1 = b.y + b.h + d;
-        const add = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= c.width || y >= c.height) return; const i = (y * c.width + x) * 4; px.push([L(d_[i], d_[i + 1], d_[i + 2]), d_[i], d_[i + 1], d_[i + 2]]); };
+        // a point that falls on a neighbouring button is not the surroundings (a ring 4 px from the next price button)
+        const other = (x, y) => btn.some(n => n !== b && x >= n.x - 1 && x <= n.x + n.w + 1 && y >= n.y - 1 && y <= n.y + n.h + 1 && !(n.x <= b.x && n.y <= b.y && n.x + n.w >= b.x + b.w && n.y + n.h >= b.y + b.h));
+        const add = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= c.width || y >= c.height || (d > 0 && other(x, y))) return; const i = (y * c.width + x) * 4; px.push([L(d_[i], d_[i + 1], d_[i + 2]), d_[i], d_[i + 1], d_[i + 2]]); };
         for (let t = 0; t <= 1; t += 1 / 40) { add(x0 + (x1 - x0) * t, y0); add(x0 + (x1 - x0) * t, y1); add(x0, y0 + (y1 - y0) * t); add(x1, y0 + (y1 - y0) * t); }
         px.sort((a, b) => a[0] - b[0]); return px.length ? px : null; };
       const d_ = d;
