@@ -148,10 +148,15 @@ if (ts !== 4) fail('time compression did not engage: ' + ts + ' ' + JSON.stringi
 await sim(8, 'compressed', 2);
 await tap('KeyT');
 if ((await page.evaluate(() => window.__game.timeScale)) !== 1) fail('time compression did not disengage');
-// enemy within 800 m blocks compression
-await page.evaluate(() => { const g = window.__game; const n = g.ships.find(s => s !== g.player); n.hostile = true; n.position.copy(g.player.position).add({ x: 300, y: 0, z: 0 }); });
-await tap('KeyT');
-if ((await page.evaluate(() => window.__game.timeScale)) !== 1) fail('time compression allowed with enemy near');
+// an enemy within 400 m blocks compression; placed and T pressed in one go: between two calls the world lives on, and may
+// send the ship away or make her friendly again
+const nearT = await page.evaluate(() => {
+  const g = window.__game, n = g.ships.find(s => s !== g.player), ev = t => window.dispatchEvent(new KeyboardEvent(t, { code: 'KeyT', key: 't', bubbles: true }));
+  n.hostile = true; n.position.copy(g.player.position).add({ x: 300, y: 0, z: 0 });
+  g.input.endFrame(); ev('keydown'); g.step(1 / 30); g.input.endFrame(); ev('keyup');
+  return { ts: g.timeScale, hostile: n.hostile, alive: n.alive, near: !!g.player.controller.nearestEnemy(400) };
+});
+if (nearT.ts !== 1) fail('time compression allowed with enemy near ' + JSON.stringify(nearT));
 await page.evaluate(() => { const g = window.__game; const n = g.ships.find(s => s !== g.player); n.hostile = false; n.position.copy(g.player.position).add({ x: 2500, y: 0, z: 0 }); });
 // the hostile at 300 m engaged the combat camera (automatic tactical view, 22/10): let the rig see it gone and ease back
 // to the chase view before testing the out-of-combat C cycle (in combat, C toggles combat view ↔ recentred view)
