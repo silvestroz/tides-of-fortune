@@ -9,7 +9,7 @@
 //            and counted in its region; save / load keeps the draw and what was found, a new career draws other
 //            places; rhythm measured over a simulated stretch of sailing (calls ignored, then every call followed);
 //            zero console errors
-// Usage: node tools/test-discoveries.mjs [--node] [--shots folder] [--sizes 1600x900,1366x768] [--minutes 30]
+// Usage: node tools/test-discoveries.mjs [--node] [--shots folder] [--sizes 1600x900,1366x768] [--minutes 120]
 //   --node    node part only (fast) · --shots-only  node part and captures, no career run · --tods day,dusk,night
 //   --kinds wreck,barrels…  captures of these kinds only · --shots  also the captures of the showcase (?shot=discoveries): every kind at
 //   sighting distance and close up, day / dusk / night, the compass and minimap marker, the world map
@@ -26,7 +26,7 @@ const arg = k => process.argv.includes(k) ? process.argv[process.argv.indexOf(k)
 const NODE_ONLY = process.argv.includes('--node');
 const SHOTS = arg('--shots');
 const SIZES = (arg('--sizes') || '1600x900,1366x768').split(',').map(s => s.split('x').map(Number));
-const MINUTES = +(arg('--minutes') || 30);
+const MINUTES = +(arg('--minutes') || 120);
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok: !!ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
 
@@ -274,11 +274,23 @@ if (!process.argv.includes('--shots-only')) {
         g.events.on('discovery:found', () => { got.places++; })];
       const gold0 = s.gold; let h = p.heading, x = p.position.x, z = p.position.z;
       const speed = 13, dt = 0.25, steps = minutes * 60 / dt, clear = (x, z, hh, d) => { for (let k = 1; k <= 6; k++) if (isl.getTerrainHeight(x + Math.sin(hh) * d * k / 6, z - Math.cos(hh) * d * k / 6) > -7) return false; return Math.abs(x + Math.sin(hh) * d) < 7400 && Math.abs(z - Math.cos(hh) * d) < 7400; };
+      // the hand-made helmsman steers by the next 300 m only: caught turning on the spot against a shoal (less than a
+      // third of the way made good in 15 s), he gives the mark up and stands off for 40 s on the clearest heading
+      let ox = x, oz = z, off = 0, away = 0, given = null;
       for (let i = 0; i < steps; i++) {
+        if (i % 60 === 0 && i) {
+          if (off <= 0 && Math.hypot(x - ox, z - oz) < speed * 5) {
+            let bd = -1; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; let d = 0; while (d < 1500 && isl.getTerrainHeight(x + Math.sin(a) * (d + 50), z - Math.cos(a) * (d + 50)) < -7) d += 50; if (d > bd) { bd = d; away = a; } }
+            off = 40; given = D.enc || D.marker?.id;
+          }
+          ox = x; oz = z;
+        }
+        off -= dt;
         s.cargo = {}; s.food = 10; p.crew = Math.min(p.crew, (p.crewMax || 60) - 4); s.crew = p.crew;   // room aboard
         let want = h;
         const m = D.marker;
-        if (follow && m) { const tg = m.enc ? m : (D.place(m.id) ? { x: D.place(m.id).ax, z: D.place(m.id).az } : m); want = Math.atan2(tg.x - x, -(tg.z - z)); }
+        if (follow && m && (m.enc ? D.enc : m.id) !== given) { const tg = m.enc ? m : (D.place(m.id) ? { x: D.place(m.id).ax, z: D.place(m.id).az } : m); want = Math.atan2(tg.x - x, -(tg.z - z)); }
+        if (off > 0) want = away;
         if (!clear(x, z, want, 300)) { let k = 1; while (k < 24 && !clear(x, z, want + k * 0.26, 300) && !clear(x, z, want - k * 0.26, 300)) k++; want = clear(x, z, want + k * 0.26, 300) ? want + k * 0.26 : want - k * 0.26; }
         h = want; x += Math.sin(h) * speed * dt; z -= Math.cos(h) * speed * dt;
         p.position.x = x; p.position.z = z; p.heading = h;
