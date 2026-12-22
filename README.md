@@ -281,6 +281,7 @@ a doorway, behind barrels or in a haystack, and K to knock out a guard from behi
 
 The scripted tests (`node tools/test-*.mjs`) and screenshot tools use Playwright: run
 `npx playwright install chromium` the first time.
+`npm test` runs them all and gives one verdict each (`npm test -- --fast` for the ones without a browser).
 
 ## Credits
 
