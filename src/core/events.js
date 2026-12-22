@@ -2,6 +2,8 @@
 //  'cannon:fire'   { ship, side, count }
 //  'cannon:hit'    { target, attacker, point, damage, part: 'hull'|'sails'|'crew' }
 //  'cannon:splash' { point }
+//  'cannon:pass'   { point }  a ball flying close by the player's ship
+//  'ship:explosion' { ship, position, size }   'ship:plunge' { ship, position }   'ship:spar' { position, water }
 //  'ship:sunk'     { ship }
 //  'ship:struck'   { ship }   // surrendered
 //  'port:enter'    { port }

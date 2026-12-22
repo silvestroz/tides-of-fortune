@@ -7,7 +7,7 @@
 //   setMode(m), cycleMode()   cycles chase → broadside → tactical (C key via PlayerController)
 //   aimSide              'port' | 'starboard' (broadside mode; follows the last broadside fired, or mouse orbit side)
 //   orbitYaw, orbitPitch, zoom   user offsets (right-drag orbit, wheel zoom); settings.invertY flips the vertical drag
-//   shake(amount)        add a camera-shake impulse (0..1). Auto: ship.scrape, the followed ship's broadsides.
+//   shake(amount)        add a camera-shake impulse (0..1). Auto: ship.scrape, the followed ship's guns (one kick each), hits on her, near misses, blasts nearby.
 //   setShotPath(keys, { duration, loop, relativeTo: ship, ease, onDone })
 //        keys: [{ position:[x,y,z], lookAt:[x,y,z], fov?, roll? }, ...] sampled with a centripetal Catmull-Rom spline
 //        over `duration` seconds (real time). If relativeTo is a ship, keys are in that ship's local frame
@@ -27,6 +27,8 @@ import { reducedMotion } from '../core/motion.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const MODES = ['chase', 'broadside', 'tactical'];
 const ENGAGE_HOLD = 8;      // s without a shot before `engaged` drops
+// camera-shake impulses (0..1; the amplitude goes with the square of what is left, decaying 1.8 per second)
+const SHAKE = { gun: 0.26, gunMax: 0.36, hull: 0.5, sails: 0.12, crew: 0.1, pass: 0.08, blast: 0.9, blastR: 700 };
 const TACT_MAX_DIST = 3.4;  // tactical recoil cap, in units of (player length × 10) — see _late()
 
 // critically damped spring step (Game Programming Gems 4 "SmoothDamp"), scalar
@@ -76,10 +78,18 @@ export class CameraRig {
     // legacy compat: dist/height/yaw used by earlier code
     this.dist = 70; this.height = 26;
     game.events?.on('cannon:fire', ({ ship, side }) => {
-      if (ship && ship === this.ship) { this.shake(0.35); if (this.mode === 'broadside' && side && !this._userSide) this.aimSide = side; }
+      if (ship && ship === this.ship) { if (this.mode === 'broadside' && side && !this._userSide) this.aimSide = side; }
       else if (ship && this.ship && ship.position.distanceToSquared(this.ship.position) < 250 * 250) this.shake(0.1);
     });
-    game.events?.on('cannon:hit', ({ target }) => { if (target && target === this.ship) this.shake(0.6); });
+    // one kick per gun, in step with its flash: a broadside rolls along the deck instead of being a single jolt
+    game.events?.on('cannon:shot', ({ ship }) => { if (ship && ship === this.ship) this._shake = Math.max(this._shake, Math.min(SHAKE.gunMax, this._shake + SHAKE.gun)); });
+    game.events?.on('cannon:hit', ({ target, part }) => { if (target && target === this.ship) this.shake(SHAKE[part] ?? SHAKE.hull); });
+    game.events?.on('cannon:pass', () => { if (this.ship?.isPlayer) this.shake(SHAKE.pass); });
+    game.events?.on('ship:explosion', ({ position, size = 1 }) => {
+      if (!position || !this.ship) return;
+      const k = 1 - Math.hypot(position.x - this.ship.position.x, position.z - this.ship.position.z) / SHAKE.blastR;
+      if (k > 0) this.shake(SHAKE.blast * k * Math.min(1, size));
+    });
   }
 
   // ---------- public API ----------

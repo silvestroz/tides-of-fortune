@@ -321,16 +321,18 @@ export function buildShipModel(type, opts = {}) {
 
   // flags
   const hoists = [];
+  // a flag at a masthead goes with its topmast (same thresholds as the spars of rig.js)
+  const goneAt = p => { const i = rig.masts.findIndex(M => M.headG && Math.hypot(M.headG.x - p.x, M.headG.y - p.y, M.headG.z - p.z) < 1); return i < 0 ? 2 : i === rig.fallIdx ? 0.8 : 0.9; };
   const ens = info.ensignStaff;
   const eL = (3.6 + spec.length * 0.16) * (faction === 'pirate' ? 1.12 : 1), eH = eL * 0.62;
   const staffTop = ens.clone().add(new THREE.Vector3(0, 2.4 + spec.length * 0.05, 0.9));
   hoists.push({ pos: staffTop, kind: 0, L: eL, H: eH });
-  for (const p of rig.pennants) hoists.push({ pos: p.clone().add(new THREE.Vector3(0, -0.05, 0)), kind: 1, L: 5 + spec.length * 0.18, H: 0.8 + spec.length * 0.014 });
+  for (const p of rig.pennants) hoists.push({ pos: p.clone().add(new THREE.Vector3(0, -0.05, 0)), kind: 1, L: 5 + spec.length * 0.18, H: 0.8 + spec.length * 0.014, gone: goneAt(p) });
   // main-mast ensign for big ships (flag at a masthead)
   {
     const mi = Math.min(rig.pennants.length - 1, d.masts.length > 2 ? 1 : 0);
     const p = rig.pennants[mi];
-    hoists[1 + mi] = { pos: p.clone().add(new THREE.Vector3(0, -0.1, 0)), kind: 0, L: eL * 0.72, H: eH * 0.72 };
+    hoists[1 + mi] = { pos: p.clone().add(new THREE.Vector3(0, -0.1, 0)), kind: 0, L: eL * 0.72, H: eH * 0.72, gone: goneAt(p) };
   }
   if (rig.jbTip && info.jackHoist && opts.jack !== false) hoists.push({ pos: info.jackHoist.clone(), kind: 0, L: eL * 0.45, H: eH * 0.45 });   // opts.jack false: no bow jack (shipyard)
   const flagGeo = buildFlagGeometry(hoists);
@@ -373,7 +375,9 @@ export function buildShipModel(type, opts = {}) {
   crew.instanceColor.needsUpdate = true;
   group.add(crew);
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+  let crewT = 0;
   function poseCrew(t) {
+    const cdt = Math.max(0, Math.min(0.1, t - crewT)); crewT = t;
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
       const ph = t + sp.phase;
@@ -381,8 +385,13 @@ export function buildShipModel(type, opts = {}) {
       if (sp.pose === 0) { lean = Math.sin(ph * 0.7) * 0.06; yaw += Math.sin(ph * 0.23) * 0.5; }           // idle look-around
       else if (sp.pose === 1) { lean = 0.25 + Math.sin(ph * 2.2) * 0.2; bob = -Math.abs(Math.sin(ph * 2.2)) * 0.08; } // hauling/working
       else { lean = 0.05; yaw = sp.yaw; }                                                                     // helmsman / stood still
-      _e.set(lean, yaw, 0, 'YXZ'); _q.setFromEuler(_e);
       _s.setScalar(sp.scale);
+      // startled by a hit close by: he ducks (knees and back) at once, then straightens up over a second or so
+      if (sp.duck > 0) {
+        const k = Math.min(1, sp.duck); sp.duck -= cdt * 0.9;
+        lean += 0.55 * k; _s.y *= 1 - 0.3 * k;
+      }
+      _e.set(lean, yaw, 0, 'YXZ'); _q.setFromEuler(_e);
       _p.copy(sp.p); _p.y += bob;
       _m4.compose(_p, _q, _s);
       crew.setMatrixAt(i, _m4);
@@ -564,7 +573,7 @@ export function buildShipModel(type, opts = {}) {
       }
       hu.uHullDmg.value = Math.max(0, Math.min(1, h));
       hu.uSailDmg.value = Math.max(0, Math.min(1, s));
-      su.uSailDmg.value = hu.uSailDmg.value;
+      su.uSailDmg.value = fu.uSailDmg.value = hu.uSailDmg.value;
     },
     setFlag(f) {
       faction = f; model.faction = f;
@@ -572,6 +581,11 @@ export function buildShipModel(type, opts = {}) {
       st.strikeTarget = 0;
     },
     strikeFlag() { st.strikeTarget = 1; },
+    // a shot struck home at local z (bow = -z): the men within ~9 m of it duck
+    startle(z, amount = 1) {
+      if (!crew.visible) return;
+      for (const sp of spots) { const d = Math.abs(sp.p.z - z); if (d < 9) sp.duck = Math.max(sp.duck || 0, amount * (1.5 - d / 9)); }
+    },
     setSailColor(hex) { su.uColor.value.set(hex); },
     paint: null,
     setPaint(p) {

@@ -7,7 +7,7 @@ import { GLOBAL, SEA_GLSL, NIGHT_SHIP, LAMP_VERT, LAMP_FRAG, LAMP_COL } from './
 // ---------------------------------------------------------------- flags
 // hoists: [{ pos: Vector3, kind: 0 ensign | 1 pennant | 2 jack, L, H }]
 export function buildFlagGeometry(hoists) {
-  const pos = [], uv = [], aFlag = [], aKind = [], idx = [];
+  const pos = [], uv = [], aFlag = [], aKind = [], aGone = [], idx = [];   // aGone: sail damage at which the mast under the flag has fallen (2 = never)
   let n = 0;
   for (const h of hoists) {
     const NU = h.kind === 1 ? 12 : 14, NV = h.kind === 1 ? 1 : 6;
@@ -18,7 +18,7 @@ export function buildFlagGeometry(hoists) {
       let Hh = h.H, vv = v;
       if (h.kind === 1) { Hh = h.H * (1 - 0.88 * u); }
       aFlag.push(u, vv, h.L, Hh);
-      aKind.push(h.kind === 1 ? 1 : 0);
+      aKind.push(h.kind === 1 ? 1 : 0); aGone.push(h.gone ?? 2);
       if (h.kind === 1) uv.push(u, 0.296 - v * 0.29);
       else uv.push(u, 1 - v * 0.655);
       n++;
@@ -34,6 +34,7 @@ export function buildFlagGeometry(hoists) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('aFlag', new THREE.Float32BufferAttribute(aFlag, 4));
   g.setAttribute('aKind', new THREE.Float32BufferAttribute(aKind, 1));
+  g.setAttribute('aGone', new THREE.Float32BufferAttribute(aGone, 1));
   g.setIndex(idx);
   g.computeBoundingSphere(); g.boundingSphere.radius += 12;
   return g;

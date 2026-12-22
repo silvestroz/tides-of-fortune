@@ -7,6 +7,9 @@
 //                          context sleeps (suspend) while nothing can be heard (master at 0, or music and effects at 0)
 //   audio.ctx              the AudioContext (null until started)
 //   audio.combat           0..1 smoothed combat intensity (drives the drums)
+//   battle: every gun is heard with its own flash ('cannon:shot'), deeper for a bigger ship; 'hit' (planks, plus the hull
+//                 booming when it is ours), 'hit:sails' (canvas ripping), 'hit:crew' (grape pattering), 'pass' (a ball
+//                 going by), 'blast' (magazine), 'spar' (a mast cracking), 'groan' (a hull giving way)
 //   play() names: 'cannon', 'splash', 'hit', 'creak', 'bell', 'gull', 'flap', 'lookout' (the masthead's call),
 //                 'slam' (the player's bow driving into a sea: soft thump + wash, at most one every SLAM_GAP seconds),
 //                 'ui:hover', 'ui:select', 'ui:page', 'ui:back', 'ui:start', 'ui:shutter' (a picture, P),
@@ -15,7 +18,8 @@
 //     'small' glint · 'medium' victory stinger (+ coins) · 'large' fanfare stinger + seal · 'prison' defeat + door ·
 //     'shipwreck' / 'marooned' defeat + knell · 'mutiny' muffled drum + bell (no stinger within 6 s of another one).
 //     While celebrations are on, they own the stingers of boarding:end, lord:defeated, player:captured / shipwrecked.
-// Event hooks: 'cannon:fire' (booms per gun, staggered along the broadside), 'cannon:splash', 'cannon:hit',
+// Event hooks: 'cannon:fire', 'cannon:shot' (one boom per gun), 'cannon:splash', 'cannon:hit', 'cannon:pass',
+//   'ship:explosion', 'ship:spar', 'ship:sinking', 'ship:plunge',
 //   'ship:sunk', 'ship:struck', 'port:enter', 'state:change', 'ui:pause', 'settings:change'.
 // music director (music.js) — theme picked each frame by _pickTheme(): menu→title, duel/boarding→duel,
 //   port→port(nation), famous pirate < 1400 m→boss, combat/tactical cam→battle, storm→storm, else sea. Stingers on
@@ -28,6 +32,7 @@ import { Music } from './music.js';
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3(), _f = new THREE.Vector3();
 const rnd = (a, b) => a + Math.random() * (b - a);
+const BOOMS = 5;   // cannon voices started per quarter of a second, the player's guns apart
 const SLAM_GAP = [5, 9];   // s of real time between two bow-slam sounds (drawn at random in this range: no rhythm)
 
 export class Audio {
@@ -42,9 +47,15 @@ export class Audio {
     addEventListener('keydown', kick, { capture: true });
     const ev = game.events;
     ev.on('cannon:fire', d => this._onFire(d));
+    ev.on('cannon:shot', d => this._onShot(d));
     ev.on('cannon:splash', d => this.play('splash', { position: d?.point }));
-    ev.on('cannon:hit', d => this.play('hit', { position: d?.point || d?.target?.position, volume: d?.target === game.player ? 1.2 : 1 }));
-    ev.on('ship:sunk', d => { this.play('sink', { position: d?.ship?.position }); });
+    ev.on('cannon:hit', d => { const own = !!d?.target && d.target === game.player;
+      this.play(d?.part === 'sails' ? 'hit:sails' : d?.part === 'crew' ? 'hit:crew' : 'hit', { position: d?.point || d?.target?.position, volume: own ? 1.2 : 1, own }); });
+    ev.on('cannon:pass', d => this.play('pass', { position: d?.point }));
+    ev.on('ship:explosion', d => this.play('blast', { position: d?.position, volume: d?.size || 1 }));
+    ev.on('ship:spar', d => { this.play(d?.water ? 'splash' : 'spar', { position: d?.position, volume: d?.water ? 1.3 : 1 }); });
+    ev.on('ship:sinking', d => this.play('groan', { position: d?.ship?.position }));
+    ev.on('ship:plunge', d => this.play('sink', { position: d?.position }));
     ev.on('ship:struck', d => this.play('bell', { volume: 0.7 }));
     ev.on('port:enter', () => this.play('bell'));
     ev.on('settings:change', ({ settings }) => this.setVolumes(settings));
@@ -370,28 +381,29 @@ export class Audio {
   _onFire(d) {
     if (!d?.ship) return;
     this._lastFire = performance.now() / 1000;
-    if (!this.ctx) return;
-    const s = d.ship, n = Math.max(1, Math.min(12, d.count || (s.guns || 10) / 2));
-    const right = d.side === 'starboard' ? 1 : -1;
-    const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), rx = Math.cos(s.heading) * right, rz = Math.sin(s.heading) * right;
-    const L = (s.length || 30) * 0.7;
-    for (let i = 0; i < n; i++) {
-      const k = n === 1 ? 0 : i / (n - 1) - 0.5;
-      const pos = { x: s.position.x + fx * k * L + rx * (s.beam || 8) * 0.5, y: 2, z: s.position.z + fz * k * L + rz * (s.beam || 8) * 0.5 };
-      this.play('cannon', { position: pos, delay: i * rnd(0.07, 0.16) + (Math.random() < 0.15 ? 0.2 : 0), volume: 1 / Math.sqrt(n) * 1.6, own: s === this.game.player });
-    }
+    d.ship._volley = Math.max(1, d.count || 1);   // guns in this broadside: each one is quieter when there are many
+  }
+  // one gun, at the moment and place of its flash. Distant fleets are thinned out: at most BOOMS voices per quarter of a
+  // second (the player's own guns are never dropped).
+  _onShot(d) {
+    const s = d?.ship; if (!s || !this.ctx || this.ctx.state !== 'running') return;
+    const own = s === this.game.player, now = this.ctx.currentTime;
+    if (now - (this._boomT ?? -1) > 0.25) { this._boomT = now; this._booms = 0; }
+    if (!own && this._booms >= BOOMS) return;
+    this._booms++;
+    this.play('cannon', { position: d.position, volume: 1.6 / Math.sqrt(Math.min(12, s._volley || 1)), own, weight: Math.max(0, Math.min(1, ((s.length || 30) - 18) / 30)) });
   }
 
   // ---------------- one-shots ----------------
-  play(name, { position, volume = 1, delay = 0, own = false, distant = false } = {}) {
+  play(name, { position, volume = 1, delay = 0, own = false, distant = false, weight = 0.5 } = {}) {
     const ctx = this.ctx; if (!ctx || ctx.state !== 'running') return;
     try {
       const fn = this['_s_' + name.replace(':', '_')];
-      fn?.call(this, { position, volume, delay, own, distant });
+      fn?.call(this, { position, volume, delay, own, distant, weight });
     } catch (e) { /* never let audio break the game */ }
   }
 
-  _s_cannon({ position, volume, delay, own }) {
+  _s_cannon({ position, volume, delay, own, weight = 0.5 }) {
     const ctx = this.ctx;
     const sp = this._spatial(position, { ref: 80, roll: 0.9 });
     const travel = Math.min(1.2, sp.dist / 343);                      // speed of sound delay
@@ -401,7 +413,8 @@ export class Audio {
     const lp = this._filter('lowpass', 9000 - far * 7500, 0.5); lp.connect(out);
     // 1) low thump: sine pitch drop
     const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(rnd(70, 85), t); o.frequency.exponentialRampToValueAtTime(28, t + 0.5);
+    const f0 = rnd(94, 104) - 36 * weight;   // 6-pounders bark, a galleon's guns boom
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.36, t + 0.5);
     const og = ctx.createGain(); this._env(og.gain, t, 0.004, 1.1, 0.7);
     o.connect(og); og.connect(lp); o.start(t); o.stop(t + 0.9);
     // 2) crack: bright noise burst
@@ -468,12 +481,17 @@ export class Audio {
     this._s_splash({ position, volume: volume * 0.35 });
   }
 
-  _s_hit({ position, volume }) {
+  _s_hit({ position, volume, own }) {
     const ctx = this.ctx, sp = this._spatial(position, { ref: 60 }), t = ctx.currentTime + Math.min(0.8, sp.dist / 343);
     const out = this._out(sp.gain * volume, sp.pan, 0.3);
     // thud
     const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.2);
     const og = ctx.createGain(); this._env(og.gain, t, 0.002, 0.9, 0.3); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.4);
+    // our own hull: the whole ship booms under us
+    if (own) {
+      const u = ctx.createOscillator(); u.frequency.setValueAtTime(68, t); u.frequency.exponentialRampToValueAtTime(34, t + 0.45);
+      const ug = ctx.createGain(); this._env(ug.gain, t, 0.03, 0.4, 0.6); u.connect(ug); ug.connect(out); u.start(t); u.stop(t + 0.7);
+    }
     // splintering: a rattle of short resonant clicks
     for (let i = 0; i < 9; i++) {
       const tt = t + i * rnd(0.008, 0.03);
@@ -484,6 +502,85 @@ export class Audio {
     // crunch body
     const b = this._src(this.noise.pink, false), bf = this._filter('lowpass', 1400), bg = ctx.createGain();
     this._env(bg.gain, t, 0.003, 0.7, 0.35); b.connect(bf); bf.connect(bg); bg.connect(out); b.start(t, rnd(0, 4)); b.stop(t + 0.5);
+  }
+
+  // canvas ripping: a rising tear of band-passed noise chopped by a fast flutter, then a slack flap
+  _s_hit_sails({ position, volume }) {
+    const ctx = this.ctx, sp = this._spatial(position, { ref: 55 }), t = ctx.currentTime + Math.min(0.8, sp.dist / 343), d = rnd(0.22, 0.38);
+    const out = this._out(sp.gain * volume * 2.6, sp.pan, 0.2);
+    const n = this._src(this.noise.white, false, rnd(0.9, 1.1)), f = this._filter('bandpass', 1500, 1.1), am = ctx.createGain(), g = ctx.createGain();
+    f.frequency.setValueAtTime(rnd(1100, 1500), t); f.frequency.exponentialRampToValueAtTime(rnd(2800, 3800), t + d);
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.type = 'sawtooth'; lfo.frequency.setValueAtTime(rnd(45, 60), t); lfo.frequency.linearRampToValueAtTime(rnd(90, 120), t + d);
+    am.gain.value = 0.6; lg.gain.value = 0.4; lfo.connect(lg); lg.connect(am.gain);
+    this._env(g.gain, t, 0.01, 1, d);
+    n.connect(f); f.connect(am); am.connect(g); g.connect(out); n.start(t, rnd(0, 3)); n.stop(t + d + 0.1); lfo.start(t); lfo.stop(t + d + 0.1);
+    const b = this._src(this.noise.pink, false), bf = this._filter('lowpass', 900), bg = ctx.createGain();
+    this._env(bg.gain, t + d, 0.01, 0.8, 0.14); b.connect(bf); bf.connect(bg); bg.connect(out); b.start(t + d, rnd(0, 4)); b.stop(t + d + 0.25);
+  }
+
+  // grape: a dry patter on the planks (one voice for the pellets of a discharge)
+  _s_hit_crew({ position, volume }) {
+    const ctx = this.ctx; if (ctx.currentTime - (this._patterT ?? -1) < 0.05) return;
+    this._patterT = ctx.currentTime;
+    const sp = this._spatial(position, { ref: 50 }), t = ctx.currentTime + Math.min(0.8, sp.dist / 343), out = this._out(sp.gain * volume * 3.4, sp.pan, 0.2);
+    for (let i = 0; i < 6; i++) {
+      const tt = t + i * rnd(0.012, 0.04), n = this._src(this.noise.white, false), f = this._filter('bandpass', rnd(700, 2200), 5), g = ctx.createGain();
+      this._env(g.gain, tt, 0.001, rnd(0.6, 1.2), rnd(0.03, 0.06)); n.connect(f); f.connect(g); g.connect(out); n.start(tt, rnd(0, 3)); n.stop(tt + 0.12);
+    }
+  }
+
+  // a ball going by: a short falling rush of air
+  _s_pass({ position, volume }) {
+    const ctx = this.ctx, sp = this._spatial(position, { ref: 45 }), t = ctx.currentTime, out = this._out(sp.gain * volume * 3, sp.pan, 0.1);
+    const n = this._src(this.noise.white, false), f = this._filter('bandpass', 1800, 5), g = ctx.createGain(), k = rnd(0.85, 1.2);
+    f.frequency.setValueAtTime(2300 * k, t); f.frequency.exponentialRampToValueAtTime(700 * k, t + 0.32);
+    this._env(g.gain, t, 0.09, 1.1, 0.24); n.connect(f); f.connect(g); g.connect(out); n.start(t, rnd(0, 3)); n.stop(t + 0.4);
+  }
+
+  // the magazine: a hard crack, a deep long boom, debris raining down
+  _s_blast({ position, volume }) {
+    const ctx = this.ctx, sp = this._spatial(position, { ref: 160, roll: 0.7 }), t = ctx.currentTime + Math.min(1.5, sp.dist / 343), v = Math.min(1.3, volume);
+    const out = this._out(sp.gain * v * 0.55, sp.pan * 0.6, 0.6);
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(72, t); o.frequency.exponentialRampToValueAtTime(24, t + 1.1);
+    const og = ctx.createGain(); this._env(og.gain, t, 0.005, 1.2, 1.5); o.connect(og); og.connect(out); o.start(t); o.stop(t + 1.8);
+    const c = this._src(this.noise.white, false), cf = this._filter('highpass', 700), cg = ctx.createGain();
+    this._env(cg.gain, t, 0.001, 1.1, 0.22); c.connect(cf); cf.connect(cg); cg.connect(out); c.start(t, rnd(0, 3)); c.stop(t + 0.4);
+    const b = this._src(this.noise.brown, false), bf = this._filter('lowpass', 900), bg = ctx.createGain();
+    bf.frequency.setValueAtTime(1200, t); bf.frequency.exponentialRampToValueAtTime(140, t + 2.6);
+    this._env(bg.gain, t, 0.02, 1.2, 3.2); b.connect(bf); bf.connect(bg); bg.connect(out); b.start(t, rnd(0, 2)); b.stop(t + 3.6);
+    for (let i = 0, n = Math.round(10 * v); i < n; i++) {
+      const tt = t + rnd(0.5, 2.4), k = this._src(this.noise.white, false), f = this._filter('bandpass', rnd(600, 2600), 4), g = ctx.createGain();
+      this._env(g.gain, tt, 0.002, rnd(0.15, 0.45), rnd(0.05, 0.14)); k.connect(f); f.connect(g); g.connect(out); k.start(tt, rnd(0, 3)); k.stop(tt + 0.25);
+    }
+  }
+
+  // a spar giving way: two or three sharp cracks closer and closer, then a groan of wood
+  _s_spar({ position, volume }) {
+    const ctx = this.ctx; if (ctx.currentTime - (this._sparT ?? -1) < 0.15) return;   // several spars in the same instant: one voice
+    this._sparT = ctx.currentTime;
+    const sp = this._spatial(position, { ref: 90 }), t = ctx.currentTime + Math.min(0.8, sp.dist / 343), out = this._out(sp.gain * volume * 3, sp.pan, 0.4);
+    [0, 0.17, 0.27].forEach((d, i) => {
+      const n = this._src(this.noise.white, false), f = this._filter('bandpass', rnd(1100, 1900), 1.6), g = ctx.createGain();
+      this._env(g.gain, t + d, 0.001, 1 + i * 0.35, 0.07 + i * 0.03); n.connect(f); f.connect(g); g.connect(out); n.start(t + d, rnd(0, 3)); n.stop(t + d + 0.2);
+    });
+    this._groan(out, t + 0.25, 1.3, 120, 60, 0.35);
+  }
+
+  // a hull giving way: planks groaning, water pouring in
+  _s_groan({ position }) {
+    const ctx = this.ctx, sp = this._spatial(position, { ref: 110 }), t = ctx.currentTime + Math.min(0.8, sp.dist / 343), out = this._out(sp.gain * 1.9, sp.pan, 0.45);
+    this._groan(out, t, 2.2, 95, 52, 0.5); this._groan(out, t + 1.5, 2.4, 80, 44, 0.45);
+    const n = this._src(this.noise.pink, false), f = this._filter('lowpass', 650), g = ctx.createGain();
+    this._env(g.gain, t, 0.9, 0.35, 3); n.connect(f); f.connect(g); g.connect(out); n.start(t, rnd(0, 1)); n.stop(t + 4.2);
+  }
+  // timber under strain: a buzzy falling tone, chopped (stick-slip), through a resonant body
+  _groan(out, t, dur, f0, f1, level) {
+    const ctx = this.ctx, o = ctx.createOscillator(), am = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(), f = this._filter('bandpass', rnd(280, 460), 3), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t);
+    for (let i = 1; i <= 5; i++) o.frequency.linearRampToValueAtTime((f0 + (f1 - f0) * i / 5) * rnd(0.88, 1.14), t + dur * i / 5);
+    am.gain.value = 0.6; lfo.type = 'triangle'; lfo.frequency.value = rnd(11, 19); lg.gain.value = 0.4; lfo.connect(lg); lg.connect(am.gain);
+    this._env(g.gain, t, dur * 0.25, level, dur * 0.75);
+    o.connect(am); am.connect(f); f.connect(g); g.connect(out); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
   }
 
   _s_sink({ position }) {
