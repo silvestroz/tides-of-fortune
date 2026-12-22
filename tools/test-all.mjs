@@ -1,0 +1,74 @@
+// Runs the scripted tests, one after the other, and says plainly what happened to each: the green light before a merge.
+//   npm test                      every test-*.mjs
+//   npm test -- --fast            the ones without a browser (a few seconds)
+//   npm test -- --only fit,boot   these ones            --skip save,stale   all but these ones
+//   npm test -- --soft            software rendering (no GPU, much slower: the time limits follow); TOF_SOFT=1 does it too
+//   --limit 30                    minutes allowed to one test (default 8, 40 in software rendering)
+// It builds dist/ once and owns its dev server: started on a free port, checked before every test, started again if it
+// died. Verdicts:
+//   ok       passed
+//   FLAKY    failed, then passed when run again alone: a real defect that shows from time to time, to be looked into
+//   FAIL     failed twice
+//   TIMEOUT  cut by the time limit: says nothing about the game (raise --limit)
+//   ENV      the server or the browser went away, twice: says nothing about the game
+// Exit code 0 only if everything is ok. Outputs of the tests: <tmp>/tof-tests/<name>[-2].log
+import { spawn, execSync } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+
+const has = k => process.argv.includes(k), arg = k => (has(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
+const SOFT = process.env.TOF_SOFT === '1' || has('--soft'), LIMIT = (+arg('--limit') || (SOFT ? 40 : 8)) * 60000;
+const only = arg('--only')?.split(','), skip = arg('--skip')?.split(',') || [];
+const LOGS = path.join(os.tmpdir(), 'tof-tests'); fs.rmSync(LOGS, { recursive: true, force: true }); fs.mkdirSync(LOGS, { recursive: true });
+const ENV_RX = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|browserType\.launch|Target page, context or browser has been closed|Target crashed|EADDRINUSE/;
+
+const tests = fs.readdirSync('tools').filter(f => /^test-.*\.mjs$/.test(f) && f !== 'test-all.mjs').map(f => {
+  const src = fs.readFileSync(`tools/${f}`, 'utf8'), name = f.slice(5, -4);
+  return { name, file: `tools/${f}`, browser: /playwright/.test(src), dist: /--nobuild/.test(src), args: [...(/--nobuild/.test(src) ? ['--nobuild'] : []), ...(/'--browser'/.test(src) ? ['--browser'] : [])] };
+}).filter(t => (!only || only.includes(t.name)) && !skip.includes(t.name) && (!has('--fast') || !t.browser)).sort((a, b) => a.browser - b.browser);
+if (has('--fast')) for (const t of tests) t.args = [];
+if (only) for (const n of only) if (!tests.some(t => t.name === n)) { console.error(`no test named ${n}`); process.exit(2); }
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
+let vite = null, url = null, restarts = 0;
+const alive = () => fetch(url, { signal: AbortSignal.timeout(20000) }).then(r => r.ok, () => false);
+const stop = () => { if (vite) { try { process.kill(-vite.pid); } catch {} vite = null; } };
+async function server() {
+  if (vite && await alive()) return;
+  if (vite) { restarts++; stop(); }
+  const port = await freePort(); url = `http://127.0.0.1:${port}/`;
+  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'ignore', detached: true });
+  for (let i = 0; i < 60; i++) { await sleep(500); if (await alive()) return; }
+  throw new Error('the dev server does not start');
+}
+process.on('exit', stop); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
+
+function once(t, n) {
+  return new Promise(done => {
+    const log = path.join(LOGS, `${t.name}${n > 1 ? '-' + n : ''}.log`), out = fs.openSync(log, 'w');
+    const p = spawn(process.execPath, [t.file, ...t.args], { stdio: ['ignore', out, out], detached: true, env: { ...process.env, ...(SOFT ? { TOF_SOFT: '1' } : {}), ...(url ? { TOF_URL: url } : {}) } });
+    let cut = false; const timer = setTimeout(() => { cut = true; try { process.kill(-p.pid, 'SIGKILL'); } catch {} }, LIMIT);
+    p.on('exit', code => { clearTimeout(timer); try { process.kill(-p.pid, 'SIGKILL'); } catch {} fs.closeSync(out); const text = fs.readFileSync(log, 'utf8'); done({ log, text, state: cut ? 'TIMEOUT' : code === 0 ? 'ok' : ENV_RX.test(text) ? 'ENV' : 'FAIL' }); });
+  });
+}
+const why = r => r.text.split('\n').filter(l => /\bFAIL|FAILED|Error|ERROR/.test(l)).slice(0, 3).map(l => '      ' + l.trim().slice(0, 220)).join('\n');
+
+if (tests.some(t => t.dist) && !has('--nobuild')) { console.log('build…'); execSync('npm run build', { stdio: 'ignore' }); }
+const res = [], T0 = Date.now(), secs = t => Math.round((Date.now() - t) / 1000);
+for (const t of tests) {
+  const t0 = Date.now(); if (t.browser) await server();
+  let r = await once(t, 1), state = r.state, first = null;
+  if (state === 'FAIL' || state === 'ENV') {
+    first = r; if (t.browser) await server();
+    r = await once(t, 2); state = r.state === 'ok' ? (first.state === 'ENV' ? 'ok' : 'FLAKY') : r.state;
+  }
+  res.push({ name: t.name, state }); console.log(`${state.padEnd(8)}${t.name.padEnd(18)}${String(secs(t0)).padStart(5)} s`);
+  if (state !== 'ok') console.log(`${why(state === 'FLAKY' ? first : r)}\n      ${(state === 'FLAKY' ? first : r).log}`);
+}
+const n = s => res.filter(r => r.state === s).length, bad = res.filter(r => r.state !== 'ok');
+console.log(`\n${n('ok')}/${res.length} ok${['FLAKY', 'FAIL', 'TIMEOUT', 'ENV'].filter(n).map(s => ` · ${n(s)} ${s}`).join('')} · ${Math.round(secs(T0) / 60)} min${restarts ? ` · dev server restarted ${restarts}×` : ''}`);
+if (bad.length) console.log(bad.map(b => `${b.state} ${b.name}`).join(', ')); else console.log('GREEN LIGHT');
+process.exit(bad.length ? 1 : 0);

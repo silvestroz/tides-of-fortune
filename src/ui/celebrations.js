@@ -42,6 +42,7 @@
 // land battle and infiltration; off in ?shot= scenes unless ?celebrate=1. Nothing runs while the queue is empty.
 // DOM/CSS only (src/ui/celebrations.css, linked by index.html: no CSS import here, this module sits in career.js's node
 // import chain), transform / opacity animations; layout is read once per celebration (anchors, coin targets).
+import { arrival } from './topBand.js';
 import { TOAST_ICONS } from './toasts.js';
 import { fmtInt } from '../core/i18n.js';
 import { reducedMotion } from '../core/motion.js';
@@ -166,7 +167,7 @@ export class Celebrations {
 
   celebrate(level, opts = {}) {
     if (!this.on || !LEVELS.has(level)) return false;
-    this.pending.push({ level, ...opts, _t: now() });
+    this.pending.push({ level, ...opts, _t: arrival() });
     return true;
   }
   discovery({ title = 'A discovery', sub = '', icon = 'spyglass' } = {}) { return this.celebrate('small', { title, sub, icon, sound: 'small' }); }
@@ -195,7 +196,7 @@ export class Celebrations {
   }
 
   // ---------------- internals ----------------
-  _from(tag, level, spec) { if (this.on) this.pending.push({ level, tag, ...spec, _t: now() }); }
+  _from(tag, level, spec) { if (this.on) this.pending.push({ level, tag, ...spec, _t: arrival() }); }
   _hasSales() { for (const k in this._sales) return true; return false; }
 
   _blocked(item) {

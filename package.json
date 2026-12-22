@@ -8,6 +8,7 @@
     "build": "node tools/build.mjs",
     "build:single": "node tools/build.mjs --single",
     "csp": "node tools/build.mjs --csp",
+    "test": "node tools/test-all.mjs",
     "shot": "node tools/shot.mjs",
     "playtest": "node tools/playtest.mjs"
   },

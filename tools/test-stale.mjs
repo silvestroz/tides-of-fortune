@@ -59,7 +59,8 @@ try {
     const { page, got, ev } = await open(Q, 'preload');
     const atReady = got.slice();
     check('nothing on demand fetched before ready', atReady.every(f => !lazy.includes(f)), atReady.filter(f => lazy.includes(f)).join(' '));
-    let firstQ = null;
+    let firstQ = null; const figures = [];
+    page.on('request', r => { if (/data\/captain-/.test(r.url())) figures.push(r.url().split('/').pop()); });
     page.on('request', r => { if (firstQ === null && lazy.some(f => r.url().endsWith('/' + f))) { firstQ = -1; ev(() => ({ q: __game._rareQ?.length ?? -1, mode: __game.mode })).then(v => { firstQ = v; }).catch(() => {}); } });
     await page.waitForFunction(() => window.__game?._codeAsked && window.__game.ports._code && window.__game.landBattle._viewCode && window.__game.sneak._viewCode, null, { timeout: 600000, polling: 500 });
     await ev(() => Promise.all([__game.ports.code(), __game.landBattle.preload(), __game.sneak.preload(), __game.duel.loadSets()]));
@@ -68,6 +69,7 @@ try {
     check('at the title, in idle time: port screen and sets, both town views, duel sets', what.size === 3 && fetched.filter(f => /^view-/.test(f)).length === 2 && st.mode === 'menu' && !st.port, [...what].join(', ') + ' · ' + fetched.join(' '));
     check('… after the title\'s warm-ups', firstQ && firstQ.q === 0, JSON.stringify(firstQ));
     check('… no sheet when everything is there', !st.sheet);
+    check('… no duel figures: they wait for the player\'s own fight', !figures.length, figures.join(' '));
     await page.close();
   }
   // ------------------------------------------------------------------ 2. showcases: nothing more
@@ -148,7 +150,10 @@ try {
   const cell = await ev(() => ({ on: !!document.querySelector('.board-screen.on .board-sheet button[data-c="escape"]'), sneak: __game.sneak.active }));
   check('escape from prison: back in the cell, the sheet says nothing could be saved', cell.on && !cell.sneak && s.on && /could not be saved just now/.test(s.txt), JSON.stringify({ ...cell, txt: s.txt }));
   await shot(page, 'stale-4-prison');
-  check('no file fetched again while the page lives (the browser keeps the failure)', got.slice(n0).filter(f => lazy.includes(f)).length === 0, got.slice(n0).join(' '));
+  // a missing file is asked for again when the player tries again (Chromium since 2026; older browsers keep the failure),
+  // never in a loop: at most once a try, and two tries at most need the same file here
+  const again = {}; for (const f of got.slice(n0)) if (lazy.includes(f)) again[f] = (again[f] || 0) + 1;
+  check('missing files: asked for again only when the player tries again', Object.values(again).every(n => n <= 2), JSON.stringify(again));
   // the new release in place: reload, continue, the port opens
   restore();
   await Promise.all([page.waitForNavigation({ timeout: 300000 }), ev(() => document.querySelector('.update-layer [data-act="reload"]').click())]);

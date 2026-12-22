@@ -19,6 +19,10 @@
 //   alertOn · suspended · owner · occupied · layout()
 export const BAND_GAP = 450;   // ms between two occupants
 const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+// arrival time of an item of the queue, always later than the one before: the browser's clock ticks every 0.1 ms, and
+// two items of the same tick would go in the order of the modules instead of their own
+let _last = 0;
+export const arrival = () => (_last = Math.max(now(), _last + 0.001));
 
 export class TopBand {
   constructor(game, hudEl) {

@@ -21,6 +21,7 @@
 // under it), in the band's one queue shared with the celebrations (oldest first); held under the shoal alert and level 4.
 // Journal: the last 60 messages with ship's-bell time and date, opened with J at sea (Esc / J close).
 // API: new Toasts(game, hudEl) · push(text, kind, opts) · update(real) · journal.open()/close()/toggle()
+import { arrival } from './topBand.js';
 import { isKey } from '../core/keys.js';
 import { TOAST_ART } from './paintedIcons.js';
 import { inPrologue } from '../game/notifyRules.js';
@@ -133,7 +134,7 @@ export class Toasts {
   }
   _banner(text, tone, topic) {
     if (this.bq.some(b => b.text === text) || (this._bOn && this._bText === text)) return;
-    this.bq.push({ text, tone, topic, _t: performance.now() });
+    this.bq.push({ text, tone, topic, _t: arrival() });
   }
   update() {
     const now = performance.now(), dt = now - (this._uLast || now); this._uLast = now;

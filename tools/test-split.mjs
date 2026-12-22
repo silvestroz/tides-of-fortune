@@ -1,7 +1,7 @@
 // The published build (code split): what is fetched at start, and that each part fetched on demand arrives and works.
 // Builds dist/ (npm run build, unless --nobuild), serves it like Vercel (_env.mjs serveDist), loads it with ?lazy (as a
 // player gets it: no preload of the port under automation) and checks:
-//   - at start only the page, the main code, three.js and the style sheet (+ Google Fonts): no port, land or duel set
+//   - at start only the page, the main code, three.js and the style sheet and the site's own fonts: no port, land or duel set
 //   - the title left at once (its warm-ups not done): the code fetched on demand comes in idle time all the same
 //     (port screen and sets, both town views, duel sets: game.preloadCode), before any port or town
 //   - the port screen comes once; shipyard plans fetched; shipyard and tavern sets shown; leaving works
@@ -32,7 +32,7 @@ await until(() => window.__ready || window.__error, null, 900000);
 check('ready', await ev(() => !!window.__ready && !window.__error), await ev(() => window.__error || ''));
 const start = got.slice();
 const boot = new Set(['', 'tides-of-fortune.html', ...[...(await (await fetch(url)).text()).matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(m => m[1])]);
-check('start: the page and what it names (main code, its modulepreloads, style) only', start.every(u => boot.has(u)), start.join(' '));
+check('start: the page and what it names (main code, its modulepreloads, style, fonts) only', start.every(u => boot.has(u) || /^fonts\/[\w-]+\.woff2$/.test(u)), start.join(' '));
 check('start: no port screen', !(await ev(() => !!__game.ports.screen)));
 const towns = await ev(() => { const L = __game.islands.towns.list.filter(t => !t.port.village && t.port.townCenter); return { near: L.filter(t => t.near).length, all: L.length }; });
 check('towns: near LOD only around the camera', towns.near >= 1 && towns.near < towns.all, `${towns.near}/${towns.all}`);

@@ -1,7 +1,8 @@
 // “A new version of the game is out” sheet. The code fetched on demand (port screen and sets, town assault and
 // sneaking views, duel sets) lives in files named after their content: a release published while a page is open
-// removes the files that page would still fetch (the host keeps no older release), and the browser then keeps the
-// failed import for the page's life, so only a reload helps. When such a fetch fails — Vite's 'vite:preloadError'
+// removes the files that page would still fetch (the host keeps no older release), and asking again
+// gives the same failure, so only a reload helps (a mere network failure mends itself at the next try, except in the
+// browsers that keep a failed import for the page's life). When such a fetch fails — Vite's 'vite:preloadError'
 // event, or a caller's catch through failed(e) — the voyage is saved when it may be (as “Back to title” does), the
 // game is frozen and a sheet asks for a reload through game.leaveGuard.reload() (no browser confirmation). “Not now”
 // closes it: the voyage goes on without the missing part; the sheet comes back when the player asks for that part

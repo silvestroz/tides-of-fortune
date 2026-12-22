@@ -66,6 +66,15 @@ check('identical toasts grouped (×3)', s.toasts.filter(t => /Sail ho/.test(t)).
 check('journal groups them too (×3)', s.log[0] === 'Sail ho! A sail on the horizon ×3', s.log[0]);
 
 // ---- one queue for the top band ----
+// two items of the same instant (the clock ticks every 0.1 ms): told in the order they came all the same
+for (const first of ['banner', 'ribbon']) {
+  await clear();
+  await ev(first => { const h = window.__game.hud, real = performance.now, t = real.call(performance); performance.now = () => t;
+    const a = () => h.toasts.push('War! Spain declares war on England', 'major', { tone: 'bad' }), b = () => h.celebrate('medium', { eyebrow: 'A prize', title: 'Prize taken!', icon: 'combat' });
+    try { if (first === 'banner') { a(); b(); } else { b(); a(); } } finally { performance.now = real; } }, first);
+  await tick(0.05); const s0 = await st();
+  check(`queue: same instant, the ${first} came first, it shows first`, first === 'banner' ? /^War!/.test(s0.banner) && !s0.cel : s0.cel === 'Prize taken!' && !s0.banner, `banner « ${s0.banner} » cel « ${s0.cel} »`);
+}
 await clear();
 await ev(() => { const h = window.__game.hud; h.toasts.push('War! Spain declares war on England', 'major', { tone: 'bad' }); h.celebrate('medium', { eyebrow: 'A prize', title: 'Prize taken!', icon: 'combat' }); });
 await tick(0.05); s = await st();
