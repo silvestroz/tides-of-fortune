@@ -82,8 +82,10 @@ r = await frames(5);
 check(r.drawn === 1 && r.still, 'Ledger: one picture, then nothing drawn', `${r.drawn}/5 drew`);
 r = await frames(3);
 check(r.shown === 0 && r.idle && r.win === 0, 'Ledger: undrawn refreshes are not frames for the pacer and the resolution', `pacer frames ${r.shown}, resolution window ${r.win}`);
+// the sheet's opening is over when two pictures in a row are the same (a slow machine takes more than its 800 ms)
 await page.waitForTimeout(800);
-const ledgerStill = await bright();
+let ledgerStill = await bright();
+for (let i = 0; i < 40; i++) { await page.waitForTimeout(400); const v = await bright(), same = Math.abs(v - ledgerStill) < 0.05; ledgerStill = v; if (same) break; }
 await page.evaluate(() => { const g = __game; g._stillDrawn = ''; });   // force a fresh picture to compare with
 r = await frames(1);
 const ledgerFresh = await bright();

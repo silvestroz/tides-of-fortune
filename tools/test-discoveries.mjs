@@ -206,7 +206,10 @@ if (!process.argv.includes('--shots-only')) {
     for (let i = 0; i < 40; i++) h.celebrations.advance(1);
     h.celebrations.queue.length = 0; h.celebrations.pending.length = 0;
     D.enc = null;
-    const q = D.places.find(x => x.kind === 'wreck' && !D.state.found[x.id]) || D.places[0];
+    // the places are drawn per career: the wreck standing farthest from any other place, so that no neighbour is
+    // called out or marked instead of it
+    const alone = x => Math.min(...D.places.filter(o => o !== x).map(o => Math.hypot(o.x - x.x, o.z - x.z)));
+    const q = D.places.filter(x => x.kind === 'wreck' && !D.state.found[x.id]).sort((a, b) => alone(b) - alone(a))[0] || D.places[0];
     // sail towards it from 700 m out, along its anchorage line, the director running
     const ox = q.ax - q.x, oz = q.az - q.z, ol = Math.hypot(ox, oz) || 1;
     p.teleport(q.x + ox / ol * 700, q.z + oz / ol * 700, Math.atan2(-ox, oz));
@@ -228,7 +231,7 @@ if (!process.argv.includes('--shots-only')) {
     return { id: q.id, name: q.name, sighted, cry, marker, found: found && { kind: found.kind, gold: found.gold, regionPct: found.regionPct }, gold: g.state.gold - gold0, reg0: reg0.found, reg1: reg1.found, pct: reg1.pct,
       cel, toast: live.some(t => t.includes('Charted')), journal: h.toasts.log[0]?.text, onMap: labels.includes(q.name), regionOnMap: labels.some(l => l.startsWith(`${reg1.pct}% explored`)), hit: hits.some(x => x.includes(q.name)), explored: D.explored() };
   });
-  check('place: called out by the lookout when in range, marked', pl.sighted && pl.marker && /^Lookout: /.test(pl.cry || ''), pl.cry);
+  check('place: called out by the lookout when in range, marked', pl.sighted && pl.marker && /^Lookout: /.test(pl.cry || ''), `sighted ${pl.sighted}, marked ${pl.marker} · ${pl.cry}`);
   check('place: visited at its anchorage, rewarded, counted in its region', pl.found?.kind && pl.reg1 === pl.reg0 + 1 && pl.found.regionPct === pl.pct, `${pl.journal} · region ${pl.reg0} → ${pl.reg1} (${pl.pct} %) · overall ${pl.explored.pct} %`);
   check('place: celebrated once, told once', pl.cel.length === 1 && !pl.toast, pl.cel.join(' | '));
   check('place: written on the world map with its region\'s percentage', pl.onMap && pl.regionOnMap && pl.hit, `${pl.name}`);
@@ -274,23 +277,21 @@ if (!process.argv.includes('--shots-only')) {
         g.events.on('discovery:found', () => { got.places++; })];
       const gold0 = s.gold; let h = p.heading, x = p.position.x, z = p.position.z;
       const speed = 13, dt = 0.25, steps = minutes * 60 / dt, clear = (x, z, hh, d) => { for (let k = 1; k <= 6; k++) if (isl.getTerrainHeight(x + Math.sin(hh) * d * k / 6, z - Math.cos(hh) * d * k / 6) > -7) return false; return Math.abs(x + Math.sin(hh) * d) < 7400 && Math.abs(z - Math.cos(hh) * d) < 7400; };
-      // the hand-made helmsman steers by the next 300 m only: caught turning on the spot against a shoal (less than a
-      // third of the way made good in 15 s), he gives the mark up and stands off for 40 s on the clearest heading
-      let ox = x, oz = z, off = 0, away = 0, given = null;
+      // the rhythm is that of the open sea, and the hand-made helmsman steers by the next 300 m only: caught turning on
+      // the spot in a bay or against a shoal (less than a third of the way made good in 15 s), he is put back in open
+      // water, 700 m clear all round
+      const open = (X, Z) => { for (let k = 0; k < 16; k++) if (!clear(X, Z, k * Math.PI / 8, 700)) return false; return true; };
+      let ox = x, oz = z, moved = 0;
       for (let i = 0; i < steps; i++) {
         if (i % 60 === 0 && i) {
-          if (off <= 0 && Math.hypot(x - ox, z - oz) < speed * 5) {
-            let bd = -1; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; let d = 0; while (d < 1500 && isl.getTerrainHeight(x + Math.sin(a) * (d + 50), z - Math.cos(a) * (d + 50)) < -7) d += 50; if (d > bd) { bd = d; away = a; } }
-            off = 40; given = D.enc || D.marker?.id;
-          }
+          if (Math.hypot(x - ox, z - oz) < speed * 5) { for (let k = 0; k < 4000; k++) { const X = (Math.random() - 0.5) * 9000, Z = (Math.random() - 0.5) * 9000; if (open(X, Z)) { x = X; z = Z; moved++; break; } } }
           ox = x; oz = z;
         }
-        off -= dt;
+        if (i % 2400 === 0 && i) h = Math.random() * Math.PI * 2;   // a new course every 10 min: not two hours along one coast
         s.cargo = {}; s.food = 10; p.crew = Math.min(p.crew, (p.crewMax || 60) - 4); s.crew = p.crew;   // room aboard
         let want = h;
         const m = D.marker;
-        if (follow && m && (m.enc ? D.enc : m.id) !== given) { const tg = m.enc ? m : (D.place(m.id) ? { x: D.place(m.id).ax, z: D.place(m.id).az } : m); want = Math.atan2(tg.x - x, -(tg.z - z)); }
-        if (off > 0) want = away;
+        if (follow && m) { const tg = m.enc ? m : (D.place(m.id) ? { x: D.place(m.id).ax, z: D.place(m.id).az } : m); want = Math.atan2(tg.x - x, -(tg.z - z)); }
         if (!clear(x, z, want, 300)) { let k = 1; while (k < 24 && !clear(x, z, want + k * 0.26, 300) && !clear(x, z, want - k * 0.26, 300)) k++; want = clear(x, z, want + k * 0.26, 300) ? want + k * 0.26 : want - k * 0.26; }
         h = want; x += Math.sin(h) * speed * dt; z -= Math.cos(h) * speed * dt;
         p.position.x = x; p.position.z = z; p.heading = h;
@@ -298,10 +299,10 @@ if (!process.argv.includes('--shots-only')) {
       }
       offs.forEach(o => o?.());
       const gaps = calls.slice(1).map((t, i) => t - calls[i]);
-      return { lost, misses: D.misses - miss0, calls: calls.length, mean: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0, min: Math.min(...gaps), max: Math.max(...gaps), sailT: D.sailT, gold: s.gold - gold0, got };
+      return { moved, lost, misses: D.misses - miss0, calls: calls.length, mean: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0, min: Math.min(...gaps), max: Math.max(...gaps), sailT: D.sailT, gold: s.gold - gold0, got };
     }, { minutes: MINUTES, follow });
     const tag = follow ? 'every call followed' : 'calls ignored';
-    console.log(`  rhythm (${tag}): ${r.calls} calls (${r.lost} lost, ${r.misses} spawn retries) in ${(r.sailT / 60).toFixed(0)} min of calm sailing, mean interval ${r.mean.toFixed(0)} s (min ${r.min.toFixed(0)}, max ${r.max.toFixed(0)}) · ${r.gold} gold, ${JSON.stringify(r.got)}`);
+    console.log(`  rhythm (${tag}): ${r.calls} calls (${r.lost} lost, ${r.misses} spawn retries, ${r.moved} times put back in open water) in ${(r.sailT / 60).toFixed(0)} min of calm sailing, mean interval ${r.mean.toFixed(0)} s (min ${r.min.toFixed(0)}, max ${r.max.toFixed(0)}) · ${r.gold} gold, ${JSON.stringify(r.got)}`);
     check(`rhythm (${tag}): one call every 60–90 s on average`, r.mean >= 55 && r.mean <= 100, `mean ${r.mean.toFixed(0)} s over ${r.calls} calls`);
     if (follow) check('rhythm (every call followed): gold per hour below the missions\'', r.gold / (r.sailT / 3600) < 4000, `${Math.round(r.gold / (r.sailT / 3600))} gold / hour + ${r.got.men} men, ${r.got.food} provisions, ${r.got.goods} goods, ${r.got.pieces} map pieces`);
   }
