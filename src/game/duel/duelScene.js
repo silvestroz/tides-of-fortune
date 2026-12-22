@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { kc } from '../../core/keys.js';
 import { DuelSim, TIMING, WEAPONS, STAMINA, DUEL_DIFFICULTY } from './sim.js';
+import { withFolk } from './folk.js';
 import { CaptainFigure, FIGURE_RIM, DETAIL_EXTRA, setFigureFill } from './figure.js';
 import { deckTex } from './textures.js';
 import { FencerAnimator } from './animator.js';
@@ -421,7 +422,8 @@ export class DuelSystem {
     const st = this.stage;
     this.brawls = [];
     for (const c of st.crowd) {
-      const fig = new CaptainFigure({ detail: DETAIL_EXTRA, headScale: c.look.dress ? 1.16 : 1.26, outline: true, outlineW: 0.0055, ...c.look, sculpt: this._sculpted && c.look.sailor && !c.look.apron && !c.look.tool && !c.look.mug && !c.look.breastplate ? sculptSailor(this.crowd.length) : null });
+      const look = { detail: DETAIL_EXTRA, headScale: c.look.dress ? 1.16 : 1.26, outline: true, outlineW: 0.0055, ...c.look };
+      const fig = new CaptainFigure(!this._sculpted ? look : c.look.sailor ? { ...look, sculpt: sculptSailor(this.crowd.length) } : withFolk(look));
       const an = new FencerAnimator(fig, { lefty: false });
       this.root.add(fig.group);
       this.crowd.push({ fig, an, side: c.side, x: c.x, z: c.z, pose: 'cheer', calm: !!c.calm, phase: this.rand() * 10 });

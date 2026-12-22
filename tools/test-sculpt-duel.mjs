@@ -34,12 +34,12 @@ if (r.crash) ok(false, 'duel', r.crash); else {
   // about 3 a duel stay with the drawn captains too (OLD=1 to compare; the stand-in ship of a duel without one)
   ok((r.mem.at(-1) - r.mem[0]) / (r.mem.length - 1) <= 4, 'no more geometries kept than with the drawn captains', r.mem.join(' '));
 }
-// the real way in: nothing fetched at sea, three files for a boarding; the drawn figures when the files are missing
+// the real way in (?lazy=1: the port and its people are not loaded with the game): nothing fetched at sea, three files for a boarding; the drawn figures when the files are missing
 for (const [name, cut] of [['boarding', false], ['boarding without the files', true]]) {
   const q = await b.newPage({ viewport: { width: 640, height: 360 } }), files = [];
   q.on('request', r => { const m = /captain-([a-z-]+)\.bin/.exec(r.url()); if (m) files.push(m[1]); }); q.on('pageerror', e => err.push(e.message));
   if (cut) await q.route(/captain-.*\.bin/, r => r.abort());
-  await q.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=ocean&quality=${process.env.Q || 'low'}`, { timeout: 300000 });
+  await q.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=ocean&lazy=1&quality=${process.env.Q || 'low'}`, { timeout: 300000 });
   await q.waitForFunction(() => window.__ready || window.__error, null, { timeout: 900000 });
   const atSea = files.length;
   const got = await q.evaluate(async () => {

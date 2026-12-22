@@ -4,6 +4,7 @@
 // Composition: subjects sit in the left ~60% of the frame (the UI column occupies the right).
 import * as THREE from 'three';
 import { paintedBust } from '../../../ui/port/portrait3d.js';   // paintings painted from the 3D busts
+import { compilingFolk, folkReady } from '../../duel/folk.js';
 import { buildShipModel } from '../../../ships/shipModel.js';
 
 const P = Math.PI;
@@ -84,7 +85,7 @@ function kuwahara(id, W, H, r) {
 const PAINTINGS = new Map();
 const keepPainting = (key, c) => { PAINTINGS.delete(key); PAINTINGS.set(key, c); if (PAINTINGS.size > 12) PAINTINGS.delete(PAINTINGS.keys().next().value); };
 function painting(k, kind, seed, game) {
-  const ck = `${kind}:${seed}:${game ? 1 : 0}`, done = PAINTINGS.get(ck);
+  const ck = `${kind}:${seed}:${!game ? 0 : compilingFolk() ? 'warm' : folkReady() ? 2 : 1}`, done = PAINTINGS.get(ck);
   if (done) { keepPainting(ck, done); return k._ctex(done, false); }
   let x = seed * 9301 + 49297; const r = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
   // (drawn at 2×: a portrait seen large showed its pixels)
@@ -575,7 +576,7 @@ function shipyard({ kit: k, port, game }) {
   k.cyl(0.35, 0.3, 0.5, k.mat('#1a1410', { metal: 0.4 }), 9 + 1.5, 1.8, -1.5, s, 10);   // tar pot
   k.fire(9 + 1.5, 1.55, -1.5, s, { light: 0, scale: 0.4 });
   for (let i = 0; i < 5; i++) { const sm = k.glow('#8a8078', 1.2, 0, 0, 0, s, 0.25); sm.material.blending = THREE.NormalBlending; const ph = i / 5; k.updaters.push(t => { const q = (t * 0.15 + ph) % 1; sm.position.set(9 + 1.5 + q * 1.2, 2.2 + q * 4, -1.5 - q * 0.5); sm.scale.setScalar(0.6 + q * 2.4); sm.material.opacity = 0.35 * (1 - q); }); }
-  k.place(k.npc({ pose: 'gesture', hat: 'cap', hatColor: '#3a3a3a', apron: true, coat: '#5a4a3a', vest: '#e8dcc0', beard: true, s: 1.05 }), 9 - 1.4, 3.2, -0.9, s, 1.55);
+  k.place(k.npc({ folk: 'wright', pose: 'gesture', hat: 'cap', hatColor: '#3a3a3a', apron: true, coat: '#5a4a3a', vest: '#e8dcc0', beard: true, s: 1.05 }), 9 - 1.4, 3.2, -0.9, s, 1.55);
   k.place(k.npc({ pose: 'stand', hat: 'bandana', coat: '#e8dcc0', vest: '#8e3a2a', tool: 'hammer' }), 9 - 2.3, -4, -P / 2, s, 1.55);
   k.place(k.npc({ pose: 'stand', hat: 'tricorn', coat: '#2c3d5a', look: 0.6 }), 9 + 1.4, 5.5, -2.2, s, 1.55);
   for (const z of [-12, 0, 10]) k.cyl(0.18, 0.2, 0.6, k.mat('#2a1e14'), 9 - 3.1, 1.85, z, s, 8);
@@ -667,7 +668,7 @@ function governor({ kit: k, port, game }) {
   k.place(k.npc({ pose: 'gesture', hat: 'wig', coat: coatC, vest: '#c9a24a', pants: '#e8dcc0', skin: '#e8c0a0', moustache: nat === 'spanish', s: 1.05, look: 0.2 }), -0.8, -2.75, 0.15, s, 0.25);
   // guard + secretary
   k.place(k.npc({ pose: 'stand', hat: 'morion', coat: nat === 'spanish' ? '#a88a3a' : coatC, vest: '#9aa0a6', tool: 'halberd', moustache: true }), -4.2, -2.2, 0.5, s);
-  k.place(k.npc({ pose: 'read', tool: 'scroll', hat: 'wig', coat: '#2a2a2a', vest: '#e8dcc0', look: 0.3 }), 2.1, -1.2, -0.6, s);
+  k.place(k.npc({ folk: 'clerk', pose: 'read', tool: 'scroll', hat: 'wig', coat: '#2a2a2a', vest: '#e8dcc0', look: 0.3 }), 2.1, -1.2, -0.6, s);
   for (const x of [-4.8, 3.6]) { k.cyl(0.35, 0.28, 0.9, k.mat('#c8b89a', { rough: 0.5 }), x, 0.45, -5, s, 12); k.sph(0.5, k.mat('#3a7a3a', { flat: true }), x, 1.3, -5, s, 8, 6); }
   const cam = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
   cam.position.set(1.2, 2.2, 7.6);
@@ -711,7 +712,7 @@ function bank({ kit: k, port, game }) {
     k.box(1.02, 0.08, 0.62, k.mat('#2a2420', { metal: 0.6 }), 0, 0.5, 0, c);
     if (o) { const lid = k.box(1.0, 0.08, 0.6, k.mat('#6a3a1a', { map: k.tex.darkPlanks }), 0, 0.85, -0.3, c); lid.rotation.x = -1.1; for (let i = 0; i < 18; i++) k.sph(0.05, coin, (k.r() - 0.5) * 0.8, 0.56 + k.r() * 0.06, (k.r() - 0.5) * 0.4, c, 6, 4); k.glow('#ffd070', 1.2, 0, 0.7, 0, c, 0.3); }
   }
-  k.place(k.npc({ pose: 'sit', hat: 'wig', coat: '#2a2a2a', vest: '#e8dcc0', tool: 'quill', look: 0.25 }), -1.2, -2.2, 0, s);
+  k.place(k.npc({ folk: 'clerk', pose: 'sit', hat: 'wig', coat: '#2a2a2a', vest: '#e8dcc0', tool: 'quill', look: 0.25 }), -1.2, -2.2, 0, s);
   k.stool(-1.2, -2.2, s);
   k.place(k.npc({ pose: 'arms', hat: 'tricorn', coat: '#3a4a3a', beard: true }), -4.0, -0.4, 0.8, s);
   k.lantern(1.6, 2.6, 0.6, s, { rope: 0.6, light: 8 });

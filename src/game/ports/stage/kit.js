@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../core/rng.js';
 import { CaptainFigure, LOOKS } from '../../duel/figure.js';
+import { withFolk } from '../../duel/folk.js';
 
 const TAU = Math.PI * 2;
 
@@ -20,7 +21,7 @@ export class Kit {
   constructor(seed = 7) {
     this.r = mulberry32(seed);
     this._res = new Set();
-    this.updaters = [];
+    this.updaters = []; this.people = [];   // the extras' figures (npc)
     this._mats = new Map();
     const tex = this.tex = {};
     const lazy = (k, fn) => Object.defineProperty(tex, k, { get: () => (tex['_' + k] ||= this._track(fn())), configurable: true });
@@ -95,7 +96,7 @@ export class Kit {
 
   dispose() {
     for (const o of this._res) o.dispose?.();
-    this._res.clear(); this._mats.clear(); this.updaters.length = 0;
+    this._res.clear(); this._mats.clear(); this.updaters.length = 0; this.people.length = 0;
   }
 
   // ------------- canvas painters -------------
@@ -393,7 +394,7 @@ export class Kit {
   // opts: coat, vest, pants, skin, hair, hat:'tricorn'|'bandana'|'cap'|'wig'|'bonnet'|'morion'|null, beard, dress, apron,
   //       pose:'stand'|'sit'|'lean'|'gesture'|'drink'|'arms', s (scale), mug (holds a mug)
   npc(o = {}) {
-    // the shared sculpted character (src/game/duel/figure.js), posed by joints, idling in real time
+    // the shared character (src/game/duel/figure.js; o.folk: its model, folk.js), posed by joints, idling in real time
     const r = this.r, k = this;
     const hat = o.hat === undefined ? k.pick(['tricorn', 'bandana', 'cap', null]) : o.hat;
     const role = o.dress ? LOOKS.woman : hat === 'morion' ? LOOKS.guard : hat === 'wig' ? LOOKS.governor : o.apron ? (o.pose === 'lean' ? LOOKS.tavern : LOOKS.merchant) : {};
@@ -412,8 +413,9 @@ export class Kit {
       detail: o.detail ?? 0.65, headScale: o.dress ? 1.16 : 1.22,   // slightly bigger heads (read at a distance); extras at 65 % of the segments (heads, limbs, hands): ~10 k triangles
     };
     if (o.apron && o.coat && o.coat.toLowerCase() > '#d') Object.assign(look, { sailor: true, sleeves: 'rolled', boots: true, vest: look.waistcoat });   // shirt-sleeved tavern keeper, waistcoat over the shirt
-    const fig = new CaptainFigure(look);
-    k._track({ dispose: () => fig.dispose() });
+    if (o.folk) look.folk = o.folk;
+    const fig = new CaptainFigure(withFolk(look));
+    k._track({ dispose: () => fig.dispose() }); k.people.push(fig);
     const root = new THREE.Group(); root.add(fig.group);
     const j = fig.j;
     const pose = o.pose || 'stand';
@@ -422,7 +424,11 @@ export class Kit {
     const base = () => {
       for (const a of A) { a.sh.rotation.set(0, 0, a.sx * 0.12); a.el.rotation.set(-0.12, 0, 0); }
       if (pose === 'lean') { j.hips.rotation.x = 0.18; A.forEach(a => { a.sh.rotation.x = -0.9; a.el.rotation.x = -0.9; a.sh.rotation.z = a.sx * 0.35; }); }
-      if (pose === 'arms') { A.forEach(a => { a.sh.rotation.set(-0.5, 0, a.sx * 0.28); a.el.rotation.set(-1.75, a.sx * -0.5, 0); }); }
+      if (pose === 'arms') A.forEach(a => {   // folded: each forearm lies across the breast, one above the other
+        a.sh.rotation.set(-0.42, 0, a.sx * 0.1);
+        const d = new THREE.Vector3(-a.sx * 0.86, a.sx > 0 ? 0.3 : 0.12, 0.4).normalize().applyQuaternion(a.sh.quaternion.clone().invert());
+        a.el.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d);
+      });
       if (sit) { j.hips.position.y = 0.56; for (const [h, kn] of [[j.rHip, j.rKnee], [j.lHip, j.lKnee]]) { h.rotation.x = -Math.PI / 2 + 0.1; kn.rotation.x = Math.PI / 2 - 0.1; } A.forEach(a => { a.sh.rotation.x = -0.7; a.el.rotation.x = -0.6; }); }
       if (pose === 'hips') { A.forEach(a => { a.sh.rotation.z = a.sx * 0.6; a.el.rotation.z = -a.sx * 1.4; a.el.rotation.x = -0.3; }); }
       if (!sit) { j.rHip.rotation.z = -0.04; j.lHip.rotation.z = 0.06; j.lHip.rotation.x = -0.08; j.lKnee.rotation.x = 0.12; }   // contrapposto

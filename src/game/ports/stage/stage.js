@@ -3,9 +3,11 @@
 // resolved once its shader programs are compiled (perf 24/10 : rendered from then on); show(null) hands
 // rendering back to the world (the harbour vista). Uses real time for animation, so it plays while the sim is frozen.
 import { setFigureFill } from '../../duel/figure.js';
+import { wantSculptCaptain } from '../../duel/sculptCaptain.js';
 import { Kit } from './kit.js';
 import { upgradeKit } from './kitPlus.js';
 import { BUILDERS } from './scenes.js';
+import { compileFolk } from '../../duel/folk.js';
 import { precompile } from '../../../core/precompile.js';
 import * as THREE from 'three';
 import { QUALITY } from '../../../core/constants.js';
@@ -65,7 +67,7 @@ export class PortStage {
     if (!BUILDERS[kind] || !port) return;
     const ps = new PortStage(game), r = game.renderer, ro = game.renderOverride, rt0 = r.getRenderTarget(), exp = r.toneMappingExposure;
     try {
-      ps.show(kind, port);
+      if (wantSculptCaptain(game)) compileFolk(() => ps.show(kind, port)); else ps.show(kind, port);
       const st = ps.cur;
       if (st) { const sh = r.shadowMap.enabled; r.shadowMap.enabled = !!st.shadows; r.setRenderTarget(null); r.compile(st.scene, st.camera); r.shadowMap.enabled = sh; }
     } catch (e) { console.warn('warmup stage', kind, e); }

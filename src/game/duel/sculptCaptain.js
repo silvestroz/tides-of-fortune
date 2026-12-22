@@ -5,7 +5,8 @@
 //                                        (DuelSystem.prepare); default: all of them. Performance: the -lite files
 //   sculptCaptain(id)                    'player', or a nation ('spanish', 'english', 'french', 'dutch', 'pirate'); null if not loaded
 //   sculptSailor(i)                      one of the deck hands (single light mesh), any integer; null if not loaded
-//   sculptDummy('captain'|'sailor')      a few triangles with the same materials, to compile their programs ahead
+//   sculptFolk(id), loadSculptFolk(ids)  townspeople of the ports (FOLK_IDS), one file each: public/data/folk-<id>.bin
+//   sculptDummy('captain'|'sailor'|'folk')      a few triangles with the same materials, to compile their programs ahead
 //   attachSculpt(figure, model, look)    called by CaptainFigure (o.sculpt): skinned meshes, one per material kind
 // The files are built by tools/captain/build.py from the MakeHuman base mesh and morph targets (CC0 1.0).
 import * as THREE from 'three';
@@ -25,11 +26,15 @@ export function sculptSailor(i) {
   const n = Object.keys(c.kinds).length, k = `man${((i % n) + n) % n}`;
   return (c.men ||= {})[k] ||= { bones: c.bones, morphs: c.morphs, kinds: { crew: c.kinds[k] }, shared: true };
 }
-export function loadSculptCaptains(who = SCULPT_IDS, base = './data/') {
+export const FOLK_IDS = ['maid', 'lady', 'governor', 'clerk', 'guard', 'keeper', 'merchant', 'gent', 'wright', 'mate'];
+export const sculptFolk = id => { const m = get(id); if (m) m.shared = true; return m; };
+export const loadSculptFolk = (who = FOLK_IDS, base) => load(who.filter(id => FOLK_IDS.includes(id)), 'folk', base);
+export const loadSculptCaptains = (who = SCULPT_IDS, base) => load(who.filter(id => SCULPT_IDS.includes(id)), 'captain', base);
+function load(who, file, base = './data/') {
   const sfx = lite() ? '-lite' : '';
-  return Promise.all(who.filter(id => SCULPT_IDS.includes(id)).map(k => { const id = k + sfx; return _loads[id] ||= (async () => {
-    const r = await fetch(`${base}captain-${id}.bin`);
-    if (!r.ok) throw new Error(`captain-${id}: ${r.status}`);
+  return Promise.all(who.map(k => { const id = k + sfx; return _loads[id] ||= (async () => {
+    const r = await fetch(`${base}${file}-${id}.bin`);
+    if (!r.ok) throw new Error(`${file}-${id}: ${r.status}`);
     let buf = await r.arrayBuffer();
     if (new Uint8Array(buf, 0, 1)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     _models[id] = parse(buf);
@@ -41,6 +46,7 @@ export function sculptDummy(what) {
     sw: new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]), idx: new Uint16Array([0, 1, 2]), slots: [['shirt', 0, 3]], morphs: morphs ? [0, 1, 2].map(() => new Float32Array(9)) : undefined });
   const kinds = {};
   if (what === 'sailor') kinds.crew = one(false);
+  else if (what === 'folk') for (const k of ['skin', 'eye', 'hair', 'crew', 'metal']) kinds[k] = one(false);
   else for (const [k, m] of [['skin', 1], ['eye', 1], ['hair', 1], ['cloth', 0], ['leather', 0], ['metal', 0], ['lace', 0], ['felt', 0]]) kinds[k] = one(m);
   return { bones: ['hips'], morphs: ['attack', 'joy', 'hurt'], kinds };
 }
@@ -114,9 +120,10 @@ const FIXED = { white: '#e6ded2', teeth: '#d9cdb4', sole: '#1a110b', lash: '#120
 export function attachSculpt(fig, model, o, painterly) {
   const c = k => new THREE.Color(k), col = {
     skin: c(o.skin || '#c98d62'), hair: c(o.hair || '#2b1d14'), brow: c(o.hair || '#2b1d14').multiplyScalar(0.7), shirt: c((o.sailor ? o.coat : o.shirt) || '#ece3cf').multiplyScalar(o.sailor ? 0.82 : 1), waistcoat: c(o.waistcoat || '#c9b382'),
-    coat: c(o.coat || '#7a1e1e'), lapel: c(o.lapel || '#1f2a4a'), lining: c(o.lapel || '#1f2a4a').lerp(c('#8a7a64'), 0.25), breeches: c(o.breeches || '#cdbf9c'), trim: c(o.trim || '#d8b05a'),
+    coat: c(o.dress || o.coat || '#7a1e1e'), lapel: c(o.lapel || '#1f2a4a'), lining: c(o.lapel || '#1f2a4a').lerp(c('#8a7a64'), 0.25), breeches: c(o.breeches || '#cdbf9c'), trim: c(o.trim || '#d8b05a'),
     boot: c(o.boot || '#2c1a10'), belt: c('#3a2212'), sash: c(o.sash || '#7a1f22'), hat: c(o.hatColor || '#17110d'), bow: c('#141014'), plume: c(o.plume || '#efe8d8'),
-    vest: c(o.vest || '#4a3a2a'), bandana: c(o.bandana || '#8e1b1b'), stocking: c('#9c917a'),
+    vest: c(o.vest || '#4a3a2a'), bandana: c(o.bandana || '#8e1b1b'), stocking: c(o.stocking || '#9c917a'),
+    linen: c('#e6dcc6'), apron: c(o.apronColor || '#d8ccb0'), bodice: c(o.bodice || '#5a2a3a'), petticoat: c(o.petticoat || '#d8c8a0'), ribbon: c(o.ribbon || '#8a2f3a'), wig: c(o.wig || '#e4dccb'), steel: c('#747c86'),
   };
   for (const k in FIXED) col[k] = c(FIXED[k]);
   const bones = Object.values(fig.j), map = model.bones.map(b => Math.max(0, bones.indexOf(fig.j[b])));
@@ -160,6 +167,8 @@ export function attachSculpt(fig, model, o, painterly) {
     if (g.morphAttributes.position) fig._sculpt.push(sm);
   }
   fig._morphS = model.morphs.map(() => 0);
+  // townspeople of one model are not twins: slightly longer, broader or deeper heads
+  if (o.headVary) { const v = k => (((o.headVary * k) % 97) / 97 - 0.5); fig.j.head.scale.set(1 + 0.07 * v(31), 1 + 0.08 * v(57), 1 + 0.05 * v(83)); }
 }
 
 // eased blend of the sculpted expressions, in the order of EXPR (build.py): attack, joy, hurt

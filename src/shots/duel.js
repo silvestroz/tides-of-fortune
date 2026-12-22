@@ -7,6 +7,7 @@
 //   &scene=tavern|rampart         the same moments off deck: a tavern common room (windows by the hour: &tod=22 for
 //                                 the night), the town rampart at night (guard of the infiltration)
 //   &role=merchant|pirate         the enemy deck's dressing (default patrol = a man-of-war: shot and powder)
+import { loadFolk } from '../game/duel/folk.js';
 import { PlayerController } from '../ships/playerController.js';
 
 export async function setup(game) {
@@ -37,7 +38,7 @@ export async function setup(game) {
     tavern: { name: 'Jack Barbe-Grise', faction: 'pirate', difficulty: 0.5 },
     rampart: { name: 'Sergeant of the San Telmo guard', faction: 'spanish', difficulty: 0.5 },
   };
-  if (OFF[scene]) await duel.loadSets();
+  if (OFF[scene]) await Promise.all([duel.loadSets(), loadFolk(game, 6e4)]);
   if (OFF[scene]) duel.start({ opponent: OFF[scene], setting: { scene, faction: OFF[scene].faction === 'pirate' ? 'english' : OFF[scene].faction }, crewPlayer: 1, crewEnemy: 1, intro: false, seed: 5, noInput: true });
   else duel.start({ opponent: { name: 'Don Rodrigo de Alcalá', faction: 'spanish', difficulty: 0.6 }, setting: e, crewPlayer: 150, crewEnemy: 120, intro: false, seed: 5, noInput: true });
   const sim = duel.sim;

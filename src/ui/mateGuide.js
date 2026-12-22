@@ -2,7 +2,7 @@
 // of the hint card and the goal line while the prologue lasts (a single place to read).
 // Portrait: the game's own 3D character (portrait3d.js, roles 'mate' | 'mate:pleased' | 'mate:worried'), painted once
 // per new game at the player's nation by prepare() — called on 'game:new', under the fade to black — then cached
-// (three data URLs: no rendering at sea). Without a renderer (tests in node, ?portraits=0): the medallion's vector
+// (three data URLs: no rendering at sea, unless his model lands late). Without a renderer (tests in node, ?portraits=0): the medallion's vector
 // drawing (PORTRAIT).
 // Driven by src/ui/hints.js (hints.mate): show(view) re-renders only when the content changes; hold(true) hides it
 // behind screens (menu, port, duel, boarding, chart…); the Begin / Skip buttons carry data-pro (hints._proAct).
@@ -11,6 +11,8 @@
 import { portraitURL } from './port/portrait3d.js';
 import { PORTRAIT } from './port/art.js';
 import { MATE } from '../data/hints.js';
+import { loadMate } from '../game/duel/folk.js';
+import { sculptFolk, wantSculptCaptain } from '../game/duel/sculptCaptain.js';
 
 const SEED = 1707;   // the mate's fixed figure (skin, hair: see portraitLook 'mate')
 const ROLE = { neutral: 'mate', pleased: 'mate:pleased', worried: 'mate:worried' };
@@ -30,6 +32,17 @@ export class MateGuide {
   // port medallions); called once per new game, under the fade
   prepare(nation) {
     this.nation = nation || 'english';
+    if (typeof document !== 'undefined' && this.game.renderer && wantSculptCaptain(this.game) && !sculptFolk('mate')) {
+      // his model is still on its way (asked for on the captain's screen, menu.js): painted when it lands; after 5 s the
+      // drawn figure stands in for him until then
+      this.faces = {};
+      const late = setTimeout(() => this._paint(), 5000);
+      loadMate(this.game).then(() => { clearTimeout(late); this._paint(); });
+      return;
+    }
+    this._paint();
+  }
+  _paint() {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     for (const [mood, role] of Object.entries(ROLE)) this.faces[mood] = portraitURL(this.game, role, SEED, this.nation);
     this.prepMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;

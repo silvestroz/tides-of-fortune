@@ -24,3 +24,4 @@ CLAUDE.md
 
 # Transfer files of Claude sessions (bundles), never published
 .claude-sync/
+__pycache__/

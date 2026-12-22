@@ -301,7 +301,7 @@ Les tests scénarisés (`node tools/test-*.mjs`) et les outils de capture utilis
 *Tides of Fortune* est un projet indépendant, ni affilié aux créateurs ou aux éditeurs d'un autre jeu, ni approuvé
 par eux ; toutes les marques appartiennent à leurs propriétaires respectifs.
 
-Les capitaines et les matelots du duel sont sculptés à partir du corps de base et des morphologies de
+Les capitaines et les matelots du duel, comme les habitants des ports, sont sculptés à partir du corps de base et des morphologies de
 [MakeHuman](https://github.com/makehumancommunity/mpfb2), publiés sous CC0 1.0 ; leurs habits, leurs cheveux et leurs
 couleurs sont faits par `tools/captain/build.py`.
 

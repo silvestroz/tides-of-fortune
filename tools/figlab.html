@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CaptainFigure, LOOKS } from '/src/game/duel/figure.js';
-import { loadSculptCaptains, sculptCaptain, sculptSailor } from '/src/game/duel/sculptCaptain.js';
+import { loadSculptCaptains, sculptCaptain, sculptSailor, loadSculptFolk, sculptFolk } from '/src/game/duel/sculptCaptain.js';
 import { FencerAnimator, POSES } from '/src/game/duel/animator.js';
 import { portraitURL } from '/src/ui/port/portrait3d.js';
 import { PORTRAIT } from '/src/ui/port/art.js';
@@ -86,8 +86,17 @@ if (view.startsWith('sculpt')) {
   P3 = { ...LOOKS.player, sculpt: sculptCaptain('player'), seed: 3, blade: 'cutlass' }; E3 = { ...LOOKS.spanish, skin: '#b98258', hair: '#141010', sculpt: sculptCaptain(q.get('nation') || 'spanish'), seed: 9, lefty: true, blade: 'rapier' };
 }
 // second-generation captain (o.v2), beside the current one: v2 (standing), v2face (close), v2duel (fencing)
+// townspeople: folk (standing), folkback, folkface (close; ids = a,b,c)
+const FOLK = { maid: { ...LOOKS.woman }, lady: { ...LOOKS.woman, hat: 'none', dress: '#1e2e5a', bodice: '#e8dcc0', petticoat: '#c9b27a' }, governor: LOOKS.governor, clerk: LOOKS.clerk, guard: { ...LOOKS.guard, tool: 'halberd' }, keeper: { ...LOOKS.tavern, vest: '#8e3a2a' },
+  merchant: { ...LOOKS.merchant, hatColor: '#5a3a1c' }, gent: { coat: '#2c3d5a', waistcoat: '#c9a24a', lapel: '#c9a24a' }, wright: { sailor: true, coat: '#e8dcc0', vest: '#4a2e18', bandana: '#8e3a24' }, mate: { coat: '#2a3550', trim: '#b8954a', lapel: '#5a4a3a', waistcoat: '#d8c8a0', hair: '#5a3a22' } };
+const ids = (q.get('ids') || Object.keys(FOLK).join(',')).split(',');
+if (view.startsWith('folk')) await loadSculptFolk(ids, q.get('base') || '/data/');
 const D2 = { ...D, v2: true, headScale: 1.12, stubble: true };
-if (view === 'sculptcrew') {
+if (view.startsWith('folk')) {
+  const face = view === 'folkface', step = face ? 0.44 : 0.95;
+  ids.forEach((id, i) => { const x = (i - (ids.length - 1) / 2) * step; place({ ...FOLK[id], sword: false, seed: 9, sculpt: sculptFolk(id) }, x, 0, view === 'folkback' ? Math.PI + 0.4 : -x * (face ? 0.35 : 0.12) + +(q.get('yaw') || 0), 'rest', { expr: q.get('expr') || undefined }); });
+  const w = ids.length * step; cam = face ? [[0, 1.68, w * 1.25 + 0.55], [0, 1.6, 0]] : [[0, 1.3, Math.max(3.4, w * 0.95)], [0, 0.95, 0]];
+} else if (view === 'sculptcrew') {
   for (let i = 0; i < 5; i++) place({ ...sailor(i), stripes: i === 1, vest: '#5a3a24', sculpt: sculptSailor(i) }, (i - 2) * 0.85, 0, (i - 2) * -0.12, i === 3 ? 'cheer' : 'rest', { bob: 0 });
   cam = [[0, 1.3, 4.0], [0, 1.02, 0]];
 } else if (view === 'sculptnations') {
@@ -168,14 +177,15 @@ if (view === 'sculptcrew') {
 }
 for (const f of figs) settle(f);
 if (view === 'portraits') {
+  if (q.get('captain') !== 'drawn') { await loadSculptFolk(undefined, '/data/'); await loadSculptCaptains(['pirate', 'crew'], '/data/'); }
   // port speaker medallions rendered from the 3D figures (src/ui/port/portrait3d.js)
-  const roles = [['governor', 'spanish'], ['governor', 'english'], ['council', 'pirate'], ['tavern', 'french'], ['tavernw', 'dutch'], ['merchant', 'english'], ['shipyard', 'spanish'], ['bank', 'dutch'], ['guard', 'spanish']];
+  const roles = [['governor', 'spanish'], ['governor', 'english'], ['council', 'pirate'], ['tavern', 'french'], ['tavernw', 'dutch'], ['merchant', 'english'], ['shipyard', 'spanish'], ['bank', 'dutch'], ['guard', 'spanish'], ['mate', 'english'], ['mate:pleased', 'english'], ['mate:worried', 'english'], ['lady', 'hall'], ['noble', 'hall'], ['sailor', 'x']];
   const wrap = document.createElement('div');
   wrap.style.cssText = 'position:fixed;inset:0;display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:40px;background:#2a2620;align-content:start';
   roles.forEach(([r, n], i) => { const d = document.createElement('div'); d.style.cssText = 'width:220px;height:220px'; d.innerHTML = PORTRAIT(r, 1000 + i * 77, { img: portraitURL({ renderer }, r, 1000 + i * 77, n) }); d.firstElementChild.style.cssText = 'width:100%;height:100%'; wrap.appendChild(d); });
   document.body.appendChild(wrap);
 }
-const camera = new THREE.PerspectiveCamera(view === 'fists' ? 30 : view === 'faces' || view === 'profile' || view === 'hands' || view === 'expr' || view === 'v2face' || /^sculpt(face|close|hands|fist|mouth|nations)/.test(view) ? 24 : 40, W / H, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(view === 'fists' ? 30 : view === 'faces' || view === 'profile' || view === 'hands' || view === 'expr' || view === 'v2face' || view === 'folkface' || /^sculpt(face|close|hands|fist|mouth|nations)/.test(view) ? 24 : 40, W / H, 0.05, 200);
 camera.position.set(...cam[0]); camera.lookAt(...cam[1]);
 let tris = 0; scene.traverse(o => { if (o.isMesh && o.geometry) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
 document.getElementById('lbl').textContent = `${view} · ${tod} · ${figs.length} figures · ${Math.round(tris / 1000)} k triangles (avec contours)`;

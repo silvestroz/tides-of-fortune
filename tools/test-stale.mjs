@@ -60,7 +60,7 @@ try {
     const atReady = got.slice();
     check('nothing on demand fetched before ready', atReady.every(f => !lazy.includes(f)), atReady.filter(f => lazy.includes(f)).join(' '));
     let firstQ = null; const figures = [];
-    page.on('request', r => { if (/data\/captain-/.test(r.url())) figures.push(r.url().split('/').pop()); });
+    page.on('request', r => { if (/data\/(captain|folk)-/.test(r.url())) figures.push(r.url().split('/').pop()); });
     page.on('request', r => { if (firstQ === null && lazy.some(f => r.url().endsWith('/' + f))) { firstQ = -1; ev(() => ({ q: __game._rareQ?.length ?? -1, mode: __game.mode })).then(v => { firstQ = v; }).catch(() => {}); } });
     await page.waitForFunction(() => window.__game?._codeAsked && window.__game.ports._code && window.__game.landBattle._viewCode && window.__game.sneak._viewCode, null, { timeout: 600000, polling: 500 });
     await ev(() => Promise.all([__game.ports.code(), __game.landBattle.preload(), __game.sneak.preload(), __game.duel.loadSets()]));

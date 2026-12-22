@@ -14,6 +14,7 @@
 //   and hides the menu.
 // While the title is open: game.mode = 'menu' and the camera slowly circles the player's ship (cameraRig.setShotPath).
 // Pause: freezes the simulation (game.frozen) and restores it on resume; emits 'ui:pause' {paused}.
+import { loadMate } from '../game/duel/folk.js';
 import { flagSVG } from './flags.js';
 import { ICONS, RULE } from './icons.js';
 import { ensureSettings, saveSettings } from './settings.js';
@@ -137,7 +138,9 @@ export class Menu {
   // ---------------- internals ----------------
   _root(screen) { return screen === 'pause' ? ['pause'] : screen === 'title' ? ['title'] : ['title', screen]; }
 
-  _go(screen) { this.screen = screen; this.stack.push(screen); this.game.audio?.play?.('ui:page'); this._render(); }
+  _go(screen) {
+    if (screen === 'captain') loadMate(this.game);   // the prologue's guide, painted when the voyage begins (mateGuide.js)
+    this.screen = screen; this.stack.push(screen); this.game.audio?.play?.('ui:page'); this._render(); }
 
   _titleCamera() {
     const g = this.game, p = g.player, rig = g.cameraRig;

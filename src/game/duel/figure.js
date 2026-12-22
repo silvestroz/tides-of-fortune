@@ -677,7 +677,7 @@ export class CaptainFigure {
 
     this.lHand = lWr; this.rHand = rWr;
     this.scale = S;
-    if (o.sculpt) this._parts = this._parts.filter(p => { let n = p.node; while (n && n !== grip) n = n.parent; if (!n) { p.geo.dispose(); p.node.parent.remove(p.node); } return !!n; });   // only the sword is built here
+    if (o.sculpt) this._parts = this._parts.filter(p => { let n = p.node; while (n && n !== grip && n !== this.j.prop) n = n.parent; if (!n) { p.geo.dispose(); p.node.parent.remove(p.node); } return !!n; });   // only the sword and the tool in hand are built here
     this._bake(o);
     if (o.sculpt) attachSculpt(this, o.sculpt, o, painterly);
     DET = 1;

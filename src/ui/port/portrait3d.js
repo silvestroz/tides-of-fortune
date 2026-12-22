@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CaptainFigure, LOOKS, setFigureFill } from '../../game/duel/figure.js';
+import { withFolk, compileFolk, compilingFolk, folkReady } from '../../game/duel/folk.js';
+import { wantSculptCaptain, sculptCaptain, sculptFolk } from '../../game/duel/sculptCaptain.js';
 import { mulberry32 } from '../../core/rng.js';
 
 const SIZE = 256;
@@ -21,11 +23,11 @@ export function portraitLook(role, seed = 1, nation = 'english') {
   const base = { seed: (seed >>> 0) % 1e6, skin, hair, sword: false };
   switch (role) {
     case 'governor': return { ...LOOKS.governor, ...base, skin: '#e8c0a0', coat: COATS[nation] || '#4a1a3a', moustache: nation === 'spanish', expr: 'calm' };
-    case 'council': return { ...LOOKS.pirate, ...base, hat: 'tricorn', hatColor: '#1e1612', expr: 'stern', beard: true };
+    case 'council': return { ...LOOKS.pirate, ...base, folk: 'pirate', hat: 'tricorn', hatColor: '#1e1612', expr: 'stern', beard: true };
     case 'tavern': return { ...LOOKS.tavern, ...base, vest: '#8e3a2a', beard: true, moustache: true, expr: 'smile' };
     case 'tavernw': return { ...LOOKS.woman, ...base, hair: pick(['#4a2414', '#2a1a10', '#7a5a30']), skin: pick(['#e8c0a0', '#d8a888', '#c99272']), dress: '#a8543a', bodice: '#5a2a3a', expr: 'smile' };
-    case 'shipyard': return { ...base, sailor: true, sleeves: 'rolled', coat: '#e8dcc0', vest: '#4a2e18', hat: 'cap', hatColor: '#8e3a24', beard: true, moustache: true, expr: 'calm', boots: true };
-    case 'bank': return { ...LOOKS.clerk, ...base, skin: '#e8c0a0', expr: 'calm' };
+    case 'shipyard': return { ...base, folk: 'wright', sailor: true, sleeves: 'rolled', coat: '#e8dcc0', vest: '#4a2e18', hat: 'cap', hatColor: '#8e3a24', beard: true, moustache: true, expr: 'calm', boots: true };
+    case 'bank': return { ...LOOKS.clerk, ...base, folk: 'clerk', skin: '#e8c0a0', expr: 'calm' };
     case 'sailor': return { ...base, sailor: true, coat: pick(['#e9e1cc', '#d8cfb8', '#7a2a22', '#3a4d6e', '#c8b48a', '#5a6b3a']), stripes: r() < 0.3,
       vest: r() < 0.35 ? pick(['#5a3a24', '#2c3550', '#6e1414']) : null, hat: pick(['bandana', 'none', 'cap', 'tricorn', 'bandana']), bandana: pick(['#8e1b1b', '#2a3a58', '#c8b48a', '#3a3028']),
       hatColor: pick(['#2a221c', '#3a4d6e', '#6a2a1a']), beard: r() < 0.45, moustache: r() < 0.6, longHair: r() < 0.4, expr: pick(['smile', 'calm', 'fierce']) };
@@ -37,7 +39,7 @@ export function portraitLook(role, seed = 1, nation = 'english') {
     // expression held for the render (rest mouth and brows from expr)
     case 'mate': case 'mate:pleased': case 'mate:worried': {
       const mood = role.slice(5);
-      return { ...base, skin: '#cf9a74', hair: '#5a3a22', coat: { english: '#2a3550', spanish: '#3a2e26', french: '#2e4a7a', dutch: '#33302a' }[nation] || '#2e3448',
+      return { ...base, folk: 'mate', skin: '#cf9a74', hair: '#5a3a22', coat: { english: '#2a3550', spanish: '#3a2e26', french: '#2e4a7a', dutch: '#33302a' }[nation] || '#2e3448',
         trim: '#b8954a', lapel: '#5a4a3a', waistcoat: '#d8c8a0', hat: 'none', longHair: true, moustache: true, beard: false, eyes: '#3a5468',
         expr: mood === 'pleased' ? 'smile' : mood === 'worried' ? 'stern' : 'calm', face: mood === 'pleased' ? 'joy' : mood === 'worried' ? 'strain' : 'neutral' };
     }
@@ -48,7 +50,7 @@ export function portraitLook(role, seed = 1, nation = 'english') {
 
 function rig(renderer) {
   if (R) return R;
-  const hdr = new THREE.WebGLRenderTarget(SIZE, SIZE, { samples: 4, type: THREE.HalfFloatType });
+  const hdr = new THREE.WebGLRenderTarget(SIZE * 2, SIZE * 2, { samples: 4, type: THREE.HalfFloatType })   // twice the medallion: hairs and brows stay fine once reduced;
   const ldr = new THREE.WebGLRenderTarget(SIZE, SIZE, { type: THREE.UnsignedByteType });
   const scene = new THREE.Scene();
   // a soft studio environment so brass, steel and the guard's morion reflect something (black otherwise)
@@ -82,8 +84,9 @@ function rig(renderer) {
 }
 
 // small = vignette of ~40 px (recruits, crew): bigger, brighter face in the frame, otherwise a dark blot
-function render(renderer, look, small = false) {
+function paint(renderer, look, small = false) {
   const { hdr, ldr, scene, cam, quad, qScene, qCam, buf } = rig(renderer);
+  look = withFolk(look);
   const fig = new CaptainFigure({ ...look });
   // three-quarter bust: head turned a little toward the viewer, shoulders squared, arms at rest
   fig.j.head.rotation.y = 0.22; fig.j.neck.rotation.y = 0.08; fig.j.chest.rotation.y = -0.1;
@@ -91,15 +94,17 @@ function render(renderer, look, small = false) {
   scene.add(fig.group); fig.group.updateMatrixWorld(true);
   // the figure's eyes sit near 1.83 m (heroic proportions); a tall hat raises the frame a little
   const tall = ['tricorn', 'bicorne', 'morion', 'wide'].includes(look.hat);   // (a wig is not a hat: keep the face large)
-  const y = tall ? 1.84 : 1.77;
-  const dist = small ? 1.62 : tall ? 2.5 : 2.2;   // the whole hat inside the round frame
+  const y = (tall ? 1.84 : 1.77) - (look.sculpt ? (small ? 0.075 : tall ? 0.09 : 0.05) : 0);
+  // (sculpted heads are of natural size: a little closer, a little lower)
+  const near = look.sculpt ? (small ? 0.94 : 0.88) : 1;
+  const dist = near * (small ? 1.62 : tall ? 2.5 : 2.2);   // the whole hat inside the round frame
   cam.position.set(0.6 * dist / 2.1, y + 0.08, dist); cam.lookAt(0.02, y + (small ? 0.03 : 0), 0); cam.updateMatrixWorld();
   const prevT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha(), prevSh = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
   const fp = setFigureFill(0);   // the studio has its own lights
   try {
     renderer.setRenderTarget(hdr); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
-    quad.material.uniforms.uExposure.value = (renderer.toneMappingExposure || 1) * (small ? 1.2 : 0.95);
+    quad.material.uniforms.uExposure.value = (renderer.toneMappingExposure || 1) * (small ? 1.2 : 0.95) * (look.sculpt ? 0.8 : 1);
     renderer.setRenderTarget(ldr); renderer.clear(); renderer.render(qScene, qCam);
     renderer.readRenderTargetPixels(ldr, 0, 0, SIZE, SIZE, buf);
   } finally {
@@ -113,14 +118,16 @@ function render(renderer, look, small = false) {
   return c.toDataURL('image/png');
 }
 
+// a face painted before the sculpted models arrived is painted again with them
+const cacheKey = (role, seed, nation) => portraitKey(role, seed, nation) + (role.startsWith('mate') ? (sculptFolk('mate') ? '+' : '') : folkReady() ? (role === 'council' && sculptCaptain('pirate') ? '++' : '+') : '');
 export const portraitKey = (role, seed, nation) => `${role}:${seed >>> 0}:${nation || ''}`;
 export function portraitURL(game, role, seed, nation) {
-  const key = portraitKey(role, seed, nation);
+  const key = cacheKey(role, seed, nation);
   if (cache.has(key)) return cache.get(key);
   const renderer = game?.renderer;
-  if (!renderer || typeof document === 'undefined' || game?.params?.get?.('portraits') === '0') return null;
+  if (!renderer || compilingFolk() || typeof document === 'undefined' || game?.params?.get?.('portraits') === '0') return null;
   let url = null;
-  try { url = render(renderer, portraitLook(role, seed, nation), role === 'sailor'); } catch (e) { console.warn('portrait3d', e); }
+  try { url = paint(renderer, portraitLook(role, seed, nation), role === 'sailor'); } catch (e) { console.warn('portrait3d', e); }
   cache.set(key, url);
   // ~100 KB per image: we keep the last 120 (recruits and crews change at every call; a forgotten image is simply
   // repainted if it comes back)
@@ -135,7 +142,12 @@ export function paintedBust(seed, game = lastGame) { return game ? portraitURL(g
 
 // game.warmup(): a first medallion at load compiles the HDR target's programs (studio lights, ACES pass) so the
 // opening of the first port doesn't hitch
-export function warmupPortraits(game, { render = true } = {}) { lastGame = game; if (render) portraitURL(game, 'governor', 1, 'english'); }   // render false = only remember the game (the medallion is painted later, game.warmupRare)
+export function warmupPortraits(game, { render = true } = {}) {
+  lastGame = game;
+  if (!render) return;
+  if (!wantSculptCaptain(game)) { portraitURL(game, 'governor', 1, 'english'); return; }
+  try { compileFolk(() => paint(game.renderer, portraitLook('governor', 1, 'english'))); } catch (e) { console.warn('portrait3d', e); }
+}   // render false = only remember the game (the medallion is painted later, game.warmupRare)
 
 // portraitLazy(game, role, seed, nation, toHtml) -> the image if already painted, otherwise null: the render is queued
 // (one per frame, off the screen-building path) and every [data-pkey="key"] element still in the page is replaced by
@@ -143,8 +155,8 @@ export function warmupPortraits(game, { render = true } = {}) { lastGame = game;
 const queue = [];
 let pumping = false;
 export function portraitLazy(game, role, seed, nation, toHtml) {
-  const key = portraitKey(role, seed, nation);
-  if (cache.has(key)) return cache.get(key);
+  const key = portraitKey(role, seed, nation), ck = cacheKey(role, seed, nation);
+  if (cache.has(ck)) return cache.get(ck);
   if (!game?.renderer || typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined' || game?.params?.get?.('portraits') === '0') return null;
   if (!queue.some(q => q.key === key)) queue.push({ key, game, role, seed, nation, toHtml });
   if (!pumping) { pumping = true; requestAnimationFrame(pump); }

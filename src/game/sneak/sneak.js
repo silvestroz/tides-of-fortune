@@ -20,6 +20,7 @@
 // game.newVersion asks for a reload.
 // Save: nothing mid-mode; optional counter state.sneaks { ok, caught, tries } recreated on the fly (tries: the
 // attempt number, which draws the guards' routes and posts again at every attempt).
+import { loadFolk } from '../duel/folk.js';   // the watch and the townspeople who look on
 import { SneakSim } from './sim.js';
 import { SneakFeedback } from './feedback.js';
 import { SNEAK } from '../../data/sneak.js';
@@ -92,7 +93,7 @@ export class Sneak {
     port ||= g.islands?.ports?.find(p => !p.haven);
     if (!port) return false;
     const town = g.living?.town?.(port) || { garrison: 60 };
-    g.duel?.prepare?.(port.faction); g.duel?.loadSets?.().catch(() => {});   // the duel set if a guard catches you (tavern / rampart), fetched meanwhile
+    g.duel?.prepare?.(port.faction); g.duel?.loadSets?.().catch(() => {}); loadFolk(g);   // the duel set if a guard catches you (tavern / rampart), fetched meanwhile
     const seed = (hashString(port.id + ':' + kind) % 100000) + 1;
     const fx = g.fortune?.fx || {}, sn = g.state.sneaks ||= { ok: 0, caught: 0 };
     sn.tries = (sn.tries || 0) + 1;
@@ -198,7 +199,7 @@ export class Sneak {
     let won;
     if (g.duel?.start && !this._noDuel) {
       // the tavern / rampart set is fetched on demand (asked for at start(), so normally here already)
-      await Promise.all([this._fadeTo(true), g.duel.loadSets?.().catch(e => console.warn('duel sets', e)), g.duel.prepare?.(this.port.faction)]);
+      await Promise.all([this._fadeTo(true), g.duel.loadSets?.().catch(e => console.warn('duel sets', e)), g.duel.prepare?.(this.port.faction), loadFolk(g)]);
       g.renderOverride = null; this.hud.classList.add('off');
       const fz = g.frozen; g.frozen = false;
       const town = g.living?.town?.(this.port) || { garrison: 60 };

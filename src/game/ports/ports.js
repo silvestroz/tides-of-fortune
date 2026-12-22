@@ -6,7 +6,7 @@
 //   isOpen, port, screen (PortScreen), stage (PortStage), career (Career)
 //   load() -> promise   the port screen and its 3D sets are not in the main bundle (~150 kB): their code is fetched in
 //                       idle time after the title's warm-ups (code(), game.preloadCode); load() builds them when the ship
-//                       comes within PRELOAD_M of a port, or in enter() (which then waits for them); null until then.
+//                       comes within PRELOAD_M of a port (with the townspeople's models, duel/folk.js), or in enter() (which then waits for them); null until then.
 //                       Under automation (navigator.webdriver) and in showcases, game.start() loads them before ready.
 //   code() -> promise   the two modules only (fetched once)
 //   attitude(port) -> { label, cls:'warm'|'fair'|'cold'|'hostile', rep }   rep(nation)
@@ -18,6 +18,8 @@
 // Events: emits 'port:leave', 'state:change', 'notify', 'port:arrest' {port}; listens 'port:enter'.
 import { isKey } from '../../core/keys.js';
 import { Career, privileges, NATIONS } from '../career.js';
+import { loadFolk } from '../duel/folk.js';
+import { loadSculptCaptains, wantSculptCaptain } from '../duel/sculptCaptain.js';
 import { buy, sell, ensureMarket, bestRoutes, SHIP_PRICES, quote, holdCapacity } from '../economy.js';
 import { ensureFleet, repairShip, sellShip, swapFlagship, transferGoods, transferMen } from '../fleet.js';   // squadron
 import { rearmCost } from '../transship.js';   // jettisoned guns replaced at the refit
@@ -79,7 +81,8 @@ export class PortSystem {
     return this._code ||= Promise.all([import('../../ui/port/portScreen.js'), import('./stage/stage.js')]).catch(e => { this._code = null; this._codeFailed = true; throw e; });
   }
   load() {
-    return this._loading ||= this.code().then(([ui, st]) => {
+    // the townspeople's models come with the code (folk.js): a slow line opens the port with the drawn ones
+    return this._loading ||= Promise.all([this.code(), loadFolk(this.game)]).then(([[ui, st]]) => {
       this.stage ||= new st.PortStage(this.game);
       this.screen ||= new ui.PortScreen(this.game, this);
     }).catch(e => { this._loading = null; throw e; });
@@ -109,6 +112,7 @@ export class PortSystem {
     }
     this._sneakPass = fate === 'sneaked' ? port.id : null;
     this.port = port; this.isOpen = true;
+    if (port.haven && wantSculptCaptain(g)) loadSculptCaptains(['pirate']).catch(() => {});   // the head of the brethren's council (his medallion)
     // the ships of the squadron may become the flagship here (fleetFlagship): their models are built in the background
     if (g.player) for (const f of ensureFleet(g.state)) g.combat?.shipReady?.(f.type, g.player.faction);
     const from = g.mode; g.mode = 'port';
