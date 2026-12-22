@@ -19,6 +19,10 @@
 //                                                     at each peak of ship.slam (see SLAM_* below); callable directly
 //   fx.fire(...) handle also has .intensity (0..1, settable), .offset (local Vector3)
 //   fx.shotHole(ship, worldPos, normal)              persistent shot-hole decal stuck to the ship hull (max 24 per ship)
+//   fx.canvasScraps(position, dirX, dirZ, n)          torn pieces of sail that flutter down on the wind (pooled, one draw call)
+//   fx.plunge(ship)                                   the sea closing over a sinking hull: columns along her length,
+//                                                     a burst of air and foam, planks thrown up
+//   Emits 'ship:spar' { position, water } when a broken spar gives way (water: false) and when it hits the sea (true).
 //   fx.stats() -> { particles, debris, wreck, fires, slams }   (slams: bow-slam bursts fired since load)
 // All effects are pooled (fixed-capacity buffers, no per-frame allocation). Smoke drifts with game.wind,
 // particles are lit by game.sky.sunDir / sunColor, flashes and flames are HDR-bright (bloom-friendly).
@@ -46,6 +50,7 @@ const MAX_LIGHTS = 4;
 const MAX_DEBRIS = 400;
 const MAX_WRECK = 160;
 const MAX_RINGS = 64;
+const MAX_SCRAPS = 64;
 
 export class FX {
   constructor(game) {
@@ -156,6 +161,12 @@ export class FX {
     this.spars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.spars.count = 0; this.spars.frustumCulled = false; this.spars.castShadow = true;
     game.scene.add(this.spars);
     this.fallen = [];
+    // ---- scraps of sail ----
+    this.scraps = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xe2d6b8, roughness: 0.95, side: THREE.DoubleSide }), MAX_SCRAPS);
+    this.scraps.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scraps.count = 0; this.scraps.frustumCulled = false;
+    game.scene.add(this.scraps);
+    this.sd = [];
+    this.bursts = [];   // columns of water still to come (plunge)
     // ---- attached fires ----
     this.fires = [];
     this._slams = 0;
@@ -298,8 +309,9 @@ export class FX {
     this.foamRing(_v.set(pos.x, wy, pos.z), 3.5 * s + 2);
   }
 
-  foamRing(pos, radius = 6, life = 3.5) {
-    if (radius > 8) this.game.ocean?.addFoam?.(pos.x, pos.z, radius, 1);
+  // foam = strength of the patch laid on the sea under a large ring (repeated rings: keep it low, it adds up)
+  foamRing(pos, radius = 6, life = 3.5, foam = 1) {
+    if (radius > 8) this.game.ocean?.addFoam?.(pos.x, pos.z, radius, foam);
     const R = this.rd;
     let i = R.n < MAX_RINGS ? R.n++ : this._oldestRing();
     R.x[i] = pos.x; R.z[i] = pos.z; R.r[i] = radius; R.age[i] = 0; R.life[i] = life; R.seed[i] = this.r() * 10;
@@ -375,7 +387,7 @@ export class FX {
   }
 
   bubbles(pos, radius = 4, amount = 1) {
-    this.game.ocean?.addFoam?.(pos.x + this.rs() * radius, pos.z + this.rs() * radius, radius * 1.2, 0.8 * amount);
+    this.game.ocean?.addFoam?.(pos.x + this.rs() * radius, pos.z + this.rs() * radius, radius * 0.7, 0.5 / Math.max(1, amount * amount));   // a long boil must stay lace, not a white disc
     const P = this.smokePS, p = P.p;
     for (let i = 0; i < Math.round(6 * amount); i++) {
       const a = this.r() * 6.28, d = Math.sqrt(this.r()) * radius;
@@ -418,6 +430,54 @@ export class FX {
       g.vx = normal.x * 12 + this.rs() * 8; g.vy = 4 + this.r() * 8; g.vz = normal.z * 12 + this.rs() * 8; g.accel = -9.8;
       g.frame = F_GLOW; g.life = 0.25 + this.r() * 0.3; g.s0 = 0.35; g.s1 = 0.15; g.r = 1; g.g = 0.7; g.b = 0.3; g.a = 1; g.fadeIn = 0; g.emis = 4; g.stretch = 0.05;
       G.emit();
+    }
+  }
+
+  // torn pieces of sail: knocked out along the ball's course, then they flutter down on the wind and lie on the water
+  canvasScraps(pos, dx, dz, n = 2) {
+    for (let k = 0; k < n; k++) {
+      if (this.sd.length >= MAX_SCRAPS) this.sd.shift();
+      const sp = 3 + this.r() * 7;
+      this.sd.push({ x: pos.x + this.rs(), y: pos.y + this.rs(), z: pos.z + this.rs(), vx: dx * sp + this.rs() * 2, vy: 1 + this.r() * 3, vz: dz * sp + this.rs() * 2,
+        a: this.r() * 6.28, w: 2 + this.r() * 4, yaw: this.r() * 6.28, sx: 0.5 + this.r() * 1.1, sy: 0.35 + this.r() * 0.7, t: 0, life: 9 + this.r() * 4 });
+    }
+  }
+  _updateScraps(dt) {
+    const S = this.sd, M = this.scraps, c = this._ctx;
+    let n = 0;
+    for (let i = S.length - 1; i >= 0; i--) {
+      const s = S[i]; s.t += dt;
+      if (s.t > s.life) { S.splice(i, 1); continue; }
+      const wy = this.waterY(s.x, s.z) + 0.06;
+      if (s.y > wy) {
+        const k = Math.min(1, dt * 1.4);   // light: soon carried by the wind, falling at 2–3 m/s with a side-to-side swing
+        s.vx += (c.windX * 0.8 + Math.sin(s.t * s.w) * 1.6 - s.vx) * k; s.vz += (c.windZ * 0.8 + Math.cos(s.t * s.w * 0.8) * 1.6 - s.vz) * k;
+        s.vy += (-2.4 + Math.sin(s.t * s.w * 2) * 0.9 - s.vy) * k;
+        s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.a += s.w * dt;
+        _e.set(s.a, s.yaw + s.t * 0.7, Math.sin(s.t * s.w) * 0.6);
+      } else { s.y = wy; s.x += c.windX * 0.05 * dt; s.z += c.windZ * 0.05 * dt; _e.set(-Math.PI / 2, 0, s.yaw); }
+      const f = Math.min(1, (s.life - s.t) / 1.5);
+      _m4.compose(_v.set(s.x, s.y, s.z), _q.setFromEuler(_e), _s.set(s.sx * f, s.sy * f, 1)); M.setMatrixAt(n++, _m4);
+    }
+    M.count = n; if (n) M.instanceMatrix.needsUpdate = true;
+  }
+
+  // the last of her: air bursts out along the hull, one column of water after another over a second and a half, uneven
+  // in height and place, planks thrown clear
+  plunge(ship) {
+    const L = ship.length || 30, fx = Math.sin(ship.heading), fz = -Math.cos(ship.heading), n = L > 34 ? 5 : 4;
+    for (let i = 0; i < n; i++) {
+      const u = this.rs() * L * 0.36, o = this.rs() * (ship.beam || 8) * 0.5;
+      this.bursts.push({ t: i * 0.3 + this.r() * 0.15, x: ship.position.x + fx * u - fz * o, z: ship.position.z + fz * u + fx * o, s: (i === 1 ? 0.8 : 0.3 + this.r() * 0.25) * Math.sqrt(L / 40) });
+    }
+    this.bubbles(ship.position, (ship.beam || 8) * 0.7, 1);
+  }
+  _updateBursts(dt) {
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const b = this.bursts[i]; if ((b.t -= dt) > 0) continue;
+      this.bursts.splice(i, 1);
+      const p = new THREE.Vector3(b.x, this.waterY(b.x, b.z), b.z);
+      this.splash(p, b.s); this.splinters(p, _up, b.s);
     }
   }
 
@@ -660,6 +720,7 @@ export class FX {
     const q0 = new THREE.Quaternion().setFromUnitVectors(_up, dir);
     this.fallen.push({ A, len, r: Math.max(0.12, r), q0, axis, th: 0, w: 0.25, age: 0, down: false, vx: side.x * 1.5, vz: side.z * 1.5, top: new THREE.Vector3() });
     this.splinters(A, side, 0.6);
+    this.game.events?.emit('ship:spar', { position: A.clone(), water: false });
   }
   _updateSpars(dt) {
     const S = this.fallen, M = this.spars; let n = 0;
@@ -674,6 +735,7 @@ export class FX {
           f.down = true; f.qd = _q.clone(); f.downAt = f.age;
           const mid = f.top.clone().add(f.A).multiplyScalar(0.5);
           this.splash(f.top, 1.3); this.splash(mid, 0.8); this.wreckage(mid, 0.5, f.len * 0.4);
+          this.game.events?.emit('ship:spar', { position: mid, water: true });
         }
       } else {
         // floats off with a slow drift, settles and sinks
@@ -709,6 +771,8 @@ export class FX {
     }
     this.ringMat.uniforms.uSun.value.copy(ctx.sunColor);
     if (this.fallen.length || this.spars.count) this._updateSpars(dt);
+    if (this.sd.length || this.scraps.count) this._updateScraps(dt);
+    if (this.bursts.length) this._updateBursts(dt);
 
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const h = this.fires[i];

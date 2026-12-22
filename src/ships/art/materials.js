@@ -660,7 +660,7 @@ if (vFurl < 0.5) {
 // ------------------------------------------------------------------ FLAGS
 // position = hoist point (local), aFlag = (u along fly 0..1, v down 0..1, length, height), aKind (0 ensign, 1 pennant)
 const FLAG_VERT_PARS = /* glsl */`
-attribute vec4 aFlag; attribute float aKind;
+attribute vec4 aFlag; attribute float aKind; attribute float aGone; uniform float uSailDmg;
 uniform float uYaw; uniform float uStrike; uniform float uWind; uniform float uTime; uniform float uDrop;
 float flagWave(float u, float v, float k) {
   // travelling cloth waves: amplitude grows toward the fly, a diagonal second wave keeps it from reading as a flat card
@@ -682,12 +682,13 @@ vec3 flagPos(vec3 hoist, vec4 f, float k) {
   float y = -v * H - u * L * droop * 0.55 - u * u * H * 0.12;
   vec3 p = hoist + dirL * x + vec3(0.0, y, 0.0) + side * (w + belly);
   if (k < 0.5) p.y -= uStrike * uDrop;
+  if (aGone <= uSailDmg) p = vec3(0.0, -60.0, 0.0);   // the masthead that flew it has gone by the board
   return p;
 }`;
 
 export function makeFlagMaterial(tex) {
   const m = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, envMapIntensity: 0.5 });
-  const u = { uYaw: { value: 0 }, uStrike: { value: 0 }, uWind: { value: 1 }, uDrop: { value: 10 }, uSea: { value: 0 } };
+  const u = { uYaw: { value: 0 }, uStrike: { value: 0 }, uWind: { value: 1 }, uDrop: { value: 10 }, uSea: { value: 0 }, uSailDmg: { value: 0 } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uTime: GLOBAL.uTime, uNight: GLOBAL.uNight });
@@ -710,7 +711,7 @@ diffuseColor.rgb *= 1.0 + uSea * clamp(vFold, -1.0, 1.0) * 0.38;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uSea * uNight * 0.85);`);
   };
-  m.customProgramCacheKey = () => 'shipFlag_v4';
+  m.customProgramCacheKey = () => 'shipFlag_v5';
   const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   dm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uTime: GLOBAL.uTime });
@@ -718,7 +719,7 @@ totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uSea * uNight * 0.85);
       .replace('#include <common>', '#include <common>\n' + FLAG_VERT_PARS)
       .replace('#include <begin_vertex>', `vec3 transformed = flagPos(position, aFlag, aKind);`);
   };
-  dm.customProgramCacheKey = () => 'shipFlagDepth_v3';
+  dm.customProgramCacheKey = () => 'shipFlagDepth_v4';
   m.userData.depth = dm;
   return m;
 }

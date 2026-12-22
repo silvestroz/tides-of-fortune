@@ -33,6 +33,9 @@
 // Extra events:
 //   'cannon:shot'   { ship, side, position, ammo }        every individual gun (audio)
 //   'ship:sinking'  { ship }                               sinking sequence started
+//   'ship:plunge'   { ship, position }                     the hull goes under (a few seconds before 'ship:sunk')
+//   'ship:explosion' { ship, position, size }              magazine (size 1.3) and the blasts that follow it
+//   'cannon:pass'   { point }                              a ball fired by someone else flies close by the player's ship
 //   'combat:board'  { attacker, defender }                 player sailed into a struck/weakened enemy
 //   'reputation:change' { faction, value, delta, reason }  (factions.js)
 // Combat fields added to Ship instances (read-only for others): fires[] (fx handles), grudges/hostileTo (Set),
@@ -56,6 +59,12 @@ export const AMMO = {
   grape: { speed: 68, maxElev: 0.13, rangeK: 0.65, spread: 0.065, pellets: 4, hull: 0.25, sails: 0.003, crew: 1.15, size: 0.35 },
 };
 const G = 9.8;
+// How a hit is felt (looks only: no damage, no balance). hitRoll: roll speed (rad/s, 40 m hull) given by one round
+// shot in the side, same order as the recoil of a gun; passR: distance (m, beyond the half length) of a near miss.
+export const IMPACT = { hitRoll: 0.008, ammo: { round: 1, chain: 0.5, grape: 0.12 }, passR: 14 };
+// Ways of going down: weights of the draw in startSinking. founder: one end rises (either one); capsize: she rolls onto
+// her side; settle: she goes down almost upright. A ship whose magazine blew up always founders, more steeply.
+export const SINK_KINDS = { founder: 0.5, capsize: 0.25, settle: 0.25 };
 // tunables: men per gun for full rate of fire, minimum rate when short-handed, escape distance from a fleeing foe
 export const MEN_PER_GUN = 1.0, MIN_FIRE_RATE = 0.4, ESCAPE_DIST = 900;
 const MAX_BALLS = 600;
@@ -130,7 +139,7 @@ export class CombatSystem {
       n: 0, x: new Float32Array(MAX_BALLS), y: new Float32Array(MAX_BALLS), z: new Float32Array(MAX_BALLS),
       vx: new Float32Array(MAX_BALLS), vy: new Float32Array(MAX_BALLS), vz: new Float32Array(MAX_BALLS),
       age: new Float32Array(MAX_BALLS), ammo: new Uint8Array(MAX_BALLS), dmg: new Float32Array(MAX_BALLS),
-      trail: new Float32Array(MAX_BALLS), spin: new Float32Array(MAX_BALLS), tr: new Int16Array(MAX_BALLS).fill(-1),
+      trail: new Float32Array(MAX_BALLS), spin: new Float32Array(MAX_BALLS), near: new Uint8Array(MAX_BALLS), tr: new Int16Array(MAX_BALLS).fill(-1),
       owner: new Array(MAX_BALLS).fill(null),
     };
     this._ammoIdx = ['round', 'chain', 'grape'];
@@ -404,7 +413,7 @@ export class CombatSystem {
       const B = this.b, i = B.n++;
       B.x[i] = pos.x + _r.x * 0.8; B.y[i] = pos.y; B.z[i] = pos.z + _r.z * 0.8;
       B.vx[i] = dx * sp * Math.cos(pe) + ship.velocity.x; B.vy[i] = sp * Math.sin(pe); B.vz[i] = dz * sp * Math.cos(pe) + ship.velocity.z;
-      B.age[i] = 0; B.ammo[i] = ammoIdx; B.dmg[i] = 1 / a.pellets; B.owner[i] = ship; B.trail[i] = Math.random() * 0.03; B.spin[i] = Math.random() * 6;
+      B.age[i] = 0; B.ammo[i] = ammoIdx; B.dmg[i] = 1 / a.pellets; B.owner[i] = ship; B.trail[i] = Math.random() * 0.03; B.spin[i] = Math.random() * 6; B.near[i] = 0;
       B.tr[i] = this.trails.start(ammoIdx); this.trails.push(B.tr[i], B.x[i], B.y[i], B.z[i], this._simT);
     }
     this.stats.shots++;
@@ -515,18 +524,23 @@ export class CombatSystem {
       // hull damage listing toward the battered side
       this._toLocal(target, x, z, _s);
       target._listSide = _s.x > 0 ? 1 : -1;
+      // the blow rolls her away from the shot, and the men near it duck
+      if (target.bRollVel !== undefined) target.bRollVel += target._listSide * IMPACT.hitRoll * IMPACT.ammo[ammo] * Math.sqrt(40 / Math.max(10, target.length));
+      target.model?.startle?.(-_s.z, ammo === 'grape' ? 0.6 : 1);
       // a hit may start a fire on a damaged ship
       const hf = target.hull / target.hullMax;
       if (ammo === 'round' && hf < 0.65 && target.fires.length < 3 && Math.random() < 0.10 + (0.65 - hf) * 0.35) this.igniteAt(target, x, y, z, 0.6 + Math.random() * 0.4);
       // magazine
       if (ammo === 'round' && hf < 0.45 && !target.sinking && !this.noMagazine && Math.random() < 0.012 * frac) {
         fx?.explosion?.(_v.set(target.position.x, target.position.y + 3, target.position.z), 1.3);
+        this.game.events.emit('ship:explosion', { ship: target, position: target.position, size: 1.3 });
         target.hull = 0;
         if (concernsPlayer(this.game, target)) this.game.events.emit('notify', { text: `The powder magazine ${ofShip(target)} explodes!`, kind: target.isPlayer ? 'bad' : 'good' });
         this.startSinking(target, { explode: true });
       }
     } else {
       // torn canvas fluttering + small splinters from spars
+      fx?.canvasScraps?.(_v, vx / hl, vz / hl, ammo === 'chain' ? 5 : ammo === 'grape' ? 1 : 2);
       if (ammo === 'chain' || Math.random() < 0.3) fx?.splinters?.(_v, _v2, 0.25);
     }
     this.game.events.emit('cannon:hit', { target, attacker, point: _v.clone(), damage: dmgHull + dmgSails * 100 + crewLoss, part: part === 1 ? (ammo === 'grape' ? 'crew' : 'hull') : 'sails' });
@@ -587,6 +601,8 @@ export class CombatSystem {
     ship._sinkStyle = Math.random() < 0.5 ? 1 : -1;   // bow-up or stern-up
     ship._sinkExplode = explode;
     ship._sinkDur = 26 + ship.length * 0.2;
+    ship._sinkKind = 'founder'; ship._plunged = false;
+    if (!explode) { let r = Math.random(); for (const k in SINK_KINDS) { if ((r -= SINK_KINDS[k]) < 0) { ship._sinkKind = k; break; } } }
     const fx = this.game.fx;
     // the ship catches fire properly while foundering
     if (ship.fires.length < 2) this.igniteAt(ship, ship.position.x, ship.position.y + 3, ship.position.z, 1);
@@ -603,10 +619,19 @@ export class CombatSystem {
     // phase 1 (0..0.25): list hard, settle; phase 2 (0.25..0.7): one end rises; phase 3 (0.7..1): slides under
     const p1 = Math.min(1, t / 0.25), p2 = Math.max(0, Math.min(1, (t - 0.2) / 0.5)), p3 = Math.max(0, (t - 0.68) / 0.32);
     const ease = x => x * x * (3 - 2 * x);
-    ship._sinkRoll = ship._listSide * (0.22 * ease(p1) + 0.18 * ease(p2));
-    ship._sinkPitch = ship._sinkStyle * 0.6 * ease(p2);
+    const kind = ship._sinkKind;
+    if (kind === 'capsize') {          // the list never stops: onto her side, masts in the water
+      ship._sinkRoll = ship._listSide * (0.26 * ease(p1) + 1.15 * p2 * p2);
+      ship._sinkPitch = ship._sinkStyle * 0.12 * ease(p2);
+    } else if (kind === 'settle') {    // nearly upright, deck awash, one end a little lower
+      ship._sinkRoll = ship._listSide * (0.12 * ease(p1) + 0.06 * ease(p2));
+      ship._sinkPitch = ship._sinkStyle * 0.14 * ease(p2);
+    } else {
+      ship._sinkRoll = ship._listSide * (0.22 * ease(p1) + 0.18 * ease(p2));
+      ship._sinkPitch = ship._sinkStyle * (ship._sinkExplode ? 0.85 : 0.6) * ease(p2);
+    }
     // settle slowly so the canted hull stays visible, then slide under
-    ship._sinkY = D * 0.25 * ease(p1) + D * 0.45 * ease(p2) + (L * 0.7) * p3 * p3;
+    ship._sinkY = D * 0.25 * ease(p1) + D * (kind === 'settle' ? 0.95 : 0.45) * ease(p2) + (L * 0.7) * p3 * p3;
     ship.sails = Math.max(0, ship.sails - dt * 0.06);     // canvas tears and burns away while she founders
     ship.model.forceDamage?.({ hull: 1, sails: Math.max(0.6, 1 - ship.sails) });
     ship.speed *= 1 - Math.min(1, dt * 0.4);
@@ -614,6 +639,12 @@ export class CombatSystem {
     // fires die as she goes under
     if (p3 > 0.3) for (let i = ship.fires.length - 1; i >= 0; i--) this._extinguish(ship, ship.fires[i]);
     for (const h of ship.fires) h.intensity = Math.min(1.3, h.intensity + dt * 0.05);
+    // the sea closes over her: columns of water along the hull, once
+    if (p3 > 0.45 && !ship._plunged) {
+      ship._plunged = true;
+      fx?.plunge?.(ship);
+      this.game.events.emit('ship:plunge', { ship, position: ship.position });
+    }
     // bubbles & foam boil, wreckage shed
     if (fx) {
       ship._bubT = (ship._bubT || 0) - dt;
@@ -621,11 +652,14 @@ export class CombatSystem {
         ship._bubT = 0.12;
         fx.bubbles?.(ship.position, ship.beam * (0.8 + p2), 1 + p3 * 2);
         _v.set(ship.position.x + (Math.random() - 0.5) * L * 0.6, ship.position.y, ship.position.z + (Math.random() - 0.5) * L * 0.6);
-        if (Math.random() < 0.4) fx.foamRing?.(_v, ship.beam * (1 + p2), 4);
-        this.game.ocean?.addFoam?.(ship.position.x, ship.position.z, L * 0.45, 0.6);
+        if (Math.random() < 0.4) fx.foamRing?.(_v, ship.beam * (1 + p2), 4, 0.15);
+        this.game.ocean?.addFoam?.(ship.position.x + (Math.random() - 0.5) * L * 0.7, ship.position.z + (Math.random() - 0.5) * L * 0.7, L * 0.22, 0.45);   // patches, not one disc
       }
       if (Math.random() < dt * (0.4 + p2)) fx.wreckage?.(ship.position, 0.15, L * 0.5);
-      if (ship._sinkExplode && ship.sinkT < 1.5 && Math.random() < dt * 3) fx.explosion?.(_v.set(ship.position.x + (Math.random() - 0.5) * L * 0.5, ship.position.y + 3, ship.position.z + (Math.random() - 0.5) * L * 0.5), 0.6);
+      if (ship._sinkExplode && ship.sinkT < 1.5 && Math.random() < dt * 3) {
+        fx.explosion?.(_v.set(ship.position.x + (Math.random() - 0.5) * L * 0.5, ship.position.y + 3, ship.position.z + (Math.random() - 0.5) * L * 0.5), 0.6);
+        this.game.events.emit('ship:explosion', { ship, position: ship.position, size: 0.6 });
+      }
     }
     if (t >= 1) {
       fx?.wreckage?.(ship.position, 1.2, L * 0.6);
@@ -847,7 +881,7 @@ export class CombatSystem {
     this.trails.release(B.tr[i]);
     if (i !== last) {
       B.x[i] = B.x[last]; B.y[i] = B.y[last]; B.z[i] = B.z[last]; B.vx[i] = B.vx[last]; B.vy[i] = B.vy[last]; B.vz[i] = B.vz[last];
-      B.age[i] = B.age[last]; B.ammo[i] = B.ammo[last]; B.dmg[i] = B.dmg[last]; B.owner[i] = B.owner[last]; B.trail[i] = B.trail[last]; B.spin[i] = B.spin[last]; B.tr[i] = B.tr[last];
+      B.age[i] = B.age[last]; B.ammo[i] = B.ammo[last]; B.dmg[i] = B.dmg[last]; B.owner[i] = B.owner[last]; B.trail[i] = B.trail[last]; B.spin[i] = B.spin[last]; B.near[i] = B.near[last]; B.tr[i] = B.tr[last];
     }
     B.owner[last] = null; B.tr[last] = -1;
   }
@@ -894,6 +928,12 @@ export class CombatSystem {
       if (cr?.attackable) {
         const hp = cr.hitSegment(x0, y0, z0, x1, y1, z1);
         if (hp) { cr.damage(AMMO[ammo].hull * (B.dmg[i] || 1), hp, ammo); this.stats.hits++; this._killBall(i); i--; continue; }
+      }
+      // a near miss on the player's ship: told once per ball
+      const pl = this.game.player;
+      if (pl && !B.near[i] && B.owner[i] !== pl && pl.alive) {
+        const dx = x1 - pl.position.x, dz = z1 - pl.position.z, r = pl.length * 0.5 + IMPACT.passR;
+        if (dx * dx + dz * dz < r * r) { B.near[i] = 1; this.game.events.emit('cannon:pass', { point: _v.set(x1, y1, z1).clone() }); }
       }
       const wy = ocean?.getHeight ? ocean.getHeight(x1, z1) : 0;
       if (y1 < wy) {
