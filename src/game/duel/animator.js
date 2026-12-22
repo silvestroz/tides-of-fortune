@@ -246,6 +246,26 @@ export class FencerAnimator {
     this._apply(tgt, 10, dt);
   }
 
+  // sculpted captains: the blade keeps its place, the hand turns round the handle (up to 50 degrees across the palm)
+  // to stay in line with the forearm, and the arm is solved again for the wrist this gives
+  _fist(gripW, dir, edge, pole, s) {
+    const j = this.j, L_ = this.lefty, sh = L_ ? j.lShoulder : j.rShoulder, el = L_ ? j.lElbow : j.rElbow, wr = L_ ? j.lWrist : j.rWrist;
+    const y0 = edge.clone().negate().addScaledVector(dir, edge.dot(dir)).normalize(), f = new THREE.Vector3(), a = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), w = new THREE.Vector3();
+    for (let i = 0; i < 3; i++) {
+      el.getWorldPosition(f); wr.getWorldPosition(a); f.sub(a).normalize();
+      const t = clamp(Math.asin(clamp(f.dot(dir), -1, 1)), -0.87, 0.87);
+      a.copy(f).addScaledVector(dir, -f.dot(dir)).addScaledVector(y0, 0.25).normalize();
+      y.copy(a).multiplyScalar(Math.cos(t)).addScaledVector(dir, Math.sin(t));
+      z.copy(dir).multiplyScalar(Math.cos(t)).addScaledVector(a, -Math.sin(t));
+      w.copy(gripW).addScaledVector(y, 0.085 * s).addScaledVector(z, -0.02 * s);
+      ik(sh, el, w.clone(), pole, 0.29 * s, 0.26 * s, _fwd);
+      wr.updateWorldMatrix(true, false);
+    }
+    setBoneBasis(wr, z, y);
+    wr.updateWorldMatrix(true, false);
+    setBoneBasis(j.grip, dir, y0);
+  }
+
   _apply(tgt, snap, dt) {
     const fig = this.fig, j = this.j, b = this.body, bs = this.bodyS;
     const kH = dt > 0 ? 1 - Math.exp(-snap * dt) : 1, kB = dt > 0 ? 1 - Math.exp(-this.bodySnap * dt) : 1;
@@ -292,11 +312,13 @@ export class FencerAnimator {
     const dirC = dirW.clone(), edgeC = edgeW.clone();
     // wrist target: grip offset (0,-0.085,0.02) expressed in the desired wrist basis
     _z.copy(dirC).normalize(); _y.copy(edgeC).negate().addScaledVector(_z, edgeC.dot(_z)).normalize(); _x.crossVectors(_y, _z);
+    const gripT = j.grip ? gripW.clone() : null;
     const wristT = gripW.clone().addScaledVector(_y, 0.085 * s).addScaledVector(_z, -0.02 * s);
     const poleR = new THREE.Vector3(-0.6 * sign, -0.7, -0.2).transformDirection(fig.group.matrixWorld);
     const L_ = this.lefty;
     ik(L_ ? j.lShoulder : j.rShoulder, L_ ? j.lElbow : j.rElbow, wristT, poleR, 0.29 * s, 0.26 * s, _fwd);
-    setBoneBasis(L_ ? j.lWrist : j.rWrist, dirC, edgeC.clone().negate());
+    if (j.grip) this._fist(gripT, dirC, edgeC, poleR, s);
+    else setBoneBasis(L_ ? j.lWrist : j.rWrist, dirC, edgeC.clone().negate());
 
     // ---- left arm ----
     const lT = _p.copy(this.leftS); lT.x *= sign; lT.z += bs.lunge * 0.3; lT.y -= kneel * 0.3;

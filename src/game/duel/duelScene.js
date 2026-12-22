@@ -22,7 +22,8 @@ import { DuelSim, TIMING, WEAPONS, STAMINA, DUEL_DIFFICULTY } from './sim.js';
 import { CaptainFigure, FIGURE_RIM, DETAIL_EXTRA, setFigureFill } from './figure.js';
 import { deckTex } from './textures.js';
 import { FencerAnimator } from './animator.js';
-import { GlbCaptain, wantGLBCaptain, loadCaptainAsset, captainAsset } from './glbCaptain.js';   // A/B: ?captain=glb
+import { GlbCaptain, wantGLBCaptain, loadCaptainAsset, captainAsset } from './glbCaptain.js';
+import { wantSculptCaptain, loadSculptCaptains, sculptCaptain } from './sculptCaptain.js';   // A/B: ?captain=glb
 import { duelSets, loadDuelSets, buildDeckDressing, DUEL_STAGES } from './duelStages.js';
 import { buildShipModel } from '../../ships/shipModel.js';
 import { FACTIONS } from '../../core/constants.js';
@@ -73,7 +74,7 @@ export class DuelSystem {
     this._shake = 0; this._shakeT = 0;
     this._buildTrailMats();
     this._buildHUD();
-    if (wantGLBCaptain(game)) this.preloadModel();
+    if (wantGLBCaptain(game) || wantSculptCaptain(game)) this.preloadModel();
   }
 
   // A/B: GLB captains (?captain=glb / settings.duelModel='glb'); resolves when the model is parsed (no-op otherwise)
@@ -122,6 +123,7 @@ export class DuelSystem {
   loadSets() { return loadDuelSets(); }
 
   preloadModel() {
+    if (wantSculptCaptain(this.game)) return loadSculptCaptains().catch(err => { console.error('[duel] sculpted captains failed to load, using procedural', err); return null; });
     if (!wantGLBCaptain(this.game)) return Promise.resolve(null);
     return loadCaptainAsset().catch(err => { console.error('[duel] GLB captain failed to load, using procedural', err); return null; });
   }
@@ -180,6 +182,7 @@ export class DuelSystem {
       this.figE = new GlbCaptain(glb, { height: 1.03, lefty: true, coat: el.coat });
       this.animP = this.figP.anim; this.animE = this.figE.anim;
     } else {
+    if (wantSculptCaptain(g) && sculptCaptain('player')) { pl.sculpt = sculptCaptain('player'); el.sculpt = sculptCaptain('enemy'); }   // prototype: modelled captains, same animation
     this._lookP = pl;
     this.figP = new CaptainFigure({ ...pl, seed: 3, height: 1.0, blade: wP });
     this.figE = new CaptainFigure({ ...el, seed: 9, height: 1.03, blade: wE, lefty: true, headScale: 1.26, outline: pl.outline });   // bigger faces, ink contour

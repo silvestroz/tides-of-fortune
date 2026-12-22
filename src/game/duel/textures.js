@@ -42,6 +42,13 @@ export function clothTex() {
     return [k, k, k * 0.98];
   });
 }
+// plain broadcloth without painted folds, for the modelled clothes (their folds are in the mesh)
+export function weaveTex() {
+  return makeTex('weave', 256, 256, (u, v, x, y) => {
+    const k = (0.9 + 0.1 * vnoise(x * 0.09, y * 0.09, 3)) * (0.93 + 0.07 * (((x + y * 2) % 6) < 3 ? 1 : 0)) * (0.96 + 0.04 * hash(x, y, 5));
+    return [k, k, k];
+  });
+}
 // coat body: coloured broadcloth with gold-braid bands along the hem and front edges (lathe u wraps, canvas y=0 = top)
 export function coatTex(coat = [0.5, 0.1, 0.1], trim = [0.85, 0.66, 0.28]) {
   const key = 'coat' + coat.map(c => c.toFixed(3)).join(',') + trim.map(c => c.toFixed(3)).join(',');

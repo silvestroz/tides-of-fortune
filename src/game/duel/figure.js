@@ -3,6 +3,7 @@
 //                                 beard, skin, seed, scale, sailor, expr:'fierce'|'smile'|'stern'|'calm', eyes,
 //                                 dress, bodice, apron, breastplate, sleeves:'rolled', tool:'halberd'|'hammer'|'quill'|'mug'|'musket', sword,
 //                                 sheathed (sword in a scabbard at the left hip, both hands free), lite (see below),
+//                                 sculpt (a model from sculptCaptain.js: replaces the body and clothes, keeps joints and sword),
 //                                 v2 (second-generation captain: see figureV2.js; coated men only) })
 //   f.group (feet at y=0, faces +Z, right hand = -X)       f.sword (blade mesh group) ; f.tip / f.hilt Object3Ds
 //   f.apply(pose)  pose: { joint: [x,y,z] } radians, plus rootPos, hipsY     f.capture()     f.flash(k)   f.dispose()
@@ -18,6 +19,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../core/rng.js';
 import { clothTex, coatTex, leatherTex, skinTex, steelTex, stripeTex } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attachSculpt, sculptExpression } from './sculptCaptain.js';
 import { coatV2, sashV2, cuffV2, bootTopV2, hairV2, moustacheV2, plumeV2 } from './figureV2.js';
 
 const V2 = THREE.Vector2;
@@ -182,7 +184,7 @@ export class CaptainFigure {
     const J = (name, parent, pos) => { const j = new THREE.Bone(); j.name = name; j.position.set(...pos); parent.add(j); this.j[name] = j; return j; };
     this.j = {};
 
-    const bulk = o.bulk ?? (0.97 + rnd() * 0.14);
+    const bulk = o.sculpt ? 1 : o.bulk ?? (0.97 + rnd() * 0.14);
     const coated = !o.sailor || o.jacket;
     const dress = !!o.dress;
     const v2 = !!o.v2 && coated && !dress && !o.lite;
@@ -652,7 +654,8 @@ export class CaptainFigure {
 
     // ---- sabre (in the right hand). Blade along +Z of the grip frame. ----
     // sheathed: hilt forward at the left hip, the scabbard slanting down and back
-    const grip = this.grip = new THREE.Group();
+    const grip = this.grip = o.sculpt ? new THREE.Bone() : new THREE.Group();   // sculpted captains: the sword turns in the fist, on a bone of its own (animator)
+    if (o.sculpt) this.j.grip = grip;
     if (o.sheathed) { grip.position.set(0.22, 0.1, 0.07); grip.rotation.set(2.1, 0.12, 0); hips.add(grip); }
     else { grip.position.set(0, -0.085, 0.02); (o.lefty ? lWr : rWr).add(grip); }
     if (o.sword !== false && !o.tool) this._buildSabre(grip, steel, brass, belt, mesh, o.blade || (o.cutlass ? 'cutlass' : 'sabre'), !!o.sheathed);
@@ -674,7 +677,9 @@ export class CaptainFigure {
 
     this.lHand = lWr; this.rHand = rWr;
     this.scale = S;
+    if (o.sculpt) this._parts = this._parts.filter(p => { let n = p.node; while (n && n !== grip) n = n.parent; if (!n) { p.geo.dispose(); p.node.parent.remove(p.node); } return !!n; });   // only the sword is built here
     this._bake(o);
+    if (o.sculpt) attachSculpt(this, o.sculpt, o, painterly);
     DET = 1;
     this.setExpression('neutral', 1e3);
     g.scale.setScalar(S * (o.height || 1));
@@ -814,7 +819,7 @@ export class CaptainFigure {
     // arms and the legs read against a busy deck or a dark rampart; blades and brass stay bright (no contour).
     // the cloth, coat, skin and leather parts share one geometry (one group per material), so the contour is
     // a single draw call over that same geometry; it never casts a shadow (userData.noCast, see PortStage._shadows).
-    const olMat = o.outline && !o.lite ? outlineMaterial(o.outline === true ? '#22160d' : o.outline, o.outlineW || 0.0075) : null;
+    const olMat = o.outline && !o.lite && !o.sculpt ? outlineMaterial(o.outline === true ? '#22160d' : o.outline, o.outlineW || 0.0075) : null;
     this.outlines = [];
     const add = (geo, mat) => {
       const sm = new THREE.SkinnedMesh(geo, mat);
@@ -864,6 +869,7 @@ export class CaptainFigure {
 
   // live facial expression: 'neutral' | 'attack' | 'strain' | 'hurt' | 'joy'; eased in real time
   setExpression(name, dt = 0.016) {
+    if (this._sculpt) return sculptExpression(this, name, dt);
     if (!this._exprS) return;
     const r = this._exprRest, e = this._exprS, j = this.j;
     // duellists (o.headScale) play the face bigger: brows knit harder, the mouth opens wider (a war cry on the cut,

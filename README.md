@@ -293,6 +293,9 @@ The scripted tests (`node tools/test-*.mjs`) and screenshot tools use Playwright
 *Tides of Fortune* is an independent project, not affiliated with or endorsed by any other game's creators or
 publishers; all trademarks belong to their respective owners.
 
+The sculpted duel captains (prototype, `?captain=sculpt`) are shaped from the [MakeHuman](https://github.com/makehumancommunity/mpfb2)
+base mesh and morph targets, released under CC0 1.0; their clothes, hair and colours are made by `tools/captain/build.py`.
+
 ## Licence
 
 Tides of Fortune is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may play, study,
