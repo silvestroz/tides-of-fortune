@@ -61,6 +61,7 @@ const res = [], T0 = Date.now(), secs = t => Math.round((Date.now() - t) / 1000)
 for (const t of tests) {
   const t0 = Date.now(); if (t.browser) await server();
   let r = await once(t, 1), state = r.state, first = null;
+  if (state === 'FAIL' && t.browser && !await alive()) state = r.state = 'ENV';   // the server went away under it
   if (state === 'FAIL' || state === 'ENV') {
     first = r; if (t.browser) await server();
     r = await once(t, 2); state = r.state === 'ok' ? (first.state === 'ENV' ? 'ok' : 'FLAKY') : r.state;
