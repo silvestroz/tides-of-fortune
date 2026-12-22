@@ -9,7 +9,7 @@ await p.goto(`${BASE}${process.env.TOF_PAGE || ''}?shot=duel&frozen=1&quality=${
 await p.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
 const r = await p.evaluate(async () => {
   const g = window.__game, d = g.duel, out = {};
-  await d.loadSets(); await d.prepare('english', 'french', 'dutch', 'pirate', 'spanish');
+  await d.loadSets(); for (const f of ['english', 'french', 'dutch', 'pirate', 'spanish']) await d.prepare(f);   // one by one, as in the game (prepare gives up after 4 s)
   const bad = f => Object.values(f.j).some(j => !Number.isFinite(j.quaternion.x + j.quaternion.w + j.position.y));
   const reach = [], render = () => g.renderer.render(g.scene, g.camera);
   const fight = (o, max) => {
