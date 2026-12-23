@@ -73,6 +73,7 @@ const hs = () => ev(() => {
 // ================================================================ new game
 await boot();
 await ev(() => { const m = window.__game.hud.menu; m._go('captain'); m._start(); });
+await page.waitForFunction(() => window.__game.hud.hints.mate.faces.worried, null, { timeout: 120000 });   // his model is fetched on the captain's screen
 await wait(1600);
 await calm();
 await sim(0.5);

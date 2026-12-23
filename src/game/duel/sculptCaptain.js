@@ -6,7 +6,7 @@
 //   sculptCaptain(id)                    'player', or a nation ('spanish', 'english', 'french', 'dutch', 'pirate'); null if not loaded
 //   sculptSailor(i)                      one of the deck hands (single light mesh), any integer; null if not loaded
 //   sculptFolk(id), loadSculptFolk(ids)  townspeople of the ports (FOLK_IDS), one file each: public/data/folk-<id>.bin
-//   sculptDummy('captain'|'sailor'|'folk')      a few triangles with the same materials, to compile their programs ahead
+//   sculptDummy('captain'|'sailor'|'folk'|'mate')      a few triangles with the same materials, to compile their programs ahead
 //   attachSculpt(figure, model, look)    called by CaptainFigure (o.sculpt): skinned meshes, one per material kind
 // The files are built by tools/captain/build.py from the MakeHuman base mesh and morph targets (CC0 1.0).
 import * as THREE from 'three';
@@ -46,7 +46,7 @@ export function sculptDummy(what) {
     sw: new Uint8Array([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]), idx: new Uint16Array([0, 1, 2]), slots: [['shirt', 0, 3]], morphs: morphs ? [0, 1, 2].map(() => new Float32Array(9)) : undefined });
   const kinds = {};
   if (what === 'sailor') kinds.crew = one(false);
-  else if (what === 'folk') for (const k of ['skin', 'eye', 'hair', 'crew', 'metal']) kinds[k] = one(false);
+  else if (what === 'folk' || what === 'mate') for (const k of ['skin', 'eye', 'hair', 'crew', 'metal']) kinds[k] = one(what === 'mate' && k !== 'crew' && k !== 'metal');   // the first mate has moods
   else for (const [k, m] of [['skin', 1], ['eye', 1], ['hair', 1], ['cloth', 0], ['leather', 0], ['metal', 0], ['lace', 0], ['felt', 0]]) kinds[k] = one(m);
   return { bones: ['hips'], morphs: ['attack', 'joy', 'hurt'], kinds };
 }

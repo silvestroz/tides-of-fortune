@@ -146,7 +146,7 @@ export function warmupPortraits(game, { render = true } = {}) {
   lastGame = game;
   if (!render) return;
   if (!wantSculptCaptain(game)) { portraitURL(game, 'governor', 1, 'english'); return; }
-  try { compileFolk(() => paint(game.renderer, portraitLook('governor', 1, 'english'))); } catch (e) { console.warn('portrait3d', e); }
+  try { compileFolk(() => { for (const role of ['governor', 'mate']) paint(game.renderer, portraitLook(role, 1, 'english')); }); } catch (e) { console.warn('portrait3d', e); }
 }   // render false = only remember the game (the medallion is painted later, game.warmupRare)
 
 // portraitLazy(game, role, seed, nation, toHtml) -> the image if already painted, otherwise null: the render is queued

@@ -46,7 +46,7 @@ function pickModel(o) {
 export function withFolk(o) {
   if (!standIn && !(o.folk === 'mate' ? sculptFolk('mate') : folkReady())) return o;
   const id = pickModel(o), man = id.startsWith('man'), shirt = man || SHIRTED.includes(id);
-  const sculpt = standIn ? sculptDummy(man ? 'sailor' : 'folk') : man ? sculptSailor(+id[3]) : id === 'pirate' ? sculptCaptain('pirate') || sculptFolk('gent') : sculptFolk(id);
+  const sculpt = standIn ? sculptDummy(man ? 'sailor' : id === 'mate' ? 'mate' : 'folk') : man ? sculptSailor(+id[3]) : id === 'pirate' ? sculptCaptain('pirate') || sculptFolk('gent') : sculptFolk(id);
   // the joints a model is bound to depend on these: always the same for one model
   const woman = id === 'maid' || id === 'lady';
   const look = { ...o, sculpt, sailor: shirt, jacket: false, dress: woman ? o.dress || '#a8543a' : undefined, outline: false, headVary: o.headVary ?? o.seed };
