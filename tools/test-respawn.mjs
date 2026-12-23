@@ -56,6 +56,7 @@ const ai = await ev(() => {
       && !isl.isLand(x + 300, z, 90) && !isl.isLand(x + 700, z, 90) && !isl.isLand(x, z, 120)) q = { x, z };
   }
   if (q) { if (p.teleport) p.teleport(q.x, q.z, p.heading); else { p.position.x = q.x; p.position.z = q.z; } }
+  for (const o of [...g.ships]) if (o !== p) g.removeShip(o);   // no other prey about: a nearer merchant would draw the pirate
   const foe = g.combat.spawnAI({ type: 'brig', faction: 'pirate', role: 'pirate', x: p.position.x + 700, z: p.position.z, heading: 0, sailSetting: 0, name: 'Le Requin' });
   foe.ai.target = null; foe.ai._scan();
   const far = foe.ai.target === p;
