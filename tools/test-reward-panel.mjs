@@ -28,6 +28,7 @@ for (const [si, [W, H]] of SIZES.entries()) {
   page.on('pageerror', e => errors.push(`[${tag}] ${e.message}`));
   const ev = (fn, a) => page.evaluate(fn, a);
   const ok = (n, c, i) => { if (full) check(n, c, i); };
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(3000));   // the browser lists 250 files only, and the dev server serves nearly as many
   await page.goto(`${BASE}?quality=low&dynres=0&portraits=0`, { waitUntil: 'load', timeout: 240000 });
   await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 300000, polling: 250 });
   const loadedAtStart = await ev(() => performance.getEntriesByType('resource').some(r => /rewardPanel/.test(r.name)));

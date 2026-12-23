@@ -40,6 +40,7 @@ const page = await ctx.newPage();
 page.on('console', m => { if (m.type() === 'error') errors.push(`[console] ${m.text()}`); });
 page.on('pageerror', e => errors.push(`[pageerror] ${e.message}`));
 const ev = (fn, a) => page.evaluate(fn, a);
+await page.addInitScript(() => performance.setResourceTimingBufferSize(3000));   // the browser lists 250 files only, and the dev server serves nearly as many
 await page.goto(`${BASE}?quality=low&dynres=0&portraits=0`, { waitUntil: 'load', timeout: 400000 });
 await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 600000, polling: 500 });
 await ev(() => { const g = window.__game; g.renderer.setAnimationLoop(null); localStorage.removeItem('tof.save.v1'); const m = g.hud.menu; m._go('captain'); m._start(); });
