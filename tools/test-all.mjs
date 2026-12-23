@@ -26,7 +26,7 @@ const LOGS = process.env.TOF_LOGS || fs.mkdtempSync(path.join(os.tmpdir(), 'tof-
 const ENV_RX = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|browserType\.launch|Target page, context or browser has been closed|Target crashed|EADDRINUSE/;
 
 // seconds of the long ones in software rendering on two cores, to share them out (60 for the others: no need to be exact)
-const COST = { 'contrast.2': 1260, 'contrast.1': 960, fit: 850, 'contrast.3': 750, 'sculpt-duel': 720, 'aftermath.2': 710, 'spawn-hitch': 590, 'aftermath.1': 530, folk: 400, wind: 390, site: 380, save: 380, leave: 320, feed: 300, stale: 275, salvage: 255, onboarding: 220, creatures: 205, screens: 190, colours: 180, 'ui-zones': 155, weather: 150, discoveries: 140, lot4: 125, 'fleet-compare': 120, sneak: 105, interiors: 100, still: 100, split: 95, shipyard: 90, context: 90, memory: 85, keys: 85 };
+const COST = { 'contrast.2': 1260, 'contrast.1': 960, fit: 850, 'contrast.3': 750, 'sculpt-duel': 720, 'aftermath.2': 710, 'spawn-hitch': 590, 'aftermath.1': 530, folk: 400, coast: 100, wind: 390, site: 380, save: 380, leave: 320, feed: 300, stale: 275, salvage: 255, onboarding: 220, creatures: 205, screens: 190, colours: 180, 'ui-zones': 155, weather: 150, discoveries: 140, lot4: 125, 'fleet-compare': 120, sneak: 105, interiors: 100, still: 100, split: 95, shipyard: 90, context: 90, memory: 85, keys: 85 };
 const cost = t => COST[t.name] || 60;
 
 // the longest ones run in parts, so that none holds up a machine for an hour

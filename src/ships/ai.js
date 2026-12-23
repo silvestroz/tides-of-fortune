@@ -26,14 +26,17 @@
 //   pirates close fast, use grape inside ~110 m and threaten to grapple a weakened player (only a threat: the
 //   player alone decides boarding with B).
 // Behaviour summary:
-//   merchants sail port-to-port (islands.ports[].harborPoint), avoid land with look-ahead probes (islands.isLand),
-//   run from hostiles and strike quickly when caught. Patrols attack enemies of their nation and pirates.
+//   merchants sail port-to-port (islands.ports[].harborPoint). Every course to a point goes by the pilots' chart
+//   (_courseTo, src/world/seaRoutes.js): straight when the way is clear for this keel, round the land otherwise; look-ahead
+//   probes keep the hull off what lies close (_avoidLand), and a ship aground or cornered makes for the nearest safe water.
+//   Merchants run from hostiles and strike quickly when caught. Patrols attack enemies of their nation and pirates.
 //   Pirates/hunters chase weaker prey. In combat ships pick the beam heading that brings a loaded broadside to bear,
 //   prefer crossing the enemy's bow/stern (raking), keep a stand-off range suited to their ammo, never steer
 //   into irons (tack at ~50° off the wind instead), flee when badly hurt and strike when the odds are hopeless.
 import { wrapAngle, headingFromVector } from '../core/constants.js';
 import { theShip } from '../core/i18n.js';
 import { WEATHER } from '../world/weatherZones.js';
+import { TIGHT } from '../world/seaRoutes.js';
 import { BORDER, fightStrength } from '../data/seaZones.js';
 
 const NO_GO = 0.85;            // rad off the wind (~49°) — closest sensible course
@@ -65,6 +68,10 @@ export class AIController {
     this._scanT = Math.random() * 1.5;
     this._steerT = 0;
     this._avoid = 0;          // current avoidance offset (rad) for hysteresis
+    this._route = null;       // { x, z (destination), pts, i } the way round the land being followed (_courseTo)
+    this._lookT = 0;          // game time of the next look at the chart
+    this._legD = Infinity;    // metres to the point steered at by the chart this time (the probes look no further)
+    this._out = null;         // { x, z, t } safe water a grounded or cornered ship makes for, until t
     this._side = null;        // preferred engagement side
     this._sideT = 0;
     this._tackDir = Math.random() < 0.5 ? 1 : -1;
@@ -134,7 +141,7 @@ export class AIController {
     if (s.struck) return;
 
     // --- behaviour ---
-    let want;
+    let want; this._legD = Infinity;
     if (this.state === 'engage' && this.target) want = this._engage(dt);
     else if (this.state === 'flee' && this.target) want = this._flee();
     else want = this._cruise(dt);
@@ -291,6 +298,13 @@ export class AIController {
     return this.role === 'pirate' && (t.hull / t.hullMax < 0.45 || s.crew > t.crew * 1.4 || t.sails < 0.4);
   }
 
+  // is the foe behind land? (looked at once a second)
+  _hidden(t) {
+    const s = this.ship, sea = this.game.islands?.routes, now = this.game.time || 0; if (!sea) return false;
+    if (now >= (this._hidT || 0) || this._hidT > now + 5 || this._hidOf !== t) { this._hidT = now + 1; this._hidOf = t; this._hid = !sea.clear(s.position.x, s.position.z, t.position.x, t.position.z, s.keel, Infinity); }
+    return this._hid;
+  }
+
   _engage(dt) {
     const s = this.ship, t = this.target, combat = this.game.combat;
     const d = Math.hypot(t.position.x - s.position.x, t.position.z - s.position.z);
@@ -302,6 +316,7 @@ export class AIController {
     const brg = this._bearing(t);
     const P = this.persona;
     s.sailSetting = d > pref * 1.4 || P.closer ? 1 : 0.6;
+    if (d > 200 && this._hidden(t)) { s.sailSetting = 1; return this._courseTo(t.position.x, t.position.z); }   // an island between us: round it
 
     // pirates: grapple threat — run alongside a weakened foe (the player still decides boarding with B)
     if (this._grappleWanted() && d < 220) {
@@ -378,12 +393,13 @@ export class AIController {
     const wind = this.game.wind;
     const downwind = wind.angle;
     const opts = [away, wrapAngle(away + 0.5), wrapAngle(away - 0.5), wrapAngle(downwind + 0.6), wrapAngle(downwind - 0.6)];
+    const sea = this.game.islands?.routes;
     let best = away, bs = -Infinity;
     for (const h of opts) {
       const awayDot = Math.cos(wrapAngle(h - away));
       const off = Math.abs(wrapAngle(h - (wind.angle + Math.PI)));
       const sp = off < NO_GO ? 0 : off > 2.0 ? 1 : 0.6 + 0.4 * (off - NO_GO) / (2.0 - NO_GO);
-      const score = awayDot * 1.5 + sp;
+      const score = awayDot * 1.5 + sp - (sea ? 1.4 * (1 - this._run(h, 420) / 420) : 0);   // not into a bay
       if (score > bs) { bs = score; best = h; }
     }
     return best;
@@ -397,16 +413,56 @@ export class AIController {
       const x = c.position.x + ch * o.x + sh * o.z, z = c.position.z + sh * o.x - ch * o.z;
       const d = Math.hypot(x - s.position.x, z - s.position.z), cs = c.sailSetting || 0.7;
       s.sailSetting = d > 160 ? 1 : d > 50 ? Math.min(1, cs + 0.2) : cs * 0.85;
-      return d < 35 ? c.heading : headingFromVector(x - s.position.x, z - s.position.z);
+      return d < 35 ? c.heading : d > 160 ? this._courseTo(x, z) : headingFromVector(x - s.position.x, z - s.position.z);
     }
     if (s.guards?.length && this.role === 'merchant') s.sailSetting = 0.65;   // convoy pace: let the escort keep up
     if (s.escortOf && this.waypoint) {   // escort mission (career.js): keep station on the player, waypoint refreshed by Career
       s.sailSetting = this._escortSail ?? 0.85;
-      return headingFromVector(this.waypoint.x - s.position.x, this.waypoint.z - s.position.z);
+      return this._courseTo(this.waypoint.x, this.waypoint.z);
     }
     if (!this.waypoint || Math.hypot(this.waypoint.x - s.position.x, this.waypoint.z - s.position.z) < 180) this._pickWaypoint();
-    const w = this.waypoint;
-    return headingFromVector(w.x - s.position.x, w.z - s.position.z);
+    else if (!s.guards?.length && this._stormOn(this.waypoint)) this._pickWaypoint();   // she would circle the storm for ever
+    const w = this.waypoint, h = this._courseTo(w.x, w.z);
+    if (this._noWay && !s.escortOf) { this._noWay = false; if (w === this.waypoint) this.waypoint = null; }   // an enclosed water: elsewhere, next time
+    return h;
+  }
+
+  // the heading that leads to (x, z): straight there, or to the next turning point of a route round the land. The chart is
+  // looked at once a second; the search is spread over the game steps, one ship at a time (SeaRoutes.busy).
+  _courseTo(x, z) {
+    const s = this.ship, sea = this.game.islands?.routes, px = s.position.x, pz = s.position.z, now = this.game.time || 0;
+    if (sea) {
+      const d = Math.hypot(x - px, z - pz);
+      let R = this._route;
+      if (R && Math.hypot(R.x - x, R.z - z) > Math.max(120, d * 0.12)) R = this._route = null;   // the destination moved
+      const near = () => Math.hypot(R.pts[R.i].x - px, R.pts[R.i].z - pz) < 90;
+      if (now >= this._lookT || this._lookT > now + 5) {
+        this._lookT = now + 0.8 + Math.random() * 0.5;
+        if (sea.clear(px, pz, x, z, s.keel)) R = this._route = null;
+        else {
+          if (R) {
+            while (R.i < R.pts.length - 1 && (near() || sea.clear(px, pz, R.pts[R.i + 1].x, R.pts[R.i + 1].z, s.keel))) R.i++;
+            if (!sea.clear(px, pz, R.pts[R.i].x, R.pts[R.i].z, s.keel, TIGHT)) R = null;   // driven off it (a tack, a fight)
+          }
+          if (!R) {
+            const pts = sea.route(px, pz, x, z, s.keel, this, now);
+            if (pts) R = { x, z, pts, i: 0 };
+            else if (sea.busy) this._lookT = now; else this._noWay = true;
+            this._route = R || this._route;
+            R = this._route;
+          }
+        }
+      }
+      if (R) { if (R.i < R.pts.length - 1 && near()) R.i++; x = R.pts[R.i].x; z = R.pts[R.i].z; }
+      this._legD = Math.hypot(x - px, z - pz);
+    }
+    return headingFromVector(x - px, z - pz);
+  }
+  // metres of free water ahead on heading h, up to max
+  _run(h, max) {
+    const s = this.ship, sea = this.game.islands.routes, sx = Math.sin(h), sz = -Math.cos(h), n = Math.max(4, Math.ceil(max / 35));
+    for (let k = 1; k <= n; k++) { const d = max * k / n, x = s.position.x + sx * d, z = s.position.z + sz * d; if (!sea.free(x, z, s.keel)) return max * (k - 1) / n; }
+    return max;
   }
 
   _pickWaypoint() {
@@ -435,10 +491,16 @@ export class AIController {
         if (Math.hypot(p.harborPoint.x - cx, p.harborPoint.z - cz) < 4000 && !zs?.forbids(s, p.harborPoint.x, p.harborPoint.z)) { cx = p.harborPoint.x; cz = p.harborPoint.z; }
       }
       const w = { x: Math.max(-7600, Math.min(7600, cx + Math.cos(a) * r)), z: Math.max(-7600, Math.min(7600, cz + Math.sin(a) * r)) };
-      if (!zs?.forbids(s, w.x, w.z)) { this.waypoint = w; return; }
+      if (!zs?.forbids(s, w.x, w.z) && this.game.islands?.routes?.open(w.x, w.z, s.keel) !== false) { this.waypoint = w; return; }
     }
-    // every try falls in closed waters: keep the previous point if allowed, otherwise head home
-    this.waypoint = prev && !zs?.forbids(s, prev.x, prev.z) ? prev : { x: this._home.x, z: this._home.z };
+    // every try falls in closed waters: keep the previous point if allowed, otherwise head home, or if there already
+    // cruise around it (rather than turn on the spot)
+    if (prev && !zs?.forbids(s, prev.x, prev.z) && Math.hypot(prev.x - s.position.x, prev.z - s.position.z) > 400) { this.waypoint = prev; return; }
+    const H = this._home, w = this.waypoint = { x: H.x, z: H.z };
+    for (let k = 0; k < 12 && Math.hypot(w.x - s.position.x, w.z - s.position.z) < 400; k++) {
+      const a = Math.random() * Math.PI * 2, x = H.x + Math.cos(a) * 700, z = H.z + Math.sin(a) * 700;
+      if (this.game.islands?.routes?.open(x, z, s.keel) !== false) { w.x = x; w.z = z; }
+    }
   }
 
   // ------------------------------------------------------------- constraints
@@ -452,6 +514,10 @@ export class AIController {
     const a = wrapAngle(from + NO_GO + 0.05), b = wrapAngle(from - NO_GO - 0.05);
     const da = Math.abs(wrapAngle(a - this.ship.heading)), db = Math.abs(wrapAngle(b - this.ship.heading));
     if (Math.abs(da - db) > 0.5) this._tackDir = da < db ? 1 : -1;
+    if (this.game.islands?.routes) {   // no room to beat on this tack: the other one, or in a channel straight up, slowly
+      const need = 90 + this.ship.length * 2, room = d => this._run(d > 0 ? a : b, need) >= need;
+      if (!room(this._tackDir)) { if (room(-this._tackDir)) this._tackDir *= -1; else return h; }
+    }
     return this._tackDir > 0 ? a : b;
   }
 
@@ -463,6 +529,16 @@ export class AIController {
     return Math.abs(d) >= 1.3 ? want : wrapAngle(brg + (d >= 0 ? 1.3 : -1.3));
   }
 
+  // a storm cell sits on that point, and the ship has come up to it
+  _stormOn(w) {
+    const s = this.ship;
+    for (const zn of this.game.weatherZones?.zones || []) {
+      if (zn.kind !== 'storm') continue;
+      const safe = zn.r * WEATHER.stormEyeR * 1.35;
+      if (Math.hypot(zn.x - w.x, zn.z - w.z) < safe + 60 && Math.hypot(zn.x - s.position.x, zn.z - s.position.z) < safe + 500) return true;
+    }
+    return false;
+  }
   // skirt the eye wall of storm cells (game.weatherZones) instead of sailing into it; get out if already inside
   _avoidStorms(h) {
     const zones = this.game.weatherZones?.zones; if (!zones?.length) return h;
@@ -482,27 +558,33 @@ export class AIController {
   }
 
   _avoidLand(h) {
-    const isl = this.game.islands, s = this.ship;
-    if (!isl?.isLand) return h;
-    const look = Math.max(140, s.speed * 22 + s.length * 2);
-    const blocked = hh => {
-      const sx = Math.sin(hh), sz = -Math.cos(hh);
-      for (let k = 1; k <= 4; k++) {
-        const d = look * k / 4;
-        if (isl.isLand(s.position.x + sx * d, s.position.z + sz * d, 25)) return true;
-      }
-      return false;
+    const s = this.ship, sea = this.game.islands?.routes, now = this.game.time || 0;
+    if (!sea) return h;
+    if (this._out) {   // making for safe water: whatever the wind, until there
+      const o = this._out, dx = o.x - s.position.x, dz = o.z - s.position.z;
+      if (now < o.t && now > o.t - 30 && Math.hypot(dx, dz) > 45) return headingFromVector(dx, dz);
+      this._out = null;
+    }
+    const out = () => {
+      const r = sea.refuge(s.position.x, s.position.z, s.keel); this._avoid = 0; this._lookT = 0;
+      if (!r) return wrapAngle(h + Math.PI);
+      this._out = { ...r, t: now + 14 }; return headingFromVector(r.x - s.position.x, r.z - s.position.z);
     };
+    if (s.grounded) return out();
+    const look = Math.min(Math.max(140, s.speed * 22 + s.length * 2), Math.max(70, this._legD)), clear = hh => this._run(hh, look) >= look;
     // keep the previous avoidance offset if it is still clear (prevents dithering)
-    if (this._avoid && !blocked(wrapAngle(h + this._avoid)) && this._polarOK(wrapAngle(h + this._avoid))) {
-      if (!blocked(h)) this._avoid *= 0.9; if (Math.abs(this._avoid) < 0.05) this._avoid = 0;
+    if (this._avoid && clear(wrapAngle(h + this._avoid)) && this._polarOK(wrapAngle(h + this._avoid))) {
+      if (clear(h)) this._avoid *= 0.9; if (Math.abs(this._avoid) < 0.05) this._avoid = 0;
       return wrapAngle(h + this._avoid);
     }
+    let headwind = null;
     for (const o of PROBES) {
-      const hh = wrapAngle(h + o);
-      if (!blocked(hh) && (o === 0 || this._polarOK(hh))) { this._avoid = o; return hh; }
+      const hh = wrapAngle(h + o); if (!clear(hh)) continue;
+      if (o === 0 || this._polarOK(hh)) { this._avoid = o; return hh; }
+      headwind ??= hh;
     }
-    return wrapAngle(h + Math.PI);
+    if (headwind != null) { this._avoid = 0; return headwind; }   // the only free water lies upwind
+    return out();
   }
 
   _avoidShips(h) {
@@ -517,7 +599,8 @@ export class AIController {
       const rel = wrapAngle(headingFromVector(dx, dz) - s.heading);
       if (Math.abs(rel) < 1.2) push += (rel > 0 ? -1 : 1) * (1 - d / R) * 0.8;
     }
-    return wrapAngle(h + Math.max(-0.9, Math.min(0.9, push)));
+    const hh = wrapAngle(h + Math.max(-0.9, Math.min(0.9, push)));
+    return push && this.game.islands?.routes && !this._out && this._run(hh, 110) < 110 && this._run(h, 110) >= 110 ? h : hh;   // never onto the rocks
   }
 
   // ------------------------------------------------------------- gunnery

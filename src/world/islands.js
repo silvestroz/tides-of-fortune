@@ -3,6 +3,7 @@
 //   islands.list   [{ id, name, x, z, radius, faction|null, type }]
 //   islands.ports  [{ id, name, faction, islandId, x, z, harborPoint:{x,z}, size:'small'|'medium'|'large', goods:{...} }]
 //   islands.getTerrainHeight(x, z) -> number (metres above sea level; < 0 = seabed depth)
+//   islands.routes                       SeaRoutes (seaRoutes.js): safe water for a keel, ways round the islands
 //   islands.isLand(x, z, margin=0) -> bool    (used by ship physics for grounding / AI avoidance)
 //   islands.nearestPort(x, z)      -> { port, dist }
 //   islands.villages               fishing villages [{ id, name, village: true, faction: 'neutral', harborPoint, seaward, townCenter, sells, seed }]
@@ -18,6 +19,7 @@
 //   islands.goods                  GOODS table (name, basePrice, ...)
 //   port extra fields: haven(bool), population, quay:{x,z}, seaward:{x,z} (unit), fort:{x,z,y}, townCenter:{x,z},
 //                      lanterns lit automatically from sky.timeOfDay
+import { SeaRoutes } from './seaRoutes.js';
 import * as THREE from 'three';
 import { generateWorld, GOODS } from '../data/world.js';
 import { WorldShape } from './terrain/heightfield.js';
@@ -69,6 +71,7 @@ export class Islands {
       this.depthTexture = tex; }
     this.depthTextureBounds = dt.bounds;
     this._buildDistanceField(dt.data, 2048);
+    this.routes = new SeaRoutes(this, dt.data, dt.res);   // the pilots' chart (AI ships)
     game.bootMark?.('islands:depth+distance');
 
     // ---- render ----
