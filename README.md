@@ -6,7 +6,7 @@ An open-world pirate and privateer game for the browser, set in the 17th-century
 battles, boarding and sword duels, ports, trade, governors' missions and a whole career at sea.
 Desktop, keyboard and mouse.
 
-**Play it:** https://tides-of-fortune.fr/
+**Play it:** https://tides-of-fortune.fr/ · **Guide:** https://tides-of-fortune.fr/guide/
 
 https://github.com/user-attachments/assets/08863135-3381-42e2-ba97-17952717541b
 
@@ -191,7 +191,7 @@ On Windows, if PowerShell refuses to run `npm` (“running scripts is disabled o
 npm run build
 ```
 
-This writes the published version to `dist/`, to serve from a web server (Vercel here): `tides-of-fortune.html`, `assets/`, `data/`, `fonts/` and `legal.html`. The code is split: the port screen, the town assaults, the sneaking and the ship plans are only downloaded when the game needs them.
+This writes the published version to `dist/`, to serve from a web server (Vercel here): `tides-of-fortune.html`, `assets/`, `data/`, `fonts/`, `legal.html`, and the guide to the game (`guide/`, with `robots.txt`, `sitemap.xml` and `llms.txt`), whose texts are in `tools/guide/content.mjs`. The code is split: the port screen, the town assaults, the sneaking and the ship plans are only downloaded when the game needs them.
 
 The site sends a Content-Security-Policy (`vercel.json`) that allows the page's inline scripts by their hash only. The build checks it and stops if an inline `<script>` of `index.html` was changed or added without it; then run `npm run csp`, which rebuilds and writes the new hashes into `vercel.json` (commit it with the page).
 
@@ -242,7 +242,7 @@ a doorway, behind barrels or in a haystack, and K to knock out a guard from behi
 
 - **Saving** is automatic when you leave a port, after a prison stay, a shipwreck or a battle, and every two
   minutes at sea outside combat. Esc → Save saves by hand at sea. There is one game per browser.
-- **Time**: one calendar day is one day-night cycle, four real minutes (T speeds up both). A full career, from
+- **Time**: one calendar day is one day-night cycle, six real minutes (T speeds up both). A full career, from
   your first command to retirement, lasts 12 to 18 hours of play.
 - **Graphics**: Options → Graphics offers Performance, Standard and Ultra (applied on reload). F3 shows the frame
   rate, screen refresh rate and rendering cost; Shift+F3 copies those details, to paste in a bug report.

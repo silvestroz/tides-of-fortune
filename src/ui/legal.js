@@ -3,12 +3,15 @@
 // game. Styles: src/ui/legal.css, linked by index.html (menu.js, which imports this, is loaded in node: no CSS import).
 // API:
 //   legalSheetHtml()        the sheet (sections, “Open as a web page” beside the game, Back)
+//   guideLinkHtml()         the title footer's link to the guide (tools/guide/), in a new tab; '' in the offline file
 //   bindLegal(root, game)   mail links go through the leave guard (no “leave the game?” question)
 import { LEGAL, legalSectionsHtml } from '../data/legal.js';
 import { RULE } from './icons.js';
 
-// the single offline file (npm run build:single) has no legal.html beside it
+// the single offline file (npm run build:single) has no legal.html and no guide beside it
 const PAGE = import.meta.env?.MODE !== 'single';
+
+export const guideLinkHtml = () => (PAGE ? '<a class="lnk" href="guide/" target="_blank" rel="noopener">Guide to the game</a> · ' : '');
 
 export function legalSheetHtml() {
   return `<div class="sheet-wrap"><div class="sheet tof-parch legal-sheet">

@@ -6,7 +6,8 @@
 // Hashes are taken as the browser does: on the script's text with CR LF / CR read as LF (a Windows checkout gives the
 // same hashes as the Linux build of Vercel).
 // API:
-//   inlineScriptHashes(html)          -> ["'sha256-…'", …] of the <script> elements without src
+//   inlineScriptHashes(html)          -> ["'sha256-…'", …] of the <script> elements without src (data blocks,
+//                                        type="application/ld+json", left out: never run, so the policy ignores them)
 //   cspOf(vercelText)                 -> the Content-Security-Policy value of the "/(.*)" rule, or null
 //   checkCsp(htmls, vercelText)       -> { csp, missing: [hash], stale: [hash] }
 //   withHashes(vercelText, hashes)    -> vercel.json's text, script-src listing exactly these hashes (nothing else moved)
@@ -15,7 +16,7 @@ import { createHash } from 'node:crypto';
 export function inlineScriptHashes(html) {
   const out = [];
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    if (/\ssrc\s*=/i.test(m[1])) continue;
+    if (/\ssrc\s*=/i.test(m[1]) || /\stype\s*=\s*["']?application\/(?:ld\+)?json/i.test(m[1])) continue;
     const text = m[2].replace(/\r\n?/g, '\n');
     out.push(`'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`);
   }

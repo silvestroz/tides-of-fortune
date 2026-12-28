@@ -6,7 +6,7 @@ Un jeu de pirates et de corsaires en monde ouvert, dans le navigateur, dans les 
 navigation, combats navals, abordages et duels à l'épée, ports, commerce, missions de gouverneur et toute une
 carrière en mer. Sur ordinateur, au clavier et à la souris. Le jeu est en anglais.
 
-**Jouer :** https://tides-of-fortune.fr/
+**Jouer :** https://tides-of-fortune.fr/ · **Guide (en anglais) :** https://tides-of-fortune.fr/guide/
 
 https://github.com/user-attachments/assets/08863135-3381-42e2-ba97-17952717541b
 
@@ -199,7 +199,7 @@ fois `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou utiliser l'Invite
 npm run build
 ```
 
-Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/`, `data/`, `fonts/` et `legal.html`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
+Produit la version publiée dans `dist/`, à servir depuis un serveur web (ici Vercel) : `tides-of-fortune.html`, `assets/`, `data/`, `fonts/`, `legal.html` et le guide du jeu (`guide/`, avec `robots.txt`, `sitemap.xml` et `llms.txt`), dont les textes sont dans `tools/guide/content.mjs`. Le code est découpé : l'écran du port, l'attaque de ville, l'infiltration et les plans des navires ne sont téléchargés que quand le jeu en a besoin.
 
 Le site envoie une Content-Security-Policy (`vercel.json`) qui n'autorise les scripts écrits dans la page que par leur empreinte. La construction la vérifie et s'arrête si un `<script>` de `index.html` a été modifié ou ajouté sans elle ; lancer alors `npm run csp`, qui reconstruit et écrit les nouvelles empreintes dans `vercel.json` (à valider avec la page).
 
@@ -249,7 +249,7 @@ caméra ; l'infiltration avec W A S D, Maj pour courir et Espace pour crocheter 
 
 - **Sauvegarde** automatique en quittant un port, après une prison, un naufrage ou une bataille, et toutes les deux
   minutes en mer hors combat. Échap → Save sauvegarde à la main en mer. Une seule partie par navigateur.
-- **Temps** : un jour du calendrier est un cycle jour-nuit, soit quatre minutes réelles (T accélère les deux). Une
+- **Temps** : un jour du calendrier est un cycle jour-nuit, soit six minutes réelles (T accélère les deux). Une
   carrière complète, du premier commandement à la retraite, dure 12 à 18 heures de jeu.
 - **Graphismes** : Options → Graphics propose Performance, Standard et Ultra (appliqué au rechargement). F3 affiche
   la fréquence d'images, celle de l'écran et le coût du rendu ; Maj+F3 copie ces informations, à coller dans un

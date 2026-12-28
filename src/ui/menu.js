@@ -28,7 +28,7 @@ import { GAME_MODES } from '../data/assist.js';   // “Assisted” game mode
 import { readHallOfFame } from '../game/retirement.js';   // “Honours”: roll of honour
 import { badgeCellHtml } from './badgeArt.js';             // “Honours”: badge medallions
 import { saveState, saveInfo, isCareer, saveRefusalText } from '../game/save.js';   // “Save” only in a career, and says why not; “New game” over a save confirms
-import { legalSheetHtml, bindLegal } from './legal.js';     // “Legal notice & privacy”
+import { legalSheetHtml, bindLegal, guideLinkHtml } from './legal.js';     // “Legal notice & privacy”
 
 // character creation: the line under each flag gives the starting port and the wars of the chosen epoch
 const NATIONS = [
@@ -204,7 +204,7 @@ export class Menu {
         <button class="mi" data-act="firststeps">First steps</button>
         <button class="mi" data-act="honours">Honours</button>
       </div>
-      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage · <button class="lnk" data-act="legal">Legal notice &amp; privacy</button></span></div>
+      <div class="menu-foot"><span>Press <b>Enter</b> to weigh anchor</span><span>v0.1 · an original voyage · ${guideLinkHtml()}<button class="lnk" data-act="legal">Legal notice &amp; privacy</button></span></div>
       ${this.game.feed?.panelHtml() || ''}`;
   }
 

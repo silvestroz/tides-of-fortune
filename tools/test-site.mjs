@@ -28,6 +28,7 @@ const build = (...a) => { try { return { ok: true, out: execFileSync('node', ['t
 {
   const h = inlineScriptHashes('<script>a</script><script src="x.js"></script><script type="module">b()</script>\n<SCRIPT>a</SCRIPT>');
   check('csp: inline scripts hashed (src skipped, duplicates once)', h.length === 2 && h[0] === sh('a') && h[1] === sh('b()'), h.join(' '));
+  check('csp: data blocks (structured data) left out, they never run', inlineScriptHashes('<script type="application/ld+json">{}</script>').length === 0);
   check('csp: CR LF read as LF, as the browser does', inlineScriptHashes('<script>x\r\ny\rz</script>')[0] === sh('x\ny\nz'));
   const vj = JSON.stringify({ headers: [{ source: '/(.*)', headers: [{ key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'sha256-OLD='; img-src 'self'" }, { key: 'X', value: 'y' }] }] }, null, 2);
   const r = checkCsp(['<script>a</script>'], vj);
@@ -65,7 +66,7 @@ try {
   check('vercel.json: scripts by hash only (no unsafe-inline / unsafe-eval for scripts), workers from blob:', !/script-src[^;]*unsafe/.test(csp) && /worker-src 'self' blob:/.test(csp));
   check('vercel.json: Permissions-Policy, web-share and clipboard-write left alone', /camera=\(\)/.test(pp) && /microphone=\(\)/.test(pp) && !/web-share|clipboard/.test(pp), pp);
   if (fs.existsSync('dist/tides-of-fortune.html')) {
-    const r = checkCsp(fs.readdirSync('dist').filter(f => f.endsWith('.html')).map(f => fs.readFileSync(`dist/${f}`, 'utf8')), VJ);
+    const r = checkCsp(['dist', 'dist/guide'].flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.html')).map(f => fs.readFileSync(`${d}/${f}`, 'utf8'))), VJ);
     check('vercel.json: allows exactly the inline scripts of the built pages', !r.missing.length && !r.stale.length, JSON.stringify(r.missing.concat(r.stale)));
   }
 }
