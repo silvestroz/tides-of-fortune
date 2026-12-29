@@ -8,6 +8,7 @@ import { startTelemetry } from './core/telemetry.js';            // usage statis
 import { blockContextMenu, installLeaveGuard } from './ui/leaveGuard.js';   // leave guard: right click, browser Back
 import { installNewVersion } from './ui/newVersion.js';   // code fetched on demand gone after a release: save, ask for a reload
 import { watchContextLoss } from './ui/contextLoss.js';   // graphics lost: game frozen behind a veil, reload offered
+import { loadKitShips } from './ships/kit/kitShip.js';   // the ships that come modelled (public/data/ships/)
 
 window.__tofMain = true;
 blockContextMenu();   // from the loading screen on
@@ -45,6 +46,7 @@ painted.then(async () => {
   // the islands' relief bakes in parallel (Web Workers) before the synchronous construction of the game
   try { const pre = await prebakeTerrain(parseInt(new URLSearchParams(location.search).get('seed') || '1717', 10)); globalThis.__tofPrebake = pre; window.__prebake = pre && { ms: pre.ms, workers: pre.workers }; }
   catch (e) { console.warn('prebake', e); }
+  await loadKitShips();
   let game = null;
   try { game = new Game(document.getElementById('app'), document.getElementById('ui')); window.__game = game; } catch (e) { fail(e, hasWebGL2() ? undefined : NO_WEBGL2); return; }
   try { installLeaveGuard(game); } catch (e) { console.warn('leaveGuard', e); }

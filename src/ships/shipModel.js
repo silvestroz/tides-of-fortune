@@ -53,6 +53,7 @@ import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
 import { QUALITY } from '../core/constants.js';
 import { buildDuelDressing } from './art/duelDeck.js';
+import { isKitShip, kitParts } from './kit/kitShip.js';
 import { SHIP_TYPES } from '../data/shipTypes.js';
 
 export const SHIP_SPECS = {
@@ -131,7 +132,20 @@ const _jobs = new Map();         // type|faction -> build in hand (prepareSteps)
 const SAIL_COLOR = '#f4ead6';
 const BUILD_MS = 1.5;            // time the builds in hand may take per stepShipBuilds() call
 
+// a ship of the ship kit comes modelled: her parts are read, not built
+function kitGeo(type, faction) {
+  const parts = kitParts(type, faction);
+  if (!_skins.has(type)) _skins.set(type, { paint: null, gen: null, tex: parts.info.skinTex });
+  parts.sailGeo.boundingSphere.copy(parts.hullGeo.boundingSphere).radius += 4;
+  const res = { ...parts, foamGeo: buildFoamGeometry(parts.H), kit: true, refs: 0 };
+  _geoCache.set(type + '|' + faction, res);
+  _geoStats.builds++;
+  trimGeoCache();
+  return res;
+}
+
 function* typeGeoSteps(type, faction) {
+  if (isKitShip(type)) return kitGeo(type, faction);
   const spec = SHIP_SPECS[type], d = SHIP_DESIGNS[type];
   const H = new HullShape(spec, d);
   const gb = new GeoBuilder();
@@ -284,6 +298,8 @@ function crewSpots(H, d, info, rnd, n) {
     const y = H.deckLevel(s), hw = Math.max(0.3, H.hw(s, y) - 0.7);
     spots.push({ pose, p: new THREE.Vector3(side * hw, y, H.z(s, y)), yaw });
   };
+  // a ship of the kit: where her design puts them (turn: from the bow, to starboard)
+  if (d.spots) return d.spots.map(([pose, x, y, z, turn]) => ({ pose, p: new THREE.Vector3(x, y, z), yaw: Math.PI - turn }));
   const w = info.wheelPos;
   if (w) {
     spots.push({ pose: 'helm', p: w.clone().add(new THREE.Vector3(0, 0, 0.55)), yaw: Math.PI });
@@ -339,12 +355,12 @@ export function buildShipModel(type, opts = {}) {
   const eL = (3.6 + spec.length * 0.16) * (faction === 'pirate' ? 1.12 : 1), eH = eL * 0.62;
   const staffTop = ens.clone().add(new THREE.Vector3(0, 2.4 + spec.length * 0.05, 0.9));
   hoists.push({ pos: staffTop, kind: 0, L: eL, H: eH });
-  for (const p of rig.pennants) hoists.push({ pos: p.clone().add(new THREE.Vector3(0, -0.05, 0)), kind: 1, L: 5 + spec.length * 0.18, H: 0.8 + spec.length * 0.014, gone: goneAt(p) });
+  rig.pennants.forEach((p, i) => hoists.push({ pos: p.clone().add(new THREE.Vector3(0, -0.05, 0)), kind: 1, L: 5 + spec.length * 0.18, H: 0.8 + spec.length * 0.014, gone: rig.pennantGone?.[i] ?? goneAt(p) }));
   // main-mast ensign for big ships (flag at a masthead)
   {
     const mi = Math.min(rig.pennants.length - 1, d.masts.length > 2 ? 1 : 0);
     const p = rig.pennants[mi];
-    hoists[1 + mi] = { pos: p.clone().add(new THREE.Vector3(0, -0.1, 0)), kind: 0, L: eL * 0.72, H: eH * 0.72, gone: goneAt(p) };
+    hoists[1 + mi] = { pos: p.clone().add(new THREE.Vector3(0, -0.1, 0)), kind: 0, L: eL * 0.72, H: eH * 0.72, gone: rig.pennantGone?.[mi] ?? goneAt(p) };
   }
   if (rig.jbTip && info.jackHoist && opts.jack !== false) hoists.push({ pos: info.jackHoist.clone(), kind: 0, L: eL * 0.45, H: eH * 0.45 });   // opts.jack false: no bow jack (shipyard)
   const flagGeo = buildFlagGeometry(hoists);
@@ -497,6 +513,8 @@ export function buildShipModel(type, opts = {}) {
       st.fill += (fillT - st.fill) * k;
       const sideT = -fromStbd * (1 - st.luff * 0.85);
       st.side += (sideT - st.side) * k;
+      if (rig.swing) rig.swing.forEach(([brace, boom], i) => { piv[i].z = st.brace * brace + st.boom * boom; });
+      else {
       for (let i = 0; i < 3; i++) { piv[2 * i].z = st.brace; }
       for (let i = 0; i < 4; i++) {
         const md = d.masts[i]; if (!md) continue;
@@ -505,6 +523,7 @@ export function buildShipModel(type, opts = {}) {
       }
       if (d.masts[3]) piv[6].z = 0;  // headsail pivot
       piv[6].z = st.boom * 0.35;
+      }
       su.uSet.value = st.set; su.uFill.value = st.fill; su.uSide.value = st.side; su.uLuff.value = st.luff;
       su.uGust.value = Math.min(1, (o.speed || 0) / 10);
       // flags stream downwind (in local frame); wind comes FROM wr, so flag points toward wr + PI
@@ -611,7 +630,7 @@ export function buildShipModel(type, opts = {}) {
     // close-up deck dressing for the sword duel: hides boat/hatches/clutter, adds carved & gilded set dressing
     setDuelMode(on = true) {
       hu.uDuel.value = on ? 1 : 0;
-      if (on && !model._duelDeck) { model._duelDeck = buildDuelDressing(H, d, info, null); group.add(model._duelDeck); }
+      if (on && !model._duelDeck && !T.kit) { model._duelDeck = buildDuelDressing(H, d, info, null); group.add(model._duelDeck); }
       if (model._duelDeck) model._duelDeck.visible = !!on;
     },
     // override the damage that ship.js passes in (showcase / debugging)
