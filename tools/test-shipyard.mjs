@@ -59,8 +59,11 @@ await shot('01-arrival-1366');
 const ids = await ev(async () => Object.keys((await import('/src/data/shipTypes.js')).SHIP_TYPES));
 const list = args.types === 'all' ? ids : ['lugger', 'sloop', 'brig', 'galleon', 'threedecker', 'greatgalleon'];
 let worst = '';
+// the file of a ship comes when she is first asked for: the one alongside stays until then
+const alongside = t => page.waitForFunction(t => __game.ports.stage.cur?.shipInfo?.().type === t, t, { timeout: 60000 }).catch(() => {});
 for (const t of list) {
-  const r = await ev(t => { const S = __game.ports.stage.cur, t0 = performance.now(); S.setShip(t, { damage: { hull: 0, sails: 0 } }); const ms = performance.now() - t0; return { ms: Math.round(ms), b: S.frameCheck() }; }, t);
+  await ev(t => __game.ports.stage.cur.setShip(t, { damage: { hull: 0, sails: 0 } }), t); await alongside(t);
+  const r = await ev(t => { const S = __game.ports.stage.cur, t0 = performance.now(); S.setShip(t, { force: true, damage: { hull: 0, sails: 0 } }); const ms = performance.now() - t0; return { ms: Math.round(ms), b: S.frameCheck() }; }, t);
   const b = r.b, ok = inFrame(b);
   if (!ok) worst += ` ${t}`;
   check(`frame ${t}`, ok, `${r.ms} ms, ${fmtB(b)}`);
@@ -69,7 +72,7 @@ await ev(() => __game.ports.screen.render());
 
 // 3. pick a type on the slipway → that ship, intact, « Sur cale »
 const pick = await ev(() => [...document.querySelectorAll('.stype')].map(b => b.dataset.ship).find(t => t !== __game.player.type && t !== 'brig'));
-await click(`.stype[data-ship="${pick}"]`); await frames(2);
+await click(`.stype[data-ship="${pick}"]`); await alongside(pick); await frames(2);
 y = await yard();
 check(`slipway pick (${pick}) shown at the quay, intact`, y.info?.type === pick && y.info.hull === 0 && y.oncale, JSON.stringify(y.info) + ' caption: ' + y.caption.slice(0, 60));
 await shot('02-pick-1366');
@@ -100,7 +103,7 @@ check('tab change → stage rebuilt with the flagship', y.kind === 'shipyard' &&
 const scrollTo = sel => ev(sel => document.querySelector(sel)?.scrollIntoView({ block: 'start' }), sel);
 const st0 = await ev(() => ({ n: __game.state.fleet.length, f0: __game.state.fleet[0] }));
 check('squadron card listed', st0.n === 3 && (await ev(() => document.querySelectorAll('.fl-row').length)) === 3, `fleet ${st0.n}, crew ${st0.f0.crew}, ups ${JSON.stringify(st0.f0.upgrades)}`);
-await click('.fl-pick[data-n="0"]'); await frames(2);
+await click('.fl-pick[data-n="0"]'); await alongside('merchantman'); await frames(2);
 y = await yard();
 check('pick squadron ship → shown at the quay with its damage', y.info?.type === 'merchantman' && Math.abs(y.info.hull - 0.38) < 0.01 && Math.abs(y.info.sails - 0.2) < 0.01, JSON.stringify(y.info) + ' · ' + y.caption.slice(0, 50));
 await click('[data-act="fl-xfer"][data-n="0"]'); await frames(1);

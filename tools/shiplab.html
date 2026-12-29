@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<base href="/">
 <title>Ship workshop</title>
 <link rel="icon" href="data:," />
 <style>html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2620; } canvas { display: block; }
@@ -13,7 +14,7 @@
 // Ship workshop (dev tool, not in the build): one procedural ship model on a flat sea under a plain sun, without the
 // game around it. Loads in a few seconds, for modelling iterations; the in-game check stays ?shot=ships&view=one.
 //   /tools/shiplab.html?type=frigate&faction=english&cam=quarter|side|stern|bow|deck|head|top|waist|rig&set=0.5&far=0|1|2
-//   &pos=x,y,z&look=x,y,z overrides the camera (ship-local metres: x starboard, y up, z aft).
+//   &pos=x,y,z&look=x,y,z overrides the camera (ship-local metres: x starboard, y up, z aft); &paint=hull_trim_sails (hex) repaints her.
 //   &cam=profile: orthographic starboard elevation, whole hull, on white with no sea (reference picture for drawings);
 //   &yards=85 swings the square yards into the plane of the picture, as on a sail plan.
 //   window.__labReady turns true once the image is stable; window.__labInfo = { tris, farTris, distTris, sailTris, verts };
@@ -22,6 +23,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildShipModel } from '/src/ships/shipModel.js';
+import { loadKitShips } from '/src/ships/kit/kitShip.js';
 
 const q = new URLSearchParams(location.search);
 const type = q.get('type') || 'frigate', cam = q.get('cam') || 'quarter';
@@ -39,6 +41,7 @@ scene.background = new THREE.Color(profile ? '#ffffff' : '#a9cbe0');
 scene.add(new THREE.HemisphereLight('#bcd8ee', '#3d5a70', 0.9));
 const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
 
+await loadKitShips([type]);
 const model = buildShipModel(type, { faction: q.get('faction') || 'english', seed: 7, sailSetting: parseFloat(q.get('set') || '0.5') });
 scene.add(model.group);
 const L = model.length;
@@ -77,6 +80,7 @@ if (profile) {
 }
 
 const hull = model.group.children[0];
+if (q.get('paint')) { const [h, trim, sails] = q.get('paint').split('_').map((c) => '#' + c); model.setPaint({ hull: h, trim, sails }); }
 // far=1: far LOD preview (the far index of the cached type geometry); far=2: distant LOD (its distant index)
 const reindexed = (geo, index) => {
   const g = new THREE.BufferGeometry();
@@ -93,8 +97,8 @@ if (q.get('yards')) {   // sail-plan convention: square yards swung into the pla
 }
 const info = {
   tris: Math.round(hull.geometry.index.count / 3),
-  farTris: Math.round(full.userData.farIndex.length / 3),
-  distTris: Math.round(full.userData.distIndex.length / 3),
+  farTris: Math.round((full.userData.farIndex?.length || 0) / 3),     // 0 for a ship of the kit, whose levels are geometries of their own
+  distTris: Math.round((full.userData.distIndex?.length || 0) / 3),
   sailTris: Math.round(model.group.children[1].geometry.index.count / 3),
   verts: model.group.children[0].geometry.attributes.position.count,
 };

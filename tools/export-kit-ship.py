@@ -4,6 +4,7 @@ arrays). Same design, same file.
 
     <python with bpy and numpy> tools/export-kit-ship.py <v2 repository> brig
 """
+import copy
 import gzip
 import json
 import math
@@ -16,12 +17,13 @@ import numpy as np
 
 v2, name = Path(sys.argv[1]).resolve(), sys.argv[2]
 sys.path.insert(0, str(v2 / "tools" / "blender"))
-from shipkit import build, paint, palette, rig                            # noqa: E402
+from shipkit import build, paint, palette, rig, stern                          # noqa: E402
 from shipkit.designs import DESIGNS                                  # noqa: E402
+from shipkit.lines import Lines                                     # noqa: E402
 
 # The grain of her two paintable looks is set apart, to find their vertices again.
 TAGS = {"SIDES": 0.4519, "UPPER": 0.4541}
-design = DESIGNS[name]
+design = copy.deepcopy(DESIGNS[name])
 dress = palette.dress
 
 
@@ -39,6 +41,29 @@ PER_SIDE = {"sloop": [4], "schooner": [5], "brig": [7], "merchantman": [4], "fri
 if name in PER_SIDE:         # a design made for this game states its own gunports
     row = design["guns"]
     row["z"] = np.linspace(min(row["z"]), max(row["z"]), PER_SIDE[name][0]).round(2).tolist()
+# The ensign flies from a staff on her taffrail: made fast inside it on her middle line, leaning aft over it.
+LEAN = 0.24
+lines = Lines(design)
+carved = dict(part for part in design["stern"] if part[0] == "taffrail").get("taffrail", {})
+base = float(lines.top(lines.z_aft)) - 0.02                         # as Stern.taffrail has them
+crown = 0.09 + carved.get("rise", 0.62)
+face = float(lines.stern(base)) + stern.ROUND
+inside = lambda up: face - 0.38 + 0.18 * crown + LEAN * (up - crown)      # noqa: E731  (the taffrail itself leans 0.18)
+# Her aftermost boom would sweep through the flag: a three-master's ends short of the staff, a smaller vessel's, which is
+# half her looks, goes no farther past it than what swings clear of the flag close-hauled, and passes under it.
+under, last = 0.0, design["masts"][-1]
+if last.get("gaff"):
+    boom = last["gaff"]
+    reach = math.cos(boom["boom_up"]) * boom["boom_length"]
+    jaws = last["z"] + boom["boom"] * last["rake"] + 0.3
+    end = boom["boom"] + math.sin(boom["boom_up"]) * boom["boom_length"]
+    staff = inside(end - base) - jaws
+    room = staff + (-0.3 if len(design["masts"]) > 2 else min(1.5, 0.15 * staff))
+    if reach > room:
+        print("%s: boom %.1f m, cut to %.1f; gaff's end %.1f m abaft the mast" % (name, reach, room, math.cos(boom["peak_up"]) * boom["gaff_length"]))
+        boom["boom_length"] *= room / reach
+    if min(reach, room) > staff - 0.2:
+        under = end + 0.3
 ship = build.build(design)
 lines, hull = ship.lines, ship.hull
 blocks, at = [], 0
@@ -115,10 +140,10 @@ head = lambda m, y: [0.0, float(y), float(m["z"] + y * m["rake"])]   # noqa: E73
 b = design["bowsprit"]
 sprit = np.array([0.0, math.sin(b["steeve"]), -math.cos(b["steeve"])])
 sprit_end = np.array([0.0, *b["heel"]]) + sprit * b["out"]
-stern = near["position"][(np.abs(near["position"][:, 0]) < 0.6) & (near["position"][:, 2] > design["length"] / 2 - 1.8)]
-for lamp in lamps:
-    stern = stern[np.linalg.norm(stern - lamp, axis=1) > 1.6]
-taffrail = stern[stern[:, 1] > stern[:, 1].max() - 0.3]
+# From `clear` up nothing of the taffrail nor of its lantern is in the way of the flag, which is as large as her length asks for.
+clear = max([base + crown + 0.35, under] + [lamp[1] + 0.75 for lamp in lamps if abs(lamp[0]) < 0.6 and lamp[2] > AFT])
+tall = clear + 0.62 * (2.2 + 0.15 * design["length"]) + 0.12
+ensign = [[0.0, base - 0.55, inside(-0.55)], [0.0, tall, inside(tall - base)], clear]
 waterline = []
 for i in range(65):
     s = min(0.999, max(0.001, i / 64))
@@ -133,7 +158,7 @@ for work, *places in design["crew"]:
     elif work not in ("in_the_top", "climbing"):
         x, z, turn = places
         crew.append([work, x, z, turn])
-spots = [["idle" if work == "tiller" else work, x, float(lines.deck(z)), z, turn] for work, x, z, turn in crew]
+spots = [["idle" if work == "tiller" else work, x, float(lines.upper_deck(z)), z, turn] for work, x, z, turn in crew]
 picture = paint.skin(hull, ship.marks)
 
 header = {
@@ -148,8 +173,8 @@ header = {
     "aft": AFT,
     "pennantGone": [2.0 if rig.Mast(ship, i).stages < 2 else (0.8 if i == 0 else 0.9) for i in range(len(masts))],
     "bowsprit": (sprit_end + sprit * b["jibboom"]).tolist(),
-    "jack": (sprit_end + np.array([0.0, 2.85, 0.02])).tolist(),
-    "ensignStaff": [0.0, float(taffrail[:, 1].max()), float(taffrail[:, 2].max())],
+    "jack": (sprit_end + np.array([0.0, 2.85, 0.02])).tolist() if b["ropes"].get("jack", 1) else None,       # some have no staff there
+    "ensign": ensign,
     "waterline": waterline,
     "near": mesh(ship.levels["n"]), "far": mesh(ship.levels["f"]), "distant": mesh(ship.levels["d"]),
     "sails": sails("near"),

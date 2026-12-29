@@ -100,6 +100,7 @@ export class Ship {
     this.gust = Math.random() * 100;
     this._groundCd = 0; this._nearLandT = 0; this._nearLand = true;
 
+    this.seed = o.seed;
     this.model = buildShipModel(this.type, { faction: this.faction, name: this.name, seed: o.seed });
     if (this.isPlayer) this.model.setWear(playerWear(game.state));   // AI ships: by role (combat.spawnAI)
     if (this.isPlayer) this.model.setPaint(paintLook(playerPaint(game.state, this.faction)));   // the flagship's own colours (shipyard)
@@ -434,6 +435,7 @@ export class Ship {
   }
 
   _applyTransform(dt, t) {
+    if (this.model.outdated && this.game.mode === 'sail') this._takeOwnModel();
     const m = this.model.group;
     m.position.copy(this.position);
     m.rotation.set(this.pitch, -this.heading, this.roll, 'YXZ');
@@ -445,4 +447,13 @@ export class Ship {
   }
 
   dispose() { this.game.scene.remove(this.model.group); this.model.dispose(); }
+
+  // a ship wanted at once is built here while the file of her own model comes (shipModel.js): she takes it when it is there
+  _takeOwnModel() {
+    const old = this.model, m = this.model = buildShipModel(this.type, { faction: this.faction, name: this.name, seed: this.seed, sailSetting: this.sailEff });
+    m.setWear(old.wear); m.setPaint(old.paint);
+    if (old.faction !== m.faction) m.setFlag(old.faction);
+    m.group.visible = old.group.visible;
+    this.game.scene.remove(old.group); old.dispose(); this.game.scene.add(m.group);
+  }
 }

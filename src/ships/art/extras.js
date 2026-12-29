@@ -14,7 +14,8 @@ export function buildFlagGeometry(hoists) {
     const base = n;
     for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
       const u = i / NU, v = j / NV;
-      pos.push(h.pos.x, h.pos.y, h.pos.z);
+      const down = h.lean ? v * h.H : 0;   // lean: how far fore or aft (and across) her staff goes for each metre down
+      pos.push(h.pos.x + down * (h.lean?.x || 0), h.pos.y, h.pos.z + down * (h.lean?.z || 0));
       let Hh = h.H, vv = v;
       if (h.kind === 1) { Hh = h.H * (1 - 0.88 * u); }
       aFlag.push(u, vv, h.L, Hh);

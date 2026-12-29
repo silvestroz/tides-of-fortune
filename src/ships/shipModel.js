@@ -53,7 +53,7 @@ import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
 import { QUALITY } from '../core/constants.js';
 import { buildDuelDressing } from './art/duelDeck.js';
-import { isKitShip, kitParts } from './kit/kitShip.js';
+import { kitShipState, kitPartSteps, dropKitShip } from './kit/kitShip.js';
 import { SHIP_TYPES } from '../data/shipTypes.js';
 
 export const SHIP_SPECS = {
@@ -132,20 +132,27 @@ const _jobs = new Map();         // type|faction -> build in hand (prepareSteps)
 const SAIL_COLOR = '#f4ead6';
 const BUILD_MS = 1.5;            // time the builds in hand may take per stepShipBuilds() call
 
-// a ship of the ship kit comes modelled: her parts are read, not built
-function kitGeo(type, faction) {
-  const parts = kitParts(type, faction);
-  if (!_skins.has(type)) _skins.set(type, { paint: null, gen: null, tex: parts.info.skinTex });
+const WAITING = 'waiting';       // yielded by a build that waits for a file: stepShipBuilds() goes on with the next one
+
+// a ship of the ship kit comes modelled: her parts are read, not built. She takes the place of the one built here for
+// want of her file, if there was one (whose models keep it until they go: releaseGeo)
+function* kitGeoSteps(type, faction) {
+  const key = type + '|' + faction, parts = yield* kitPartSteps(type, faction);
+  _skins.set(type, { paint: null, gen: null, tex: parts.info.skinTex });
   parts.sailGeo.boundingSphere.copy(parts.hullGeo.boundingSphere).radius += 4;
-  const res = { ...parts, foamGeo: buildFoamGeometry(parts.H), kit: true, refs: 0 };
-  _geoCache.set(type + '|' + faction, res);
+  const res = { ...parts, foamGeo: buildFoamGeometry(parts.H), kit: true, refs: 0 }, old = _geoCache.get(key);
+  _geoCache.delete(key); _geoCache.set(key, res);
+  if (old) releaseGeo(old);
   _geoStats.builds++;
   trimGeoCache();
   return res;
 }
 
-function* typeGeoSteps(type, faction) {
-  if (isKitShip(type)) return kitGeo(type, faction);
+// `now`: whoever asks cannot wait; without her file at hand she is built here meanwhile (stopgap)
+function* typeGeoSteps(type, faction, now = false) {
+  while (!now && kitShipState(type) === 'coming') yield WAITING;
+  const file = kitShipState(type);
+  if (file === 'ready') return yield* kitGeoSteps(type, faction);
   const spec = SHIP_SPECS[type], d = SHIP_DESIGNS[type];
   const H = new HullShape(spec, d);
   const gb = new GeoBuilder();
@@ -176,7 +183,7 @@ function* typeGeoSteps(type, faction) {
   rig.sailGeo.boundingSphere.copy(hullGeo.boundingSphere).radius += 4;
   const foamGeo = buildFoamGeometry(H);
   yield;
-  const res = { H, d, info, rig, hullGeo, hullGeoFar, hullGeoDist, sailGeo: rig.sailGeo, foamGeo, refs: 0 };
+  const res = { H, d, info, rig, hullGeo, hullGeoFar, hullGeoDist, sailGeo: rig.sailGeo, foamGeo, refs: 0, stopgap: file === 'coming' };
   _geoCache.set(type + '|' + faction, res);
   _geoStats.builds++;
   trimGeoCache();
@@ -190,6 +197,14 @@ function touchGeo(key) {
   return res;
 }
 
+// frees a geometry that left the cache, once no live model draws it (model.dispose() asks again)
+function releaseGeo(res) {
+  res.gone = true;
+  if (res.refs) return;
+  // the three hull levels share their vertex buffers: disposing all three releases them once
+  for (const g of [res.hullGeo, res.hullGeoFar, res.hullGeoDist, res.sailGeo, res.foamGeo]) g.dispose();
+}
+
 // drops the least recently used geometries that no live model draws, down to `max` of them; a geometry a build in
 // hand still waits on (prepareSteps: skin being painted) is as good as in use
 function trimGeoCache(max = GEO_IDLE_MAX) {
@@ -199,8 +214,9 @@ function trimGeoCache(max = GEO_IDLE_MAX) {
   for (const [key, res] of _geoCache) {
     if (res.refs || _jobs.has(key)) continue;
     _geoCache.delete(key);
-    // the three hull levels share their vertex buffers: disposing all three releases them once
-    for (const g of [res.hullGeo, res.hullGeoFar, res.hullGeoDist, res.sailGeo, res.foamGeo]) g.dispose();
+    releaseGeo(res);
+    const type = key.split('|')[0];
+    if (res.kit && ![..._geoCache.keys(), ..._jobs.keys()].some(k => k.startsWith(type + '|'))) { dropKitShip(type); _skins.get(type)?.tex?.dispose(); _skins.delete(type); }
     _geoStats.evictions++;
     if (--idle <= max) break;
   }
@@ -229,12 +245,19 @@ function paintSkin(skin) {
   return r.done;
 }
 
+// whether the geometry kept for this ship is hers for good: not the one built here while her file was on its way
+const standsReady = (key) => _geoCache.has(key) && !_geoCache.get(key).stopgap;
+
 function getTypeGeo(type, faction) {
   const key = type + '|' + faction;
-  if (!_geoCache.has(key)) {
-    // a build in hand for this ship is finished now (its skin stays with stepShipBuilds or the first model)
-    const steps = _jobs.get(key) || typeGeoSteps(type, faction);
-    while (!_geoCache.has(key)) steps.next();
+  if (!standsReady(key)) {
+    // a build in hand for this ship is finished now (its skin stays with stepShipBuilds or the first model), unless it
+    // waits for her file: it is left to come, for the next one
+    const waiting = kitShipState(type) === 'coming';
+    if (!waiting || !_geoCache.has(key)) {
+      const before = _geoCache.get(key), steps = !waiting && _jobs.get(key) || typeGeoSteps(type, faction, true);
+      while (_geoCache.get(key) === before) steps.next();
+    }
   } else _geoStats.hits++;
   return touchGeo(key);
 }
@@ -242,7 +265,7 @@ function getTypeGeo(type, faction) {
 // everything a model of this type and nation needs that is slow to make: geometry, then the skin of the type
 function* prepareSteps(type, faction) {
   const key = type + '|' + faction;
-  if (!_geoCache.has(key)) yield* typeGeoSteps(type, faction);
+  if (!standsReady(key)) yield* typeGeoSteps(type, faction);
   const skin = _skins.get(type);
   while (!paintSkin(skin)) yield;
 }
@@ -253,7 +276,7 @@ export function prepareShipGeometry(type, faction = 'english') {
   if (!SHIP_SPECS[type]) type = 'brig';
   const key = type + '|' + faction;
   // asking counts as a use: a ship waiting for the others of her convoy keeps her geometry meanwhile
-  if (touchGeo(key) && _skins.get(type).tex !== undefined) return true;
+  if (standsReady(key) && touchGeo(key) && _skins.get(type).tex !== undefined) return true;
   if (!_jobs.has(key)) _jobs.set(key, prepareSteps(type, faction));
   return false;
 }
@@ -263,7 +286,7 @@ export function prepareShipGeometry(type, faction = 'english') {
 export function prepareShipParts(type, faction = 'english') {
   if (!SHIP_SPECS[type]) type = 'brig';
   const key = type + '|' + faction;
-  if (touchGeo(key)) return true;
+  if (standsReady(key) && touchGeo(key)) return true;
   if (!_jobs.has(key)) _jobs.set(key, typeGeoSteps(type, faction));
   return false;
 }
@@ -279,7 +302,8 @@ export function stepShipBuilds(ms = BUILD_MS) {
       do {   // the longest single step is kept for the tools (shipGeometryCache().stepMax)
         r = job.next();
         const t1 = performance.now(); if (t1 - t > _geoStats.stepMax) _geoStats.stepMax = t1 - t; t = t1;
-      } while (!r.done && t - t0 < ms);
+      } while (!r.done && r.value !== WAITING && t - t0 < ms);
+      if (r.value === WAITING && !r.done) continue;
       if (!r.done) return;
       _jobs.delete(key);
       trimGeoCache();   // the build no longer holds its geometry
@@ -351,10 +375,12 @@ export function buildShipModel(type, opts = {}) {
   const hoists = [];
   // a flag at a masthead goes with its topmast (same thresholds as the spars of rig.js)
   const goneAt = p => { const i = rig.masts.findIndex(M => M.headG && Math.hypot(M.headG.x - p.x, M.headG.y - p.y, M.headG.z - p.z) < 1); return i < 0 ? 2 : i === rig.fallIdx ? 0.8 : 0.9; };
-  const ens = info.ensignStaff;
   const eL = (3.6 + spec.length * 0.16) * (faction === 'pirate' ? 1.12 : 1), eH = eL * 0.62;
-  const staffTop = ens.clone().add(new THREE.Vector3(0, 2.4 + spec.length * 0.05, 0.9));
-  hoists.push({ pos: staffTop, kind: 0, L: eL, H: eH });
+  // the ensign, on a staff made fast inside the taffrail and leaning aft: as tall as the staff leaves her above the
+  // taffrail and its lantern (clear), her hoist along the staff
+  const staff0 = info.ensign || { foot: info.ensignStaff.clone().add(new THREE.Vector3(0, -0.6, 0)), head: info.ensignStaff.clone().add(new THREE.Vector3(0, 2.4 + spec.length * 0.05, 0.9)), clear: info.ensignStaff.y + 0.4 };
+  const staffTop = staff0.head, staffAxis = staffTop.clone().sub(staff0.foot), ensH = staffTop.y - 0.12 - staff0.clear;
+  hoists.push({ pos: staffTop.clone().addScaledVector(staffAxis, -0.12 / staffAxis.y), kind: 0, L: ensH / 0.62, H: ensH, lean: staffAxis.clone().divideScalar(-staffAxis.y) });
   rig.pennants.forEach((p, i) => hoists.push({ pos: p.clone().add(new THREE.Vector3(0, -0.05, 0)), kind: 1, L: 5 + spec.length * 0.18, H: 0.8 + spec.length * 0.014, gone: rig.pennantGone?.[i] ?? goneAt(p) }));
   // main-mast ensign for big ships (flag at a masthead)
   {
@@ -365,17 +391,17 @@ export function buildShipModel(type, opts = {}) {
   if (rig.jbTip && info.jackHoist && opts.jack !== false) hoists.push({ pos: info.jackHoist.clone(), kind: 0, L: eL * 0.45, H: eH * 0.45 });   // opts.jack false: no bow jack (shipyard)
   const flagGeo = buildFlagGeometry(hoists);
   const flagMat = makeFlagMaterial(getFlagTex(faction));
-  flagMat.userData.u.uDrop.value = staffTop.y - ens.y - 0.4;
+  flagMat.userData.u.uDrop.value = staffTop.y - staff0.clear;
   const flags = new THREE.Mesh(flagGeo, flagMat);
   flags.castShadow = false; flags.customDepthMaterial = flagMat.userData.depth; flags.frustumCulled = false;
   group.add(flags);
   // the flags are only culled at the distant level: a sphere that holds them whichever way they stream
   flagGeo.boundingSphere.copy(T.hullGeo.boundingSphere).radius += eL + 5 + spec.length * 0.18;
   // ensign staff (separate tiny line in hull geo would need cache split per type; build a thin cylinder mesh instead -> merged into flags group via shared material)
-  const staffGeo = new THREE.CylinderGeometry(0.05, 0.07, staffTop.y - ens.y + 0.6, 5);
-  staffGeo.translate(0, (staffTop.y + ens.y) / 2 - 0.3 + 0.0, 0);
-  staffGeo.translate(0, 0, staffTop.z);
+  const staffR = 0.04 + spec.length * 0.0009, staffGeo = new THREE.CylinderGeometry(staffR * 0.7, staffR, staffAxis.length(), 6);
   const staff = new THREE.Mesh(staffGeo, _getStaffMat());
+  staff.position.copy(staff0.foot).addScaledVector(staffAxis, 0.5);
+  staff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), staffAxis.clone().normalize());
   staff.castShadow = true;
   group.add(staff);
   group.userData.staffGeo = staffGeo;
@@ -486,6 +512,8 @@ export function buildShipModel(type, opts = {}) {
     deckHeight: info.deckHeight,
     cannonPorts, mastTops, sternLanterns, ensignAnchor, bowAnchor,
     type, faction,
+    // true once her own model can take the place of this one, built here while her file was on its way (ship.js)
+    get outdated() { return !!T.stopgap && prepareShipGeometry(type, faction); },
     get lodFar() { return st.far; },
     get lod() { return st.dist ? 2 : st.far ? 1 : 0; },
     update(dt, t, o = {}) {
@@ -644,7 +672,7 @@ export function buildShipModel(type, opts = {}) {
       flagGeo.dispose(); glowGeo.dispose(); group.userData.staffGeo?.dispose();
       crew.material.dispose(); crew.dispose();
       model._duelDeck?.userData.dispose?.();
-      if (live) { live = false; T.refs--; trimGeoCache(); }
+      if (live) { live = false; T.refs--; if (T.gone) releaseGeo(T); trimGeoCache(); }
     },
   };
   if (opts.paint) model.setPaint(opts.paint);

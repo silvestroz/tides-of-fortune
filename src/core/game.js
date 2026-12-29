@@ -26,6 +26,7 @@ import { SeaZones } from '../world/seaZones.js';   // sea tiers
 import { Villages } from '../game/village.js';     // fishing villages
 import { WeatherZones } from '../world/weatherZones.js';
 import { buildShipModel, SHIP_SPECS, stepShipBuilds } from '../ships/shipModel.js';
+import { kitShipReady } from '../ships/kit/kitShip.js';
 import { warmupPortraits } from '../ui/port/portrait3d.js';   // character portraits
 import { CameraRig } from '../camera/cameraRig.js';
 import { PlayerController } from '../ships/playerController.js';
@@ -331,7 +332,7 @@ export class Game {
     if (!this._shipWarmPool) {
       const r = this.renderer, c = this.player?.position || { x: 0, z: 0 }, rt0 = r.getRenderTarget();
       r.setRenderTarget(this._warmTarget());
-      this._shipWarmPool = Object.keys(SHIP_SPECS).filter(t => !SHIP_SPECS[t].base || SHIP_SPECS[t].base === t).map(type => {   // one per base design (variants share programs)
+      this._shipWarmPool = Object.keys(SHIP_SPECS).filter(t => !SHIP_SPECS[t].base || SHIP_SPECS[t].base === t).filter(kitShipReady).map(type => {   // of the base designs, those at hand (all ships share programs)
         try { const m = buildShipModel(type, { faction: 'english', name: 'warmup' }); m.group.position.set(c.x, 0, c.z); this.scene.add(m.group); return m; }
         catch (e) { console.warn('warmup ship', type, e); return null; }
       }).filter(Boolean);

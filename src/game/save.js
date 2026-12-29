@@ -52,6 +52,9 @@ export function saveInfo() {
   return !d ? null : d.info && typeof d.info === 'object' ? d.info : { name: st.name, date: st.date, gold: st.gold, port: st.lastPortName || null };
 }
 
+// the type of the captain's ship in the stored save, for the game to have her model at hand (src/main.js)
+export const savedShipType = () => parse(readRaw())?.ship?.type;
+
 // what storage holds, and whether an unreadable save could be copied aside
 function inspect() {
   const s = store();

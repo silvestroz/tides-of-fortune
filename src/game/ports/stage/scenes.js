@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { paintedBust } from '../../../ui/port/portrait3d.js';   // paintings painted from the 3D busts
 import { compilingFolk, folkReady } from '../../duel/folk.js';
 import { buildShipModel } from '../../../ships/shipModel.js';
+import { kitShipState, loadKitShips } from '../../../ships/kit/kitShip.js';
 
 const P = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -491,6 +492,9 @@ function shipyard({ kit: k, port, game }) {
   S.setShip = (type, o = {}) => {
     const faction = o.faction || pl?.faction || 'english';
     if (cur.model && type === cur.type && faction === cur.faction && !o.force) { cur.name = o.name ?? cur.name; S.setDamage(o.damage); cur.model.setWear?.(o.wear); cur.model.setPaint?.(o.paint || null); return cur.model; }
+    // her file on its way: the ship alongside stays until it is there (the last ship asked for wins)
+    const ask = cur.ask = {};
+    if (cur.model && kitShipState(type) === 'coming') { loadKitShips([type]).then(() => { if (cur.ask === ask && cur.model) S.setShip(type, o); }); return cur.model; }
     let model = null;
     try { model = buildShipModel(type, { faction, seed: 77, name: o.name, sailSetting: 0, jack: false }); } catch (e) { console.warn('shipyard: model', type, e); return cur.model; }
     if (cur.model) { s.remove(cur.model.group); cur.model.dispose?.(); }
