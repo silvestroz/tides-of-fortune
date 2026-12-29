@@ -104,7 +104,7 @@ def mesh(level):
             "color": put(level["colour"], np.float16),
             "surf": put(surface, np.float16),
             "tag": put(tag, np.uint8),
-            "breaks": put(breaks(level["breaks"]), np.float32),
+            "breaks": put(sheltered(breaks(level["breaks"]), level["position"]), np.float32),
             "pivot": put(level["pivot"], np.float16),
             "index": put(level["faces"], np.uint16 if small else np.uint32)}
 
@@ -121,6 +121,31 @@ def sails(store):
 
 # Where things are on her, for the game.
 half = lambda z, y: float(lines.half(lines.s_at(z, y), y))           # noqa: E731
+# Inside her: her half-breadth less the thickness of a plank, by z and by height over her waterline, and her cap rail.
+# Her deck is low enough for the crest of a wave: the sea is not drawn in there (src/world/ocean/dryHulls.js).
+COLUMNS, ROWS, LOW, STEP = 64, 9, -1.0, 0.5
+dry = np.zeros((ROWS, COLUMNS, 2))
+for i, z in enumerate(np.linspace(lines.z_bow, lines.z_aft, COLUMNS)):
+    for j in range(ROWS):
+        y = min(LOW + STEP * j, float(lines.top(z)))
+        dry[j, i] = (max(0.0, half(z, y) - 0.05) if lines.stem(y) + 0.1 < z < lines.stern(y) - 0.15 else 0.0), float(lines.top(z))
+
+
+def within(p):
+    """Whether these points are inside her (deck, gear, bulwarks from within), after the same table."""
+    u = np.clip((p[:, 2] - lines.z_bow) / (lines.z_aft - lines.z_bow), 0, 1) * (COLUMNS - 1)
+    v = np.clip((p[:, 1] - LOW) / STEP, 0, ROWS - 1)
+    i, j = np.minimum(u.astype(int), COLUMNS - 2), np.minimum(v.astype(int), ROWS - 2)
+    a, b = (u - i)[:, None], (v - j)[:, None]
+    side, rail = ((dry[j, i] * (1 - a) + dry[j, i + 1] * a) * (1 - b) + (dry[j + 1, i] * (1 - a) + dry[j + 1, i + 1] * a) * b).T
+    return (np.abs(p[:, 0]) < side - 0.03) & (p[:, 1] < rail + 0.05) & (p[:, 1] > -0.5)
+
+
+def sheltered(b, p):
+    """2.1: never breaks, and no sea touches it, whatever the wave outside (src/ships/art/materials.js)."""
+    return np.where((b == 2.0) & within(p), 2.1, b)
+
+
 ports = [[half(z, y), float(y), float(z)] for z, y in hull.ports]
 near = ship.levels["n"]
 glow = near["position"][near["surface"][:, 2] > 1.4]
@@ -180,6 +205,8 @@ header = {
     "sails": sails("near"),
     "skin": {"width": picture.shape[1], "height": picture.shape[0], "data": put(picture, np.uint8)},
 }
+# (last in the file)
+header["inside"] = {"z": [lines.z_bow, lines.z_aft], "data": put(dry, np.float16)}
 text = json.dumps(header).encode()
 text += b" " * (-len(text) % 4)
 out = Path(__file__).resolve().parents[1] / "public" / "data" / "ships" / (name + ".bin")

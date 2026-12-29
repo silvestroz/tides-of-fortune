@@ -284,6 +284,7 @@ if (setup.cacheApi) {
     // more ship kinds than the bound: all asked ahead of time, built a little per step (no rendering here)
     const want = []; for (const t of types) for (const n of nations) if (want.length < s0.max + 12 && !s0.keys.includes(`${t}|${n}`)) want.push([t, n]);
     for (const [t, n] of want) cb.shipReady(t, n);
+    await cb.shipFiles();   // this loop steps the game faster than files come
     let over = 0, overAt = '', frames = 0, long = 0;
     cb.shipCache({ resetSteps: true });
     while (cb.shipCache().pending.length && frames < 60000) {
@@ -294,6 +295,7 @@ if (setup.cacheApi) {
     const s1 = cb.shipCache();
     // a live ship keeps her geometry through a full trim; released when she is gone
     const p = g.player.position;
+    await cb.shipFiles(['galleon']);
     const sh = cb.spawnAI({ type: 'galleon', faction: 'dutch', role: 'merchant', x: p.x + 2500, z: p.z, heading: 0, name: 'Cache' });
     const geo = sh.model.group.children.find(o => o.isMesh).geometry; let disposed = 0; geo.addEventListener('dispose', () => disposed++);
     const s2 = cb.shipCache({ trim: 0 });
@@ -303,6 +305,7 @@ if (setup.cacheApi) {
     const s3 = cb.shipCache({ trim: 0 });
     const freed = !s3.keys.includes('galleon|dutch') && disposed === 1;
     // used again: built once, then a hit
+    await cb.shipFiles(['galleon']);
     const h0 = cb.shipCache();
     const a = cb.spawnAI({ type: 'galleon', faction: 'dutch', role: 'merchant', x: p.x + 2500, z: p.z, heading: 0, name: 'Cache' });
     const b = cb.spawnAI({ type: 'galleon', faction: 'dutch', role: 'merchant', x: p.x + 2700, z: p.z, heading: 0, name: 'Cache 2' });

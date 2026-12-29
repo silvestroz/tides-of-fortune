@@ -1,5 +1,5 @@
 // GeoBuilder: accumulates triangles with the attribute layout used by the ship hull material:
-//   position, normal, uv, color (rgb, AO baked), aSurf vec4 (metalness, roughness, emissive, grain), aBreak (hull-damage threshold, 2 = never)
+//   position, normal, uv, color (rgb, AO baked), aSurf vec4 (metalness, roughness, emissive, grain), aBreak (hull-damage threshold, 2 = never, 2.1 = never and inside the hull: no sea touches it)
 // Rope lines (line() with SURF.rope / .ratline / .run) carry their radius instead of a grain: aSurf.w = radius * ROPE_W,
 // and their normal is the unit radial direction from the rope's axis. The hull shader (materials.js) reads both to keep
 // a rope about a pixel wide at any distance; rope parts added with add() (coils, hoops) keep w = 0 and are left alone.

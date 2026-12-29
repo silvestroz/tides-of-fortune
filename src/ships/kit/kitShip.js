@@ -4,6 +4,7 @@
 //   kitShipState(type) -> 'ready' | 'coming' | 'none'   asks for her file the first time; 'none': no such file here (the
 //                         single offline file has no data/ beside it, a failed download): shipModel.js builds her as before
 //   loadKitShips(types) -> Promise, settled once each of them is there or known not to come (src/main.js, the first ships)
+//   kitShipsSettled(types) -> the same, and every other file on its way
 //   kitShipReady(type) -> true when nothing is to be waited for (asks for nothing)
 //   kitPartSteps(type, faction) -> generator, a little work a step (art/builder.js buildClock): the parts of a ready ship
 //   dropKitShip(type)     forgets what was read of her, once shipModel.js keeps no geometry of hers
@@ -49,6 +50,9 @@ export function kitShipState(type) {
 export const kitShipReady = (type) => !HAS_FILES || !!_files.get(type) && _files.get(type).state !== 'coming';
 
 export const loadKitShips = (types) => Promise.all(types.map((type) => { kitShipState(type); return _files.get(type)?.promise; }));
+
+// the same, and every other file on its way (the tests, which step the game faster than files come)
+export const kitShipsSettled = (types = []) => loadKitShips([...new Set([...types, ..._files.keys()])]);
 
 export function dropKitShip(type) { _files.delete(type); _parts.delete(type); }
 
@@ -141,21 +145,31 @@ function waterline(rows) {
   };
 }
 
+// what is the same for every nation, read once: two nations' builds may be in hand together, whichever goes on takes the
+// one reading a step further
+function* readParts(kit) {
+  const h = kit.head;
+  const s = { near: yield* level(kit, h.near), far: yield* level(kit, h.far), distant: yield* level(kit, h.distant), sails: yield* sailGeometry(kit), skin: skinTexture(kit),
+    inside: { z: h.inside.z, half: h.beam / 2, data: kit.raw(h.inside.data).slice() } };
+  kit.raw = null;               // only her header is still wanted
+  return s;
+}
+
 // kitPartSteps(type, faction) returns { H, d, info, rig, hullGeo, hullGeoFar, hullGeoDist, sailGeo } as shipModel.js keeps them
 export function* kitPartSteps(type, faction) {
   const kit = _files.get(type).kit, h = kit.head;
-  let s = _parts.get(type);
-  if (!s) {
-    s = { near: yield* level(kit, h.near), far: yield* level(kit, h.far), distant: yield* level(kit, h.distant), sails: yield* sailGeometry(kit), skin: skinTexture(kit) };
-    _parts.set(type, s);
-    kit.raw = null;             // read once: only her header is still wanted
+  while (!_parts.has(type)) {
+    const r = (kit.reading ||= readParts(kit)).next();
+    if (r.done) { _parts.set(type, r.value); kit.reading = null; } else yield;
   }
+  const s = _parts.get(type);
   const ports = { port: [], starboard: [] };
   for (const [x, y, z] of h.ports) for (const [side, k] of [['port', -1], ['starboard', 1]]) ports[side].push({ pos: new THREE.Vector3(k * (x + 0.35), y, z), dir: new THREE.Vector3(k, 0, 0) });
   const info = {
     ports, skinTex: s.skin, skinRange: h.skinRange, deckHeight: h.deckHeight,
     sternLanterns: h.lamps.filter((l) => l[2] > h.aft).map(V), lights: h.lamps.filter((l) => l[2] <= h.aft).map(V),
     ensign: { foot: V(h.ensign[0]), head: V(h.ensign[1]), clear: h.ensign[2] }, jackHoist: h.jack && V(h.jack),
+    inside: s.inside,
   };
   const pivots = Array.from({ length: 8 }, (_, i) => new THREE.Vector4(h.pivots[i][0], h.pivots[i][1], 0, 0));
   const rig = {

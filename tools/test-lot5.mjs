@@ -89,13 +89,13 @@ const r3 = await page.evaluate(() => {
 ok(r3.okk && r3.pending === -1 && r3.st === 'done' && r3.rel === 0 && r3.paid > 0, `gouverneur anglais : ${r3.offers.join(', ')} → lettre portée à ${r3.to} → paix, ${r3.paid} pièces`);
 
 // 4. pirate hunters tied to infamy
-const r4 = await page.evaluate(() => {
+const r4 = await page.evaluate(async () => {
   const g = window.__game, s = g.state, lv = g.living;
   s.reputation.dutch = -10;
   for (let i = 0; i < 40; i++) lv._updateHunters(2);
   const none = lv.hunters('dutch').length;
   s.reputation.dutch = -55;
-  for (let i = 0; i < 20; i++) { lv._updateHunters(2); g.combat.shipCache({ finish: true }); }   // the hunter appears once her model is built
+  for (let i = 0; i < 20; i++) { lv._updateHunters(2); await g.combat.shipFiles(); g.combat.shipCache({ finish: true }); }   // the hunter appears once her model is built
   const h = lv.hunters('dutch');
   return { none, n: h.length, role: h[0]?.ai?.role, hostile: h[0] ? g.combat.isHostile(h[0], g.player) : false, d: h[0] ? Math.hypot(h[0].position.x - g.player.position.x, h[0].position.z - g.player.position.z) : 0 };
 });
@@ -136,7 +136,7 @@ const r5b = await page.evaluate(async () => {
 ok(Math.max(...r5b) - Math.min(...r5b) > 0.1, `prix du rhum au repaire sur 5 semaines : ${r5b.map(x => x.toFixed(2)).join(' / ')}`);
 
 // 6. announced convoys: rumour then real appearance on the route
-const r6 = await page.evaluate(() => {
+const r6 = await page.evaluate(async () => {
   const g = window.__game, s = g.state, lv = g.living;
   // new plans, drawn until one is worth telling (rumours: more than two days before its arrival)
   do { s.convoys = []; lv._planConvoys(); } while (!s.convoys.some(x => x.arrive > lv.today + 2));
@@ -150,7 +150,7 @@ const r6 = await page.evaluate(() => {
   let px = pos.x + 1500, pz = pos.z;
   for (let a = 0; a < 16 && g.islands.isLand(px, pz, 60); a++) { px = pos.x + Math.cos(a) * 1500; pz = pos.z + Math.sin(a) * 1500; }
   g.player.teleport ? g.player.teleport(px, pz, 0) : (g.player.position.x = px, g.player.position.z = pz);
-  lv._updateConvoys(); g.combat.shipCache({ finish: true }); lv._updateConvoys();   // the convoy appears once its models are built
+  lv._updateConvoys(); await g.combat.shipFiles(); g.combat.shipCache({ finish: true }); lv._updateConvoys();   // the convoy appears once its models are built
   const sh = lv.convoyShips.get(c.id);
   // distance to the route segment: near land the spawn steps along the route to open water (living._updateConvoys)
   const seg = sh ? (() => { const ax = pos.a.x, az = pos.a.z, bx = pos.b.x - ax, bz = pos.b.z - az, L2 = bx * bx + bz * bz || 1;
@@ -160,7 +160,7 @@ const r6 = await page.evaluate(() => {
   const now = lv.today, over = s.convoys.push({ id: 'cv_land', faction: 'spanish', from: 'santodomingo', to: 'havana', treasure: true, depart: now - 60, arrive: now + 40, status: 'planned', known: true }) && s.convoys.at(-1);
   const q = lv.convoyPos(over), inland = g.islands.isLand(q.x, q.z, 80); let qx, qz, found = false;
   for (let r = 1500; r < 2700 && !found; r += 200) for (let a = 0; a < 16 && !found; a++) { qx = q.x + Math.cos(a * 0.393) * r; qz = q.z + Math.sin(a * 0.393) * r; found = !g.islands.isLand(qx, qz, 60); }
-  g.player.teleport(qx, qz, 0); lv._updateConvoys(); g.combat.shipCache({ finish: true }); lv._updateConvoys();
+  g.player.teleport(qx, qz, 0); lv._updateConvoys(); await g.combat.shipFiles(); g.combat.shipCache({ finish: true }); lv._updateConvoys();
   const os = lv.convoyShips.get('cv_land'), afloat = !!os && !g.islands.isLand(os.position.x, os.position.z, 60); s.convoys = s.convoys.filter(x => x !== over);
   if (os) for (const x of [os, ...(os.guards || [])]) g.combat._despawn(x); lv.convoyShips.delete('cv_land'); g.player.teleport(px, pz, 0);
   return { inland, found, afloat, land: g.islands.isLand(pos.x, pos.z, 80), rum: rum.map(r => r.text), spawned: !!sh, d: sh ? Math.hypot(sh.position.x - pos.x, sh.position.z - pos.z) : -1, seg, guards: sh?.guards?.length || 0, to: c.to, wp: sh?.ai?.waypoint?.port?.id };

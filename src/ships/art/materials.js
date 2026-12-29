@@ -223,7 +223,7 @@ vSurf = aSurf; vWUv = uv; vLPos = position; vRopeK = 1.0;
 transformed = pivRot(transformed, aPiv, false);
 ${HIDE_GLSL}
 vNY = normal.y;
-{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vWY = wp.y - seaY(wp.xz); vDist = length(cameraPosition - wp.xyz);
+{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vWY = wp.y - seaY(wp.xz); if (abs(aBreak - 2.1) < 0.01) vWY = max(vWY, 1.0); vDist = length(cameraPosition - wp.xyz);
   // rigging LOD: ratlines vanish past ~55 m, running rigging past ~120 m (prevents dotted-line aliasing)
   if (aSurf.y > 0.905 && aSurf.y < 0.915 && vDist > 55.0) transformed = vec3(0.0, -60.0, 0.0);
   if (aSurf.y > 0.915 && aSurf.y < 0.925 && vDist > 120.0) transformed = vec3(0.0, -60.0, 0.0);

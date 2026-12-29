@@ -38,7 +38,6 @@ import { angleOffWind, windRelative, luff, pointOfSail, sailDrive, HANDLING, RIG
 
 const NOMINAL_WIND = 9;
 const SPEED_SCALE = 0.5;    // spec.maxSpeed is art-side 'class' speed; real brig tops ~12-13 kn, cruises 8-11 on a reach
-const SINK = 0.55;          // hull sits this far below the averaged surface so the waterline foam reads     // m/s at which spec.maxSpeed is reached on the best point of sail
 // Gameplay pace: ships travel PACE× further than their (plausible, displayed) speed. game.settings.pace overrides.
 export const DEFAULT_PACE = 4;
 export function getPace(game) { const p = +game?.settings?.pace; return p > 0 ? Math.min(8, p) : DEFAULT_PACE; }
@@ -111,7 +110,7 @@ export class Ship {
     this.weatherSpeedF = 1;   // written by src/world/weatherZones.js (squall / storm-edge boost, storm-eye drag)
     game.scene.add(this.model.group);
     this.position.y = game.ocean?.getHeight?.(this.position.x, this.position.z) ?? 0;
-    this.heave = this.position.y; this.position.y -= SINK;
+    this.heave = this.position.y; this.position.y -= this.model.sink;
   }
 
   // Move instantly (spawns, tests, cutscenes): resets buoyancy springs so the ship doesn't bob in from the old height.
@@ -120,7 +119,7 @@ export class Ship {
     this.teleportSeq = (this.teleportSeq || 0) + 1;
     const h = this.game.ocean?.getHeight?.(x, z) ?? 0;
     this.heave = h; this.heaveVel = 0; this.bPitch = this.bPitchVel = this.bRoll = this.bRollVel = 0;
-    this.position.y = h - SINK; this.grounded = false; this._nearLandT = 0;
+    this.position.y = h - this.model.sink; this.grounded = false; this._nearLandT = 0;
     this.slam = 0; this._slamLive = false;
   }
 
@@ -272,7 +271,7 @@ export class Ship {
     this.bRoll += this.bRollVel * dt;
     // bow lifts slightly with speed (squat at stern)
     const squat = Math.max(0, this.speed) / (this.spec.maxSpeed * SPEED_SCALE) * 0.012;
-    this.position.y = this.heave - SINK;
+    this.position.y = this.heave - this.model.sink;
     this.pitch = this.bPitch + squat;
     this.roll = this.bRoll + this.heel;
     if (far) { this.slam = 0; this._slamLive = false; } else this._slam(dt, hb, lf);

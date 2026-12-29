@@ -11,6 +11,8 @@
 //   dispose()
 // Extensions:
 //   deckHeight            main-deck height above the waterline (model-local, midships)
+//   sink                  how far she sits below the averaged surface of the sea (m)
+//   inside                what keeps the sea out of her (src/world/ocean/dryHulls.js), a ship of the kit only
 //   cannonPorts[i]        each anchor sits just outside the muzzle; its local -Z... no: anchor.userData.dir = outward unit Vector3 (local);
 //                         anchor.quaternion orients its local +Z along the barrel (outward)
 //   sternLanterns         [THREE.Object3D] lantern centres (local)  ;  bowAnchor (Object3D at the bowsprit tip)
@@ -119,19 +121,23 @@ function lodDistBackM() { return (QUALITY.shipLodDistBackM ?? LOD_DIST_BACK_M) *
 // A build is 30 to 100 ms of work (hull, rig, typed arrays) and the hull skin of a type as much again: written as
 // generators (art/builder.js), run in one go by whoever needs the ship now, or a little per frame by
 // stepShipBuilds() for the ships asked ahead of time with prepareShipGeometry().
-// The cache is bounded (27 types x 5 paints = 135 geometries of 4 to 6 MB each otherwise, over a long session, and
+// The cache is bounded (27 types x 5 paints = 135 geometries of 4 to 12 MB each otherwise, over a long session, and
 // as much again on the GPU): an entry counts the live models drawn from it (refs) and is kept as long as there is
 // one; of the others, the GEO_IDLE_MAX most recently used stay (Map order = use order, oldest first), the rest are
-// disposed (trimGeoCache). 16 = a whole traffic population's worth of ships no longer afloat (70 to 90 MB); a ship
+// disposed (trimGeoCache). 12 = a traffic population's worth of ships no longer afloat (about 100 MB: the nations of one
+// type share all but their colours); a ship
 // that left the cache is built again in the background, like a new one (a second or two before she appears).
 const _geoCache = new Map();
-const GEO_IDLE_MAX = 16;
+const GEO_IDLE_MAX = 12;
 const _geoStats = { builds: 0, hits: 0, evictions: 0, stepMax: 0 };
 const _skins = new Map();        // type -> { paint: () => generator, gen, tex } hull planking texture, shared by the nations
 const _jobs = new Map();         // type|faction -> build in hand (prepareSteps), oldest first
 const SAIL_COLOR = '#f4ead6';
 const BUILD_MS = 1.5;            // time the builds in hand may take per stepShipBuilds() call
 
+// how far a hull sits below the averaged surface, so that the foam of her waterline reads (metres). The decks of the
+// ship kit are lower: they are drawn with the water where it is on their planking
+const SINK = 0.55, SINK_KIT = 0.2;
 const WAITING = 'waiting';       // yielded by a build that waits for a file: stepShipBuilds() goes on with the next one
 
 // a ship of the ship kit comes modelled: her parts are read, not built. She takes the place of the one built here for
@@ -510,6 +516,8 @@ export function buildShipModel(type, opts = {}) {
   const model = {
     group, length: spec.length, beam: spec.beam, draft: spec.draft,
     deckHeight: info.deckHeight,
+    sink: T.kit ? SINK_KIT : SINK,
+    inside: info.inside,
     cannonPorts, mastTops, sternLanterns, ensignAnchor, bowAnchor,
     type, faction,
     // true once her own model can take the place of this one, built here while her file was on its way (ship.js)
@@ -691,5 +699,5 @@ function _getStaffMat() {
 export function getShipStaticParts(type, faction = 'english') {
   if (!SHIP_SPECS[type]) type = 'brig';
   const T = getTypeGeo(type, faction);
-  return { hullGeo: T.hullGeo, hullGeoFar: T.hullGeoFar, sailGeo: T.sailGeo, foamGeo: T.foamGeo, tops: T.rig.tops, pennants: T.rig.pennants, spec: SHIP_SPECS[type] };
+  return { sink: T.kit ? SINK_KIT : SINK, hullGeo: T.hullGeo, hullGeoFar: T.hullGeoFar, sailGeo: T.sailGeo, foamGeo: T.foamGeo, tops: T.rig.tops, pennants: T.rig.pennants, spec: SHIP_SPECS[type] };
 }

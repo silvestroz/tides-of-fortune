@@ -32,7 +32,7 @@ import { nationName, ofName } from '../../core/i18n.js';
 import { mulberry32 } from '../../core/rng.js';
 import { reducedMotion } from '../../core/motion.js';
 import './duel.css';
-import { deckSampler } from './deckSampler.js';   // deck height without ray casting
+import { deckSampler, clearRun } from './deckSampler.js';   // deck height without ray casting, room to fight
 import { precompile, canPrecompile } from '../../core/precompile.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
@@ -292,10 +292,11 @@ export class DuelSystem {
     }
     if (masts.length >= 2) { const a = masts[0] + 0.9, b = masts[1] - 0.9; if (b - a > 4) best = { a, b, len: b - a }; }
     if (!best) best = { a: -4, b: 4, len: 8 };
+    this.lineX = model.beam * 0.5 * 0.36;
+    best = clearRun(sample, this.lineX, L * 0.36, best);
     if (best.len > 11) { const c = (best.a + best.b) / 2; best.a = c - 5.5; best.b = c + 5.5; best.len = 11; }
     this.zA = best.a; this.zB = best.b; this.lineLen = best.len; this.zC = (best.a + best.b) / 2;
     this.deckSample = sample;
-    this.lineX = model.beam * 0.5 * 0.36;
     const N = 48; this.deckZ0 = -L * 0.5; this.deckDz = L / N; this.deckProfile = new Float32Array(N + 1);
     for (let i = 0; i <= N; i++) this.deckProfile[i] = sample(this.lineX, this.deckZ0 + i * this.deckDz);
     // smooth out spikes (gratings / hatches)

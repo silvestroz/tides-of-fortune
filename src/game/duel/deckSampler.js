@@ -68,3 +68,29 @@ export function deckSampler(meshes, frameMatrixWorld, yMin, yMax) {
     return best > -Infinity ? best : null;
   };
 }
+
+// clearRun(sample, x, reach, lane) -> { a, b, len }   where two men can fight along the line x of a deck
+// `lane` as it is when nothing on it stands higher than a man steps over; otherwise (a ladder, the break of a raised
+// deck, a short deck) the longest clear run between -reach and reach, or the part of it nearest to the lane.
+const STEP_OVER = 0.6, RUN_STEP = 0.25, RUN_MAX = 11, RUN_MIN = 6, ELBOW = 0.3, END_ROOM = 0.6;
+export function clearRun(sample, x, reach, lane) {
+  const at = [];
+  for (let z = -reach; z <= reach; z += RUN_STEP) at.push({ z, y: Math.max(sample(x - ELBOW, z), sample(x, z), sample(x + ELBOW, z)) });
+  const inLane = at.filter(p => p.z >= lane.a && p.z <= lane.b), ys = inLane.map(p => p.y).sort((p, q) => p - q), deck = ys[ys.length >> 1];
+  const clear = p => Math.abs(p.y - deck) < STEP_OVER;
+  if (!inLane.length || (lane.len >= RUN_MIN && inLane.every(clear))) return lane;
+  let best = null;
+  for (let i = 0; i < at.length; i++) {
+    if (!clear(at[i])) continue;
+    let j = i; while (j + 1 < at.length && clear(at[j + 1])) j++;
+    const a = at[i].z + END_ROOM, b = at[j].z - END_ROOM;
+    if (!best || b - a > best.len) best = { a, b, len: b - a };
+    i = j;
+  }
+  if (!best || best.len <= Math.max(4, inLane.every(clear) ? lane.len : 0)) return lane;
+  if (best.len > RUN_MAX) {
+    const c = Math.max(best.a + RUN_MAX / 2, Math.min(best.b - RUN_MAX / 2, (lane.a + lane.b) / 2));
+    best = { a: c - RUN_MAX / 2, b: c + RUN_MAX / 2, len: RUN_MAX };
+  }
+  return best;
+}

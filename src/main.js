@@ -48,9 +48,9 @@ painted.then(async () => {
   // the islands' relief bakes in parallel (Web Workers) before the synchronous construction of the game
   try { const pre = await prebakeTerrain(parseInt(new URLSearchParams(location.search).get('seed') || '1717', 10)); globalThis.__tofPrebake = pre; window.__prebake = pre && { ms: pre.ms, workers: pre.workers }; }
   catch (e) { console.warn('prebake', e); }
-  // the ships the game opens on: the brig of the title screen, the captain's own; a showcase has several, built at once
-  const saved = savedShipType();
-  await loadKitShips(new URLSearchParams(location.search).get('shot') ? BASE_IDS : ['brig', ...(SHIP_TYPES[saved] && saved !== 'brig' ? [saved] : [])]);
+  // the ships the game opens on: the brig of the title screen, the captain's own; a showcase builds several at once
+  const q = new URLSearchParams(location.search), first = q.get('shot') ? [...BASE_IDS, q.get('type')] : ['brig', savedShipType()];
+  await loadKitShips(Object.keys(SHIP_TYPES).filter(t => first.includes(t) || (q.get('shot') && SHIP_TYPES[t].fam === q.get('fam'))));
   let game = null;
   try { game = new Game(document.getElementById('app'), document.getElementById('ui')); window.__game = game; } catch (e) { fail(e, hasWebGL2() ? undefined : NO_WEBGL2); return; }
   try { installLeaveGuard(game); } catch (e) { console.warn('leaveGuard', e); }

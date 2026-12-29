@@ -14,6 +14,7 @@
 //   ocean.mesh             the surface THREE.Mesh (camera-following polar grid with 3 LOD bands, ~23k verts, no frustum culling)
 //   ocean.material         its ShaderMaterial (uniforms documented in ./ocean/oceanMaterial.js)
 //   ocean.wakes            WakeSystem (./ocean/wakes.js)
+//   ocean.dry              DryHulls (./ocean/dryHulls.js): no sea inside the hulls near the camera
 // Notes: waves are a 12-component Gerstner sum (./ocean/waves.js) attenuated in water shallower than ~25 m using
 // islands.depthTexture (same texel data on CPU and GPU). getHeight inverts the horizontal displacement, so it
 // returns the height of the *rendered* surface directly above (x, z).
@@ -22,6 +23,7 @@ import { WaveSet } from './ocean/waves.js';
 import { createOceanMaterial } from './ocean/oceanMaterial.js';
 import { getDetailNormalTexture, getFoamTexture } from './ocean/textures.js';
 import { WakeSystem } from './ocean/wakes.js';
+import { DryHulls } from './ocean/dryHulls.js';
 import { QUALITY } from '../core/constants.js';
 
 const TAU = Math.PI * 2;
@@ -79,6 +81,8 @@ function buildPolarGrid(segs, K, maxR) {
   return { geometry: g, rings: rings.length };
 }
 
+const _eye = new THREE.Vector3();
+
 export class Ocean {
   constructor(game) {
     this.game = game;
@@ -92,6 +96,7 @@ export class Ocean {
 
     const quality = game.quality || game.params?.get?.('quality');
     this.wakes = new WakeSystem(game.renderer, { size: quality === 'low' ? 512 : (QUALITY.wakeSize || 1024), extent: 900 });
+    this.dry = new DryHulls();
 
     if (QUALITY.oceanLodR) [OCEAN_LOD_R1, OCEAN_LOD_R2] = QUALITY.oceanLodR;
     const qs = QUALITY.oceanSegs ?? 1, K = TAU / (ANG_SEGS * qs) * 1.6;   // radial cell size / r (unchanged by the LOD rework)
@@ -101,7 +106,7 @@ export class Ocean {
     this._dummyDepth = depthTex;
     const shared = {
       ...this.waves.uniforms,
-      ...this.wakes.uniforms,
+      ...this.wakes.uniforms, ...this.dry.uniforms,
       uOrigin: { value: this.origin },
       uAngRes: { value: K },   // ≈ radial cell size / r (times oceanLodFactor)
       uLodR: { value: new THREE.Vector2(OCEAN_LOD_R1, OCEAN_LOD_R2) },
@@ -121,7 +126,7 @@ export class Ocean {
     this.mesh.renderOrder = -1;
     this.mesh.name = 'ocean';
     // wake/splash render targets are refreshed lazily, once per presented frame, right before the ocean draws
-    this.mesh.onBeforeRender = () => this.wakes.render();
+    this.mesh.onBeforeRender = (renderer, scene, camera) => { this.wakes.render(); this.dry.update(this._hulls(), _eye.setFromMatrixPosition(camera.matrixWorld)); };
     game.scene.add(this.mesh);
 
     this._depth = null;     // { data:Uint16Array, res, minX, minZ, size }
@@ -274,6 +279,13 @@ export class Ocean {
 
   dispose() {
     this.game.scene.remove(this.mesh);
-    this.mesh.geometry.dispose(); this.material.dispose(); this.wakes.dispose();
+    this.mesh.geometry.dispose(); this.material.dispose(); this.wakes.dispose(); this.dry.dispose();
+  }
+
+  // the hulls the sea stays out of: every ship afloat, and the one a duel is fought on when she is not one of them
+  * _hulls() {
+    for (const s of this.game.ships || []) if (!s.sinking) yield s.model;
+    const own = this.game.duel?.active && this.game.duel._ownModel;
+    if (own) yield own;
   }
 }

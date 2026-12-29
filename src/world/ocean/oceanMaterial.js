@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLSL_WAVES } from './waves.js';
 import { CLOUD_SHADOW, cloudShadowPars } from '../sky/cloudShadow.js';
+import { dryHullPars } from './dryHulls.js';
 
 const vert = /* glsl */`
 ${GLSL_WAVES}
@@ -81,6 +82,7 @@ varying vec2 vP0; varying vec3 vWorld; varying float vAtt; varying float vTerrai
 #include <shadowmask_pars_fragment>
 #include <logdepthbuf_pars_fragment>
 ${cloudShadowPars}
+${dryHullPars}
 // material.envMap = PMREM texture  => three adds USE_ENVMAP / ENVMAP_TYPE_CUBE_UV / CUBEUV_* defines
 #ifdef ENVMAP_TYPE_CUBE_UV
   uniform sampler2D envMap;
@@ -132,6 +134,7 @@ vec3 skyReflect( vec3 R, float rough, float smoothF ) {
 }
 
 void main() {
+  if ( inDryHull( vWorld ) ) discard;
   #include <logdepthbuf_fragment>
   vec3 toCam = cameraPosition - vWorld;
   float dist = length( toCam );

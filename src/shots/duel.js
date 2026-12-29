@@ -7,6 +7,7 @@
 //   &scene=tavern|rampart         the same moments off deck: a tavern common room (windows by the hour: &tod=22 for
 //                                 the night), the town rampart at night (guard of the infiltration)
 //   &role=merchant|pirate         the enemy deck's dressing (default patrol = a man-of-war: shot and powder)
+//   &type=<ship type>             the enemy ship (default a galleon)
 import { loadFolk } from '../game/duel/folk.js';
 import { PlayerController } from '../ships/playerController.js';
 
@@ -19,7 +20,7 @@ export async function setup(game) {
   const x = 2600, z = 2600;
   const p = game.player = game.spawnShip({ type: 'frigate', faction: 'english', isPlayer: true, x: x - 16, z, heading: 0.05, sailSetting: 0, name: 'Merry Wren' });
   p.controller = new PlayerController(game, p); p.crew = 150;
-  const e = c.spawnAI({ type: 'galleon', faction: 'spanish', role: game.params.get('role') || 'patrol', x: x + 14, z: z + 2, heading: 0, sailSetting: 0, name: 'San Telmo', crew: 120 });
+  const e = c.spawnAI({ type: game.params.get('type') || 'galleon', faction: 'spanish', role: game.params.get('role') || 'patrol', x: x + 14, z: z + 2, heading: 0, sailSetting: 0, name: 'San Telmo', crew: 120 });
   e.ai.hold = true; e.ai.fireAtWill = false; e.speed = p.speed = 0;
   for (let i = 0; i < 20; i++) game.step(1 / 30);
   game.cameraRig.follow(p);

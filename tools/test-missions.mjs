@@ -292,7 +292,7 @@ if (process.argv.includes('--browser')) {
   await page.goto(BASE + '?quality=low&dynres=0', { timeout: 180000 });
   await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 240000 });
   await page.evaluate(() => { localStorage.removeItem('tof.save.v1'); const g = window.__game; g.renderer.setAnimationLoop(null); g.hud.menu.close(); g.mode = 'sail'; g.frozen = false; g.combat.setTrafficTarget(0); for (const s of [...g.ships]) if (s !== g.player) g.combat._despawn(s); });
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(async () => {
     const g = window.__game, c = g.career, st = g.state, P = id => g.islands.getPort(id), out = {};
     const step = n => { for (let i = 0; i < n; i++) g.step(1 / 30); };
     const offer = (pid, kind) => { const d0 = { ...st.date }; for (let k = 0; k < 300; k++) { st.date = { year: d0.year, month: 1 + Math.floor(k / 28) % 12, day: 1 + k % 28 }; const m = c.offerMissions(P(pid)).find(x => x.kind === kind); if (m) { st.date = d0; return { ...m, deadline: c._dateNum(d0) + m.days }; } } st.date = d0; return null; };
@@ -300,7 +300,7 @@ if (process.argv.includes('--browser')) {
     st.missions = []; st.cargo = {};
     // quarry
     const q = offer('portroyal', 'quarry'); c.accept(q);
-    g.player.teleport(q.zone.x + 1800, q.zone.z, 0); step(20); g.combat.shipCache({ finish: true }); step(20);   // she puts to sea once her model is built
+    g.player.teleport(q.zone.x + 1800, q.zone.z, 0); step(20); await g.combat.shipFiles(); g.combat.shipCache({ finish: true }); step(20);   // she puts to sea once her model is built
     const qs = g.ships.find(s => s.missionId === q.id);
     out.quarry = { spawned: !!qs, name: qs?.name, role: qs?.role, faction: qs?.faction, inZone: qs ? Math.hypot(qs.position.x - q.zone.x, qs.position.z - q.zone.z) <= q.zone.r + 50 : false, captain: qs?._captain?.name };
     if (qs) { qs.lastAttacker = g.player; g.events.emit('ship:struck', { ship: qs }); }

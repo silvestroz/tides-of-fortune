@@ -551,7 +551,7 @@ export function anchoredShips(B, ships, faction = 'english') {
   const hulls = [];
   for (const s of ships) {
     const parts = getShipStaticParts(s.type, faction);
-    const mtx = new THREE.Matrix4().makeRotationY(s.rot).premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.cos(s.rot), 0, -Math.sin(s.rot)), 0.02)).setPosition(s.x, -0.75, s.z);
+    const mtx = new THREE.Matrix4().makeRotationY(s.rot).premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.cos(s.rot), 0, -Math.sin(s.rot)), 0.02)).setPosition(s.x, -parts.sink - 0.2, s.z);
     const src = parts.hullGeoFar || parts.hullGeo, g = src.index ? src.toNonIndexed() : src.clone();
     g.applyMatrix4(mtx); hulls.push(g);
     furl(B, parts.sailGeo, mtx);

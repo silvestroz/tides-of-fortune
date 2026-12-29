@@ -271,8 +271,8 @@ export class Towns {
         while (!this._syncNear && !prepareShipParts(type, port.faction)) yield;
         const parts = getShipStaticParts(type, port.faction);
         // moored hulls sat on the mean surface and read as hovering — sink them to the live ships' waterline
-        // (ship.js SINK 0.55 + a little for the swell) with a slight list, and give each a waterline foam skirt
-        const mtx = new THREE.Matrix4().makeRotationY(r + Math.PI).premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.cos(r), 0, -Math.sin(r)), Math.sin(x * 12.9 + z * 7.1) * 0.02)   /* not rand(): keep the town's RNG stream (layout) unchanged */).setPosition(x, -0.75, z);
+        // (model.sink + a little for the swell) with a slight list, and give each a waterline foam skirt
+        const mtx = new THREE.Matrix4().makeRotationY(r + Math.PI).premultiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.cos(r), 0, -Math.sin(r)), Math.sin(x * 12.9 + z * 7.1) * 0.02)   /* not rand(): keep the town's RNG stream (layout) unchanged */).setPosition(x, -parts.sink - 0.2, z);
         hulls.push(this._shipCopy(parts.hullGeoFar || parts.hullGeo, mtx, parts.spec.length));   // far LOD hull (guns run in, no rails/beads/ratlines, coarse skin)
         if (parts.foamGeo) { const fg = this._shipCopy(parts.foamGeo, new THREE.Matrix4().makeRotationY(r + Math.PI).setPosition(x, -0.2, z)); (port._mooredFoam ||= []).push(fg); }
         this._furledSails(B, parts.sailGeo, mtx);
