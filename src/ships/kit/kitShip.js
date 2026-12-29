@@ -20,7 +20,7 @@ async function read(url) {
   return { head, raw, floats };
 }
 
-const KIT_TYPES = ['brig'];
+const KIT_TYPES = ['sloop', 'schooner', 'brig', 'merchantman', 'frigate', 'galleon'];
 const KIT = {};
 
 // loadKitShips() -> Promise, before the game is built. A class whose file cannot be read (the single offline file has
@@ -117,7 +117,7 @@ export function kitParts(type, faction) {
   for (const [x, y, z] of h.ports) for (const [side, k] of [['port', -1], ['starboard', 1]]) ports[side].push({ pos: new THREE.Vector3(k * (x + 0.35), y, z), dir: new THREE.Vector3(k, 0, 0) });
   const info = {
     ports, skinTex: s.skin, skinRange: h.skinRange, deckHeight: h.deckHeight,
-    sternLanterns: h.lamps.filter((l) => l[2] > 10).map(V), lights: h.lamps.filter((l) => l[2] <= 10).map(V),
+    sternLanterns: h.lamps.filter((l) => l[2] > h.aft).map(V), lights: h.lamps.filter((l) => l[2] <= h.aft).map(V),
     ensignStaff: V(h.ensignStaff), jackHoist: V(h.jack),
   };
   const pivots = Array.from({ length: 8 }, (_, i) => new THREE.Vector4(h.pivots[i][0], h.pivots[i][1], 0, 0));

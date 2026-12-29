@@ -16,7 +16,7 @@ import numpy as np
 
 v2, name = Path(sys.argv[1]).resolve(), sys.argv[2]
 sys.path.insert(0, str(v2 / "tools" / "blender"))
-from shipkit import build, paint, palette                            # noqa: E402
+from shipkit import build, paint, palette, rig                            # noqa: E402
 from shipkit.designs import DESIGNS                                  # noqa: E402
 
 # The grain of her two paintable looks is set apart, to find their vertices again.
@@ -34,6 +34,11 @@ def tagged(colours):
 
 
 palette.dress = tagged
+# The game fires as many balls a side as she has gunports: V1's count, spread over the span of the design's guns.
+PER_SIDE = {"sloop": [4], "schooner": [5], "brig": [7], "merchantman": [4], "frigate": [14], "galleon": [18]}       # of the six classes
+if name in PER_SIDE:         # a design made for this game states its own gunports
+    row = design["guns"]
+    row["z"] = np.linspace(min(row["z"]), max(row["z"]), PER_SIDE[name][0]).round(2).tolist()
 ship = build.build(design)
 lines, hull = ship.lines, ship.hull
 blocks, at = [], 0
@@ -104,12 +109,15 @@ for p in glow:
     else:
         lamps.append([p.copy(), 1])
 lamps = [(lamp[0] / lamp[1]).tolist() for lamp in lamps]
+AFT = design["length"] / 3          # stern lanterns stand farther aft than this
 masts = design["masts"]
 head = lambda m, y: [0.0, float(y), float(m["z"] + y * m["rake"])]   # noqa: E731
 b = design["bowsprit"]
 sprit = np.array([0.0, math.sin(b["steeve"]), -math.cos(b["steeve"])])
 sprit_end = np.array([0.0, *b["heel"]]) + sprit * b["out"]
-stern = near["position"][(np.abs(near["position"][:, 0]) < 0.6) & (near["position"][:, 2] > 13.5) & (near["position"][:, 1] < 9.0)]
+stern = near["position"][(np.abs(near["position"][:, 0]) < 0.6) & (near["position"][:, 2] > design["length"] / 2 - 1.8)]
+for lamp in lamps:
+    stern = stern[np.linalg.norm(stern - lamp, axis=1) > 1.6]
 taffrail = stern[stern[:, 1] > stern[:, 1].max() - 0.3]
 waterline = []
 for i in range(65):
@@ -125,7 +133,7 @@ for work, *places in design["crew"]:
     elif work not in ("in_the_top", "climbing"):
         x, z, turn = places
         crew.append([work, x, z, turn])
-spots = [[work, x, float(lines.deck(z)), z, turn] for work, x, z, turn in crew]
+spots = [["idle" if work == "tiller" else work, x, float(lines.deck(z)), z, turn] for work, x, z, turn in crew]
 picture = paint.skin(hull, ship.marks)
 
 header = {
@@ -137,7 +145,8 @@ header = {
     "ports": ports, "lamps": lamps, "spots": spots,
     "tops": [head(m, m["top"]) for m in masts],
     "trucks": [head(m, m["truck"]) for m in masts],
-    "pennantGone": [0.8, 0.9],
+    "aft": AFT,
+    "pennantGone": [2.0 if rig.Mast(ship, i).stages < 2 else (0.8 if i == 0 else 0.9) for i in range(len(masts))],
     "bowsprit": (sprit_end + sprit * b["jibboom"]).tolist(),
     "jack": (sprit_end + np.array([0.0, 2.85, 0.02])).tolist(),
     "ensignStaff": [0.0, float(taffrail[:, 1].max()), float(taffrail[:, 2].max())],
