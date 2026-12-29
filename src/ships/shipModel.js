@@ -11,6 +11,8 @@
 //   dispose()
 // Extensions:
 //   deckHeight            main-deck height above the waterline (model-local, midships)
+//   rail                  heights of her cap rail over the waterline, evenly spaced from the bow to the stern, a ship of the
+//                         kit only (undefined otherwise)
 //   sink                  how far she sits below the averaged surface of the sea (m)
 //   inside                what keeps the sea out of her (src/world/ocean/dryHulls.js), a ship of the kit only
 //   cannonPorts[i]        each anchor sits just outside the muzzle; its local -Z... no: anchor.userData.dir = outward unit Vector3 (local);
@@ -518,6 +520,7 @@ export function buildShipModel(type, opts = {}) {
   const model = {
     group, length: spec.length, beam: spec.beam, draft: spec.draft,
     deckHeight: info.deckHeight,
+    rail: info.rail,
     sink: T.kit ? SINK_KIT : SINK,
     inside: info.inside,
     cannonPorts, mastTops, sternLanterns, ensignAnchor, bowAnchor,

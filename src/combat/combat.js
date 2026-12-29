@@ -60,6 +60,7 @@ export const AMMO = {
   grape: { speed: 68, maxElev: 0.13, rangeK: 0.65, spread: 0.065, pellets: 4, hull: 0.25, sails: 0.003, crew: 1.15, size: 0.35 },
 };
 const G = 9.8;
+const LAUNCH_H = 2.5;       // the height over the sea the elevation tables are made for (m)
 // How a hit is felt (looks only: no damage, no balance). hitRoll: roll speed (rad/s, 40 m hull) given by one round
 // shot in the side, same order as the recoil of a gun; passR: distance (m, beyond the half length) of a near miss.
 export const IMPACT = { hitRoll: 0.008, ammo: { round: 1, chain: 0.5, grape: 0.12 }, passR: 14 };
@@ -69,7 +70,7 @@ export const SINK_KINDS = { founder: 0.5, capsize: 0.25, settle: 0.25 };
 // tunables: men per gun for full rate of fire, minimum rate when short-handed, escape distance from a fleeing foe
 export const MEN_PER_GUN = 1.0, MIN_FIRE_RATE = 0.4, ESCAPE_DIST = 900;
 const MAX_BALLS = 600;
-const MAX_QUEUE = 256;
+const MAX_QUEUE = 512;
 const BOARD_COOLDOWN = 6;
 const MAX_SURV = 96, SURV_LIFE = 40, SURV_PICKUP = 25;
 
@@ -115,7 +116,7 @@ export class CombatSystem {
     this._trafficT = 5; this._trafficPlan = null;   // _trafficPlan: a drawn ship waiting for her geometry
     this._boardCd = new WeakMap();
 
-    // elevation lookup per ammo (range -> elevation), launch height ~2.5 m
+    // elevation lookup per ammo (range -> elevation), launch height LAUNCH_H
     this.elevLUT = {};
     for (const k in AMMO) {
       const a = AMMO[k], n = 64, lut = new Float32Array(n + 1);
@@ -154,7 +155,7 @@ export class CombatSystem {
     this._simT = 0;
 
     // ---- pending gun shots (rippling volley) ----
-    this.q = { n: 0, t: new Float32Array(MAX_QUEUE), port: new Int16Array(MAX_QUEUE), elev: new Float32Array(MAX_QUEUE), yaw: new Float32Array(MAX_QUEUE),
+    this.q = { n: 0, t: new Float32Array(MAX_QUEUE), port: new Float32Array(MAX_QUEUE), elev: new Float32Array(MAX_QUEUE), yaw: new Float32Array(MAX_QUEUE),
       side: new Int8Array(MAX_QUEUE), ammo: new Uint8Array(MAX_QUEUE), ship: new Array(MAX_QUEUE).fill(null) };
 
 
@@ -318,6 +319,7 @@ export class CombatSystem {
     return lut[i] * (1 - k) + lut[i + 1] * k;
   }
 
+  // how the broadside is laid: { elev, range }, for a gun LAUNCH_H over the sea (fireBroadside corrects each for her own)
   _autoElev(ship, side, ammo) {
     const a = AMMO[ammo];
     const tgt = this.aimTarget(ship, side, ammo);
@@ -332,7 +334,7 @@ export class CombatSystem {
       range = Math.max(10, d - tgt.beam * 0.15);
     }
     // muzzle velocity scales with sqrt(gunRange), so the elevation for range R equals the base one for R / gunRange
-    return this.elevationFor(ammo, range / this._rangeK(ship));
+    return { elev: this.elevationFor(ammo, range / this._rangeK(ship)), range: Math.max(12, range) };
   }
 
   // effective gun elevation incl. the ship's roll (heel toward a side lowers its guns)
@@ -357,13 +359,13 @@ export class CombatSystem {
     this._initShip(ship);
     // crew to man the guns: ~2 men per gun minimum
     // jettisoned guns (hold, I key): ship.guns below the type's complement → fewer pieces per side
-    const perSide = ship.spec?.guns && ship.guns < ship.spec.guns ? Math.ceil(Math.max(0, ship.guns) / 2) : ports.length;
+    const perSide = ship.spec?.guns ? Math.ceil(Math.max(0, ship.guns) / 2) : ports.length;
     if (perSide < 1) return false;
     const manned = Math.max(1, Math.min(ports.length, perSide, Math.floor(ship.crew / 2)));
     if (ship.crew < 2) return false;
     ship.reload[side] = 0;
     if (ship.repairing) this.stopRepair(ship, 'fire');   // R: no repairs while fighting (all hands to the guns)
-    const elev = this._autoElev(ship, side, ammo);
+    const { elev, range } = this._autoElev(ship, side, ammo);
     // gun traverse: train the broadside up to ±0.2 rad toward the target
     let yaw = 0;
     const tgt = this.aimTarget(ship, side, ammo);
@@ -373,25 +375,28 @@ export class CombatSystem {
       yaw = Math.max(-0.2, Math.min(0.2, Math.atan2(_r.x * dz - _r.z * dx, _r.x * dx + _r.z * dz)));
     }
     const ai = this._ammoIdx.indexOf(ammo);
-    const stride = ports.length / manned;
+    // each gun is laid from her own height, at the middle of the side of the ship aimed at
+    const aimY = tgt?.spec ? this._sideY(tgt, 0) / 2 : 0;   // an aim proxy (a creature) has no side
     const stagger = 0.075 + 0.6 / ports.length;  // big ships ripple a bit faster per gun
     for (let k = 0; k < manned; k++) {
       if (this.q.n >= MAX_QUEUE) break;
       const i = this.q.n++;
       this.q.t[i] = k * stagger + Math.random() * 0.05;
-      this.q.port[i] = Math.min(ports.length - 1, Math.floor(k * stride));
-      this.q.elev[i] = elev; this.q.yaw[i] = yaw; this.q.side[i] = side === 'starboard' ? 1 : -1; this.q.ammo[i] = ai; this.q.ship[i] = ship;
+      // the gun by her rank along the side, 0..1: the ship may take her own model meanwhile, with other ports (ship.js)
+      const rank = this.q.port[i] = (k + 0.5) / manned, port = ports[Math.floor(rank * ports.length)];
+      this.q.elev[i] = elev + (LAUNCH_H + aimY - (port.position.y - ship.model.sink)) / range; this.q.yaw[i] = yaw; this.q.side[i] = side === 'starboard' ? 1 : -1; this.q.ammo[i] = ai; this.q.ship[i] = ship;
     }
     this.game.events.emit('cannon:fire', { ship, side, count: manned, ammo });
     return true;
   }
 
-  _fireGun(ship, sideSign, portIdx, elev, ammoIdx, train = 0) {
+  _fireGun(ship, sideSign, rank, elev, ammoIdx, train = 0) {
     if (!ship.alive || ship.sunk) return;
     const side = sideSign > 0 ? 'starboard' : 'port';
     const ports = this._ports(ship, side); if (!ports) return;
     const ammo = this._ammoIdx[ammoIdx], a = AMMO[ammo];
-    const pos = this._portWorld(ship, ports[portIdx], _v);
+    const pos = this._portWorld(ship, ports[Math.floor(rank * ports.length)], _v);
+    pos.y = Math.max(pos.y, (this.game.ocean?.getHeight?.(pos.x, pos.z) ?? -1e9) + 0.3);   // a low port in a crest: the ball leaves over it
     this.sideNormal(ship, side, _r);
     if (train) { const c = Math.cos(train), sn = Math.sin(train), x = _r.x; _r.x = x * c - _r.z * sn; _r.z = _r.z * c + x * sn; }
     const el = elev + this._rollElev(ship, side);
@@ -476,6 +481,14 @@ export class CombatSystem {
     return (ship._deckY = y);
   }
 
+  // how high her side stands at u (-1 stern .. 1 bow), what a ball strikes as hull: her own cap rail (a ship of the kit,
+  // whose main deck lies under some of her gunports), or her deck with a rail, and her stern works
+  _sideY(ship, u) {
+    const rail = ship.model?.rail;
+    if (rail) return rail[Math.max(0, Math.min(rail.length - 1, Math.round((1 - u) * 0.5 * (rail.length - 1))))];
+    return this._deckY(ship) + (u < -0.6 ? 2.2 : 0.4);
+  }
+
   // returns 0 miss, 1 hull, 2 rigging
   _hitTest(ship, x, y, z) {
     const L = ship.length, hb = ship.beam * 0.5;
@@ -483,12 +496,13 @@ export class CombatSystem {
     const lf = _s.z, lx = _s.x;
     if (Math.abs(lf) > L * 0.5) return 0;
     const ly = y - (ship.position.y - (ship._sinkY || 0));
-    const deck = this._deckY(ship);
-    // hull: beam tapers toward bow (more) and stern; sides tumblehome at waterline
     const u = lf / (L * 0.5);
+    const side = this._sideY(ship, u), deck = ship.model?.rail ? side - 0.4 : this._deckY(ship);
+    // hull: beam tapers toward bow (more) and stern; sides tumblehome at waterline
     const taper = u > 0 ? 1 - u * u * 0.85 : 1 - u * u * 0.4;
-    if (ly > -ship.spec.draft * 0.6 && ly < deck + (u < -0.6 ? 2.2 : 0.4) && Math.abs(lx) < hb * taper) return 1;
-    // rigging/sails: tall slab above the deck
+    if (ly > -ship.spec.draft * 0.6 && ly < side && Math.abs(lx) < hb * taper) return 1;
+    // rigging/sails: tall slab above the deck, or from the top of her rail (the slab is wider than the hull: it takes
+    // first what comes at her side over that height)
     if (ly >= deck && ly < deck + L * 0.75 && Math.abs(lf) < L * 0.38 && Math.abs(lx) < hb * 1.5) return 2;
     return 0;
   }
@@ -868,7 +882,7 @@ export class CombatSystem {
       Q.t[i] -= dt;
       if (Q.t[i] > 0) continue;
       const ship = Q.ship[i];
-      if (ship && ship.alive && !ship.sinking) this._fireGun(ship, Q.side[i], Q.port[i], Q.elev[i], Q.ammo[i], Q.yaw[i]);
+      if (ship && ship.alive && !ship.sinking && !ship.struck) this._fireGun(ship, Q.side[i], Q.port[i], Q.elev[i], Q.ammo[i], Q.yaw[i]);
       const last = --Q.n;
       if (i !== last) {
         Q.t[i] = Q.t[last]; Q.port[i] = Q.port[last]; Q.elev[i] = Q.elev[last]; Q.yaw[i] = Q.yaw[last]; Q.side[i] = Q.side[last]; Q.ammo[i] = Q.ammo[last]; Q.ship[i] = Q.ship[last];

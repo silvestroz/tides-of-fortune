@@ -453,6 +453,11 @@ export class Ship {
     m.setWear(old.wear); m.setPaint(old.paint);
     if (old.faction !== m.faction) m.setFlag(old.faction);
     m.group.visible = old.group.visible;
+    // what the battle has left on her: fires, shot holes (fx), struck colours; her deck is measured again (combat.js)
+    for (const f of this.fires || []) if (f.anchor) m.group.add(f.anchor);
+    if (this._holeIM) m.group.add(this._holeIM);
+    if (this.struck || this.sinking) m.strikeFlag();
+    this._deckY = null;
     this.game.scene.remove(old.group); old.dispose(); this.game.scene.add(m.group);
   }
 }

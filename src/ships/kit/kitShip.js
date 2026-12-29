@@ -151,6 +151,7 @@ function* readParts(kit) {
   const h = kit.head;
   const s = { near: yield* level(kit, h.near), far: yield* level(kit, h.far), distant: yield* level(kit, h.distant), sails: yield* sailGeometry(kit), skin: skinTexture(kit),
     inside: { z: h.inside.z, half: h.beam / 2, data: kit.raw(h.inside.data).slice() } };
+  s.rail = Float32Array.from({ length: 64 }, (_, i) => THREE.DataUtils.fromHalfFloat(s.inside.data[i * 2 + 1]));   // 64 columns of (half-breadth, cap rail), from the bow
   kit.raw = null;               // only her header is still wanted
   return s;
 }
@@ -169,7 +170,7 @@ export function* kitPartSteps(type, faction) {
     ports, skinTex: s.skin, skinRange: h.skinRange, deckHeight: h.deckHeight,
     sternLanterns: h.lamps.filter((l) => l[2] > h.aft).map(V), lights: h.lamps.filter((l) => l[2] <= h.aft).map(V),
     ensign: { foot: V(h.ensign[0]), head: V(h.ensign[1]), clear: h.ensign[2] }, jackHoist: h.jack && V(h.jack),
-    inside: s.inside,
+    inside: s.inside, rail: s.rail,
   };
   const pivots = Array.from({ length: 8 }, (_, i) => new THREE.Vector4(h.pivots[i][0], h.pivots[i][1], 0, 0));
   const rig = {

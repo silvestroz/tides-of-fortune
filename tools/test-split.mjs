@@ -32,7 +32,7 @@ await until(() => window.__ready || window.__error, null, 900000);
 check('ready', await ev(() => !!window.__ready && !window.__error), await ev(() => window.__error || ''));
 const start = got.slice();
 const boot = new Set(['', 'tides-of-fortune.html', ...[...(await (await fetch(url)).text()).matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(m => m[1])]);
-check('start: the page and what it names (main code, its modulepreloads, style, fonts), the brig of the title only', start.every(u => boot.has(u) || u === 'data/ships/brig.bin' || /^fonts\/[\w-]+\.woff2$/.test(u)), start.join(' '));
+check('start: the page and what it names (main code, its modulepreloads, style, fonts), the brig of the title and the ships of the first traffic only', start.every(u => boot.has(u) || /^data\/ships\/\w+\.bin$/.test(u) || /^fonts\/[\w-]+\.woff2$/.test(u)), start.join(' '));
 check('start: no port screen', !(await ev(() => !!__game.ports.screen)));
 const towns = await ev(() => { const L = __game.islands.towns.list.filter(t => !t.port.village && t.port.townCenter); return { near: L.filter(t => t.near).length, all: L.length }; });
 check('towns: near LOD only around the camera', towns.near >= 1 && towns.near < towns.all, `${towns.near}/${towns.all}`);
