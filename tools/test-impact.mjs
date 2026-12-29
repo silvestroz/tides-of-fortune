@@ -57,10 +57,10 @@ ok(r.cap <= 64 && r.drawn <= 64 && r.left === 0, 'scraps are pooled and all go',
 const duck = await page.evaluate(() => {
   const g = window.__game, p = g.player, q = p.position;
   g.cameraRig.setShot({ position: [q.x + 30, 14, q.z + 20], lookAt: [q.x, 4, q.z] });
-  let crew = null; p.model.group.traverse(o => { if (o.isInstancedMesh && o.instanceColor && !crew) crew = o; });
-  const low = () => { let n = 0; for (let i = 0; i < crew.count; i++) { const a = crew.instanceMatrix.array, k = i * 16; if (Math.hypot(a[k + 4], a[k + 5], a[k + 6]) < Math.hypot(a[k], a[k + 1], a[k + 2]) * 0.9) n++; } return n; };
+  let crew = null; p.model.group.traverse(o => { if (o.isBatchedMesh && !crew) crew = o; });
+  const low = () => { let n = 0; const M = crew.matrixWorld.clone(); for (let i = 0; i < crew.instanceCount; i++) { const a = crew.getMatrixAt(i, M).elements, k = 0; if (Math.hypot(a[k + 4], a[k + 5], a[k + 6]) < Math.hypot(a[k], a[k + 1], a[k + 2]) * 0.9) n++; } return n; };
   __run(3); const before = low(); p.model.startle(0, 1); g.step(1 / 30); const hit = low(); __run(3);
-  return { before, hit, after: low(), n: crew.count };
+  return { before, hit, after: low(), n: crew.instanceCount };
 });
 ok(duck.before === 0 && duck.hit > 0 && duck.hit < duck.n && duck.after === 0, 'the men near a hit duck, then straighten up', `${duck.hit} of ${duck.n}`);
 

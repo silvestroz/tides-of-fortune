@@ -24,7 +24,7 @@
 //                         Nothing cached depends on it (geometry and skin stay per type|faction). model.paint = current
 //   update() also accepts: luff 0..1 (from ship.js), rudder -1..1 (turns the rudder blade? — visual only, small)
 //   Draw calls per ship: hull+spars+rigging (1), sails (1), flags (1), ensign staff (1), waterline foam (1),
-//                         crew (1, instanced, under 70 m), lantern glow points (1).
+//                         crew (1, batched, under 70 m), lantern glow points (1).
 //   model.lod             level of detail drawn: 0 full model, 1 far (beyond LOD_FAR_M), 2 distant (beyond LOD_DIST_M:
 //                         hull and rig in a quarter of the far triangles, the same sails; no staff, lantern glow at
 //                         night only, foam skirt only when seen from above; sails and flags culled out of view)
@@ -47,7 +47,8 @@ import { GeoBuilder, buildClock } from './art/builder.js';
 import { buildHullSteps } from './art/hull.js';
 import { buildRigSteps } from './art/rig.js';
 import { makeHullMaterial, makeSailMaterial, makeFlagMaterial, updateGlobals, GLOBAL, NIGHT_SHIP } from './art/materials.js';
-import { buildFlagGeometry, getCrewGeometry, makeCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial } from './art/extras.js';
+import { buildFlagGeometry, makeCrewMaterial, getGlowMaterial, buildFoamGeometry, makeFoamMaterial } from './art/extras.js';
+import { figureGeometry } from './art/crewFigures.js';
 import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
 import { QUALITY } from '../core/constants.js';
@@ -273,20 +274,31 @@ export function stepShipBuilds(ms = BUILD_MS) {
   } finally { buildClock.end = Infinity; }
 }
 
-// crew placement spots per type (local positions on decks)
+// who is at what, and where on her deck: the helmsman at the wheel, her captain and an officer by him, a lookout
+// forward, gun layers at the rails, the other hands spread over the deck. A figure faces +z at yaw 0: yaw PI = forward.
+const HANDS_WORK = ['haul', 'swab', 'lay', 'splice', 'idle', 'carry', 'boatswain'];
 function crewSpots(H, d, info, rnd, n) {
   const spots = [];
-  const sx = [0.18, 0.3, 0.42, 0.55, 0.62, 0.72, 0.8, 0.88];
-  for (let i = 0; i < n; i++) {
-    let s = 0.12 + rnd() * 0.8;
-    if (i === 0 && info.wheelPos) { spots.push({ p: info.wheelPos.clone().add(new THREE.Vector3(0, 0, 0.55)), yaw: 0, pose: 2 }); continue; }
+  const place = (pose, s, side, yaw) => {
     if (d.masts.some(m => Math.abs(m.s - s) < 0.025)) s += 0.04;
     const y = H.deckLevel(s), hw = Math.max(0.3, H.hw(s, y) - 0.7);
-    const x = (rnd() * 2 - 1) * hw * (rnd() < 0.6 ? 0.95 : 0.5);
-    spots.push({ p: new THREE.Vector3(x, y, H.z(s, y)), yaw: rnd() * Math.PI * 2, pose: Math.floor(rnd() * 3) });
+    spots.push({ pose, p: new THREE.Vector3(side * hw, y, H.z(s, y)), yaw });
+  };
+  const w = info.wheelPos;
+  if (w) {
+    spots.push({ pose: 'helm', p: w.clone().add(new THREE.Vector3(0, 0, 0.55)), yaw: Math.PI });
+    spots.push({ pose: 'captain', p: w.clone().add(new THREE.Vector3(-1.2, 0, 0.3)), yaw: Math.PI + 0.15 });
+    spots.push({ pose: 'glass', p: w.clone().add(new THREE.Vector3(1.3, 0, 0.9)), yaw: Math.PI - 1.1 });
   }
-  void sx;
-  return spots;
+  if (n > 3) place('lookout', 0.13, rnd() < 0.5 ? -0.8 : 0.8, Math.PI);
+  const first = Math.floor(rnd() * HANDS_WORK.length);
+  for (let k = 0; spots.length < n; k++) {
+    const pose = HANDS_WORK[(first + k) % HANDS_WORK.length], s = 0.16 + rnd() * 0.7;
+    const side = rnd() < 0.5 ? -1 : 1;
+    if (pose === 'lay') place(pose, s, side * 0.85, side * Math.PI / 2);                  // at a gun, facing out
+    else place(pose, s, side * (0.15 + rnd() * 0.75), rnd() * Math.PI * 2);
+  }
+  return spots.slice(0, n);
 }
 
 export function buildShipModel(type, opts = {}) {
@@ -358,21 +370,21 @@ export function buildShipModel(type, opts = {}) {
   foam.renderOrder = 2; foam.castShadow = false; foam.receiveShadow = false;
   group.add(foam);
 
-  // crew (instanced)
-  const nCrew = d.crew;
-  const crewGeo = getCrewGeometry();
-  const crew = new THREE.InstancedMesh(crewGeo, makeCrewMaterial(hullMat.userData.u), nCrew);
+  // crew: one batched mesh a ship, a posed figure a man
+  const spots = crewSpots(H, d, info, rnd, d.crew);
+  for (const sp of spots) sp.geo = figureGeometry(sp.pose, Math.floor(rnd() * 2));
+  const geos = [...new Set(spots.map(sp => sp.geo))];
+  const crew = new THREE.BatchedMesh(spots.length, geos.reduce((k, g) => k + g.attributes.position.count, 0), geos.reduce((k, g) => k + g.index.count, 0), makeCrewMaterial(hullMat.userData.u));
   crew.castShadow = true; crew.receiveShadow = true;
-  const spots = crewSpots(H, d, info, rnd, nCrew);
+  crew.perObjectFrustumCulled = false; crew.sortObjects = false;   // the whole crew is culled with its ship
+  const geoIds = new Map(geos.map(g => [g, crew.addGeometry(g)]));
   const shirtCols = ['#e9e1cc', '#d8cfb8', '#7a2a22', '#3a4d6e', '#c8b48a', '#efe9dc', '#5a6b3a', '#a54a2a'];
   const col = new THREE.Color();
   spots.forEach((sp, i) => {
-    col.set(shirtCols[Math.floor(rnd() * shirtCols.length)]);
-    col.r += rnd() * 0.001; col.g = Math.min(1, col.g + rnd() * 0.004);
-    crew.setColorAt(i, col);
-    sp.phase = rnd() * 10; sp.scale = 0.92 + rnd() * 0.14;
+    sp.id = crew.addInstance(geoIds.get(sp.geo));
+    crew.setColorAt(sp.id, col.set(shirtCols[Math.floor(rnd() * shirtCols.length)]));
+    sp.phase = rnd() * 10; sp.scale = 0.94 + rnd() * 0.1;
   });
-  crew.instanceColor.needsUpdate = true;
   group.add(crew);
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
   let crewT = 0;
@@ -381,10 +393,11 @@ export function buildShipModel(type, opts = {}) {
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
       const ph = t + sp.phase;
-      let yaw = sp.yaw, bob = 0, lean = 0;
-      if (sp.pose === 0) { lean = Math.sin(ph * 0.7) * 0.06; yaw += Math.sin(ph * 0.23) * 0.5; }           // idle look-around
-      else if (sp.pose === 1) { lean = 0.25 + Math.sin(ph * 2.2) * 0.2; bob = -Math.abs(Math.sin(ph * 2.2)) * 0.08; } // hauling/working
-      else { lean = 0.05; yaw = sp.yaw; }                                                                     // helmsman / stood still
+      let yaw = sp.yaw, lean = 0;
+      if (sp.pose === 'idle' || sp.pose === 'boatswain') { lean = Math.sin(ph * 0.7) * 0.04; yaw += Math.sin(ph * 0.23) * 0.2; }
+      else if (sp.pose === 'haul') { lean = -Math.max(0, Math.sin(ph * 2.2)) * 0.16; }                        // heaving on the rope
+      else if (sp.pose === 'swab' || sp.pose === 'splice' || sp.pose === 'lay') { lean = Math.sin(ph * 1.8) * 0.07; yaw += Math.sin(ph * 0.9) * 0.08; }
+      else lean = Math.sin(ph * 0.5) * 0.015;                                                                  // at his post
       _s.setScalar(sp.scale);
       // startled by a hit close by: he ducks (knees and back) at once, then straightens up over a second or so
       if (sp.duck > 0) {
@@ -392,11 +405,10 @@ export function buildShipModel(type, opts = {}) {
         lean += 0.55 * k; _s.y *= 1 - 0.3 * k;
       }
       _e.set(lean, yaw, 0, 'YXZ'); _q.setFromEuler(_e);
-      _p.copy(sp.p); _p.y += bob;
+      _p.copy(sp.p);
       _m4.compose(_p, _q, _s);
-      crew.setMatrixAt(i, _m4);
+      crew.setMatrixAt(sp.id, _m4);
     }
-    crew.instanceMatrix.needsUpdate = true;
   }
   poseCrew(0);
   crew.computeBoundingSphere();

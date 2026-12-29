@@ -40,61 +40,7 @@ export function buildFlagGeometry(hoists) {
   return g;
 }
 
-// ---------------------------------------------------------------- crew
-// One merged low-poly sailor (1.75 m). Attribute aPart: 0 skin, 1 shirt (tinted by instance colour), 2 trousers, 3 hat/hair, 4 boots / belt, 5 hat brim (some)
-let _crewGeo = null;
-export function getCrewGeometry() {
-  if (_crewGeo) return _crewGeo;
-  const parts = [];
-  const add = (geo, m, part, color) => {
-    geo = geo.toNonIndexed(); geo.applyMatrix4(m);
-    const n = geo.attributes.position.count;
-    const c = new THREE.Color(color);
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n).fill(0).flatMap(() => [c.r, c.g, c.b]), 3));
-    geo.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(n).fill(part), 1));
-    geo.deleteAttribute('uv');
-    parts.push(geo);
-  };
-  const M = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-  // a sturdier sailor that reads at 30–70 m — tapered legs in trousers, shoes, a V torso with
-  // shoulder caps, arms bent at the elbow, a sash belt, a head with a nose and a cap; part 5 = a hat brim shown on
-  // some sailors only (collapsed in the vertex shader from the instance colour), so a crew is not a row of clones
-  for (const s of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.095, 0.068, 0.46, 8), M(s * 0.105, 0.68, 0, 0, 0, s * 0.04), 2, '#4a3f33');   // thigh
-    add(new THREE.CylinderGeometry(0.068, 0.058, 0.42, 8), M(s * 0.115, 0.27, 0.01, 0.04, 0, s * 0.02), 2, '#4a3f33'); // shin
-    add(new THREE.BoxGeometry(0.11, 0.08, 0.25), M(s * 0.12, 0.04, -0.035), 4, '#1c1410');
-  }
-  add(new THREE.CylinderGeometry(0.215, 0.165, 0.58, 12), M(0, 1.2, 0, 0, 0, 0, 1, 1, 0.68), 1, '#ffffff');   // shirt torso (tinted)
-  add(new THREE.SphereGeometry(0.17, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), M(0, 1.47, 0, 0, 0, 0, 1.08, 0.5, 0.7), 1, '#ffffff');   // shoulders top
-  add(new THREE.CylinderGeometry(0.172, 0.172, 0.09, 12), M(0, 0.9, 0, 0, 0, 0, 1, 1, 0.74), 4, '#6e1a14');     // sash belt
-  add(new THREE.CylinderGeometry(0.17, 0.15, 0.14, 12), M(0, 0.84, 0, 0, 0, 0, 1, 1, 0.74), 2, '#4a3f33');     // trouser seat
-  for (const s of [-1, 1]) {
-    add(new THREE.SphereGeometry(0.075, 8, 6), M(s * 0.23, 1.43, 0, 0, 0, 0, 1.05, 0.9, 1), 1, '#ffffff');    // shoulder cap
-    add(new THREE.CylinderGeometry(0.068, 0.058, 0.3, 7), M(s * 0.265, 1.27, 0.0, 0.08, 0, s * 0.14), 1, '#ffffff');   // upper arm
-    add(new THREE.CylinderGeometry(0.052, 0.044, 0.28, 7), M(s * 0.29, 1.0, 0.07, 0.55, 0, s * 0.08), 0, '#c58e62');   // bare forearm (rolled sleeve)
-    add(new THREE.SphereGeometry(0.058, 7, 5), M(s * 0.3, 0.86, 0.15, 0, 0, 0, 0.9, 1.1, 1), 0, '#c58e62');           // hand
-  }
-  add(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 8), M(0, 1.55, 0), 0, '#c58e62');
-  add(new THREE.SphereGeometry(0.118, 12, 9), M(0, 1.67, 0.005, 0, 0, 0, 0.92, 1.1, 1), 0, '#c58e62');
-  add(new THREE.ConeGeometry(0.022, 0.05, 6), M(0, 1.655, 0.12, Math.PI / 2 + 0.25), 0, '#b07a52');             // nose
-  add(new THREE.SphereGeometry(0.124, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.48), M(0, 1.7, -0.005, -0.08), 3, '#ffffff');   // cap / bandana
-  add(new THREE.CylinderGeometry(0.21, 0.21, 0.016, 14), M(0, 1.735, 0, -0.05, 0, 0, 1, 1, 0.92), 5, '#2a1f17');   // brim (some only)
-  _crewGeo = mergeSimple(parts);
-  return _crewGeo;
-}
-function mergeSimple(geos) {
-  const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'color', 'aPart']) {
-    const arrs = geos.map(g => g.attributes[name].array);
-    const total = arrs.reduce((a, b) => a + b.length, 0);
-    const buf = new Float32Array(total); let o = 0;
-    for (const a of arrs) { buf.set(a, o); o += a.length; }
-    out.setAttribute(name, new THREE.BufferAttribute(buf, geos[0].attributes[name].itemSize));
-  }
-  out.computeBoundingSphere();
-  return out;
-}
-
+// ---------------------------------------------------------------- crew (figures: crewFigures.js)
 // one material per ship (one shared program): the hull's uniforms `hu` carry her lanterns and her night fill, so that
 // the men on deck are lit like the planks they stand on instead of being black shapes
 export function makeCrewMaterial(hu) {
@@ -110,23 +56,14 @@ export function makeCrewMaterial(hu) {
       .replace('#include <project_vertex>', `#include <project_vertex>
 vLampA = (modelViewMatrix * vec4(uLampA.xyz, 1.0)).xyz - mvPosition.xyz;
 vLampB = (modelViewMatrix * vec4(uLampB.xyz, 1.0)).xyz - mvPosition.xyz;`)
-      .replace('#include <common>', '#include <common>\nattribute float aPart;\nattribute vec4 aHat;' + LAMP_VERT)
+      .replace('#include <common>', '#include <common>\nattribute float aTint;' + LAMP_VERT)
       .replace('#include <color_vertex>', `
-vColor = vec4(1.0);
-vColor.rgb = color;
-#ifdef USE_INSTANCING_COLOR
-  if (aPart > 0.5 && aPart < 1.5) vColor.rgb = instanceColor.rgb;
-  if (aPart > 2.5 && aPart < 3.5) vColor.rgb = mix(vec3(0.12, 0.09, 0.07), vec3(0.62, 0.12, 0.1), step(0.5, fract(instanceColor.r * 7.3 + instanceColor.b * 3.1)));
-  if (aPart > 4.5) vColor.rgb = vec3(0.14, 0.1, 0.08);
-  if (aPart < 0.5) vColor.rgb *= 0.85 + 0.3 * fract(instanceColor.g * 13.7);
-#endif`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-#ifdef USE_INSTANCING_COLOR
-  // hat brim on ~40 % of the crew (hash of the instance colour); the others keep a bare cap
-  if (aPart > 4.5 && fract(instanceColor.r * 5.31 + instanceColor.g * 2.17) > 0.4) transformed = vec3(0.0, 1.6, 0.0);
+vColor = vec4(color, 1.0);
+#ifdef USE_BATCHING_COLOR
+  if (aTint > 0.5) vColor.rgb = getBatchingColor(getIndirectIndex(gl_DrawID)).rgb;
 #endif`);
   };
-  m.customProgramCacheKey = () => 'shipCrew_v3';
+  m.customProgramCacheKey = () => 'shipCrew_v4';
   return m;
 }
 

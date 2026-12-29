@@ -86,8 +86,8 @@ export class PortStage {
     key.target.position.copy(st.look); st.scene.add(key.target);
     const R = st.shadowR ?? 22, c = sh.camera; c.left = c.bottom = -R; c.right = c.top = R; c.near = 0.5;
     c.far = key.position.distanceTo(st.look) + R * 2; c.updateProjectionMatrix();
-    st.scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material && !o.material.transparent && !o.material.isMeshBasicMaterial) { o.castShadow = o.castShadow || o.geometry.type !== 'PlaneGeometry'; o.receiveShadow = true; }
-      else if ((o.isInstancedMesh || o.isSkinnedMesh) && !o.userData.noCast) { o.castShadow = true; o.receiveShadow = true; } });   // noCast: the characters' ink outline
+    st.scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isBatchedMesh && o.material && !o.material.transparent && !o.material.isMeshBasicMaterial) { o.castShadow = o.castShadow || o.geometry.type !== 'PlaneGeometry'; o.receiveShadow = true; }
+      else if ((o.isInstancedMesh || o.isBatchedMesh || o.isSkinnedMesh) && !o.userData.noCast) { o.castShadow = true; o.receiveShadow = true; } });   // noCast: the characters' ink outline
     st.shadows = true;
   }
 

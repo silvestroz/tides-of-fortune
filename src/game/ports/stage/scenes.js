@@ -498,8 +498,8 @@ function shipyard({ kit: k, port, game }) {
     model.group.position.set(-(model.beam || 8) / 2 + 3.6, 0, -6); model.group.rotation.y = Math.PI;   // bow toward the camera, the stern ensign no longer fills the foreground
     s.add(model.group);
     // same shadow flags as PortStage._shadows() gives the rest of the stage
-    model.group.traverse(q => { if (q.isMesh && !q.isInstancedMesh && q.material && !q.material.transparent && !q.material.isMeshBasicMaterial) { q.castShadow = q.castShadow || q.geometry.type !== 'PlaneGeometry'; q.receiveShadow = true; }
-      else if (q.isInstancedMesh) { q.castShadow = true; q.receiveShadow = true; } });
+    model.group.traverse(q => { if (q.isMesh && !q.isInstancedMesh && !q.isBatchedMesh && q.material && !q.material.transparent && !q.material.isMeshBasicMaterial) { q.castShadow = q.castShadow || q.geometry.type !== 'PlaneGeometry'; q.receiveShadow = true; }
+      else if (q.isInstancedMesh || q.isBatchedMesh) { q.castShadow = true; q.receiveShadow = true; } });
     S.setDamage(o.damage);
     model.setWear?.(o.wear);   // flagship: its own weathering; a hull on the slipway: fresh paint
     model.setPaint?.(o.paint || null);   // the ship's own colours (or the shipyard's preview of a repaint)

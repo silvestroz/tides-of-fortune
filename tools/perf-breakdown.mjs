@@ -61,7 +61,7 @@ const r = await page.evaluate(async (mode) => {
     if (d.calls || d.tris) { res.cats[name] = d; console.log('PERF cat ' + name + ' ' + JSON.stringify(d)); }
   }
   // static info (no extra renders): town LOD levels and their triangle counts, ship LOD state
-  const triOf = (o) => { let n = 0; o.traverse(m => { if (m.isMesh && m.geometry) { const g = m.geometry; n += (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); } }); return Math.round(n); };
+  const triOf = (o) => { let n = 0; o.traverse(m => { if (m.isMesh && m.geometry) { const g = m.geometry; n += m.isBatchedMesh ? Array.from({ length: m.instanceCount }, (_, i) => m.getGeometryRangeAt(m.getGeometryIdAt(i)).indexCount / 3).reduce((a, b) => a + b, 0) : (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); } }); return Math.round(n); };
   const cam = g.camera.position;
   res.towns = [];
   for (const c of g.scene.children) if (c.isLOD) {

@@ -215,7 +215,7 @@ export class DuelSystem {
     if (g.player) { g.player.controller = null; g.player.sailSetting = 0; g.player.rudder = 0; }
     if (ship) { this._shipCtl = ship.controller; ship.controller = null; ship.sailSetting = 0; ship.rudder = 0; }
     this._crewMeshes = [];
-    if (!this.stage) model.group.traverse(c => { if (c.isInstancedMesh) { this._crewMeshes.push([c, c.layers.mask]); c.layers.set(31); } });   // the hull's own crew sprites (their LOD toggles .visible) are replaced by our figures
+    if (!this.stage) model.group.traverse(c => { if (c.isBatchedMesh) { this._crewMeshes.push([c, c.layers.mask]); c.layers.set(31); } });   // the hull's own crew sprites (their LOD toggles .visible) are replaced by our figures
     // hide the other hulls alongside (the boarding ship sits between the camera and the deck otherwise)
     this._hiddenShips = [];
     const dp = model.group.getWorldPosition(new THREE.Vector3());
@@ -259,7 +259,7 @@ export class DuelSystem {
     // deck height profile by raycasting the hull (upward-facing surfaces only)
     const ray = new THREE.Raycaster(); ray.far = 30;
     const meshes = [];
-    model.group.traverse(c => { if (c.isMesh && !c.isInstancedMesh && !c.isSkinnedMesh) meshes.push(c); });
+    model.group.traverse(c => { if (c.isMesh && !c.isBatchedMesh && !c.isSkinnedMesh) meshes.push(c); });
     const top = (model.deckHeight || 3) + 4;
     const inv = new THREE.Matrix4().copy(model.group.matrixWorld).invert();
     const sampleRay = (x, z) => {
