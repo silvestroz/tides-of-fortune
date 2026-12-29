@@ -283,6 +283,7 @@ export function prepareShipGeometry(type, faction = 'english') {
   const key = type + '|' + faction;
   // asking counts as a use: a ship waiting for the others of her convoy keeps her geometry meanwhile
   if (standsReady(key) && touchGeo(key) && _skins.get(type).tex !== undefined) return true;
+  kitShipState(type);   // her file is asked for now, not when her turn comes
   if (!_jobs.has(key)) _jobs.set(key, prepareSteps(type, faction));
   return false;
 }
@@ -293,6 +294,7 @@ export function prepareShipParts(type, faction = 'english') {
   if (!SHIP_SPECS[type]) type = 'brig';
   const key = type + '|' + faction;
   if (standsReady(key) && touchGeo(key)) return true;
+  kitShipState(type);   // her file is asked for now, not when her turn comes
   if (!_jobs.has(key)) _jobs.set(key, typeGeoSteps(type, faction));
   return false;
 }
