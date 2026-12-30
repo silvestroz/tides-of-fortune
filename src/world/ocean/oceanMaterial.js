@@ -91,6 +91,12 @@ ${dryHullPars}
 
 float hash12( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
 
+// value noise, bilinear: continuous from pixel to pixel
+float smoothNoise( vec2 p ) {
+  vec2 i = floor( p ), f = smoothstep( 0.0, 1.0, fract( p ) );
+  return mix( mix( hash12( i ), hash12( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash12( i + vec2( 0.0, 1.0 ) ), hash12( i + 1.0 ), f.x ), f.y );
+}
+
 // anti-tiling: two lookups of a tiled texture at incommensurate scales/rotations, blended by a slow mask,
 // so the 9 m / 31 m foam tiles never print a repeating motif (seen as a "u"-shaped reef pattern from above).
 vec4 foamNT( vec2 p, float scale, vec2 off ) {
@@ -267,9 +273,10 @@ void main() {
       #else
         vec2 rj = N.xz * mix( 4.0, 1.5, rFar0 );
       #endif
-      // march up to the rig's height; dithered start + continuous weights so the mirrored shape has no stair steps
+      // march up to the rig's height; a start offset that varies smoothly + continuous weights: ragged, rippled edges, no stair steps
       float dMax = min( 30.0 / max( tanE, 0.05 ), 80.0 );
-      float dj = hash12( floor( vWorld.xz * 3.0 ) ) ;
+      // the start offset is a smooth noise, not a hash per cell: a hash printed square blocks that sizzled as the sea moved
+      float dj = smoothNoise( vWorld.xz * 0.8 );
       #ifdef OCEAN_ULTRA
         #define REFL_STEPS 18   // ultra: finer march, crisper mirrored hull/sails
       #else
@@ -315,7 +322,9 @@ void main() {
   // reflection uses a normal whose ripple/short-wave content is faded with range, pixel footprint and camera height:
   // the sky gradient near the horizon is steep, so sub-pixel ripple normals aliased into parallel white lines (corduroy)
   float rFar = max( max( smoothstep( 80.0, 400.0, dist ), smoothstep( 0.1, 0.6, footprint ) ), alt * 0.7 );
-  vec3 NR = normalize( mix( N, mix( Nmacro, vec3( 0.0, 1.0, 0.0 ), rFar * 0.6 ), rFar ) );
+  // close by, the sky is mirrored by the swell and only part of the ripples: at full strength each ripple flipped the
+  // mirror ray between the pale horizon and the blue zenith, and the sea filled with crawling white streaks
+  vec3 NR = normalize( mix( mix( Nmacro, N, 0.45 ), mix( Nmacro, vec3( 0.0, 1.0, 0.0 ), rFar * 0.6 ), rFar ) );
   vec3 R = reflect( -V, NR );
   // Fresnel from a variance-filtered normal: the per-pixel normal at grazing angles flips between facets the pixel
   // cannot resolve, and the steep 5th-power Fresnel turned that into long white horizon-reflection streaks
