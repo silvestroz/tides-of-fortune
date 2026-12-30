@@ -30,7 +30,8 @@ const shot = async n => { if (SHOTS) { await ev(() => { for (const m of document
 
 await page.goto(`${BASE}?quality=low`, { waitUntil: 'load', timeout: 240000 });
 await page.waitForFunction(() => window.__ready || window.__error, null, { timeout: 300000, polling: 250 });
-await ev(() => { const g = window.__game; g.renderer.setAnimationLoop(null); if (g.state) (g.state.tutorials ||= {}).duel = false; });
+// the title screen is closed: it hears Enter as well, and would start a new career (its tips forgotten) behind the duel
+await ev(() => { const g = window.__game; g.renderer.setAnimationLoop(null); g.hud.menu.close(); g.mode = 'sail'; g.frozen = false; if (g.state) (g.state.tutorials ||= {}).duel = false; });
 
 const start = () => ev(() => { const g = window.__game, p = g.player;
   const e = g.combat.spawnAI({ type: 'sloop', faction: 'pirate', role: 'patrol', x: p.position.x + 30, z: p.position.z + 2, heading: 0, sailSetting: 0, name: 'Test', crew: 30 });

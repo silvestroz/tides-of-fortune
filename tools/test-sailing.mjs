@@ -160,7 +160,8 @@ if (nearT.ts !== 1) fail('time compression allowed with enemy near ' + JSON.stri
 await page.evaluate(() => { const g = window.__game; const n = g.ships.find(s => s !== g.player); n.hostile = false; n.position.copy(g.player.position).add({ x: 2500, y: 0, z: 0 }); });
 // the hostile at 300 m engaged the combat camera (automatic tactical view, 22/10): let the rig see it gone and ease back
 // to the chase view before testing the out-of-combat C cycle (in combat, C toggles combat view ↔ recentred view)
-await page.waitForFunction(() => { const r = window.__game.cameraRig; return !r.engaged && r.mode === 'chase'; }, null, { timeout: 10000 }).catch(() => fail('camera did not leave the combat view'));
+// (stepped: the 8 s without a shot are the game's, a slow machine draws them in a minute)
+if (!await page.evaluate(() => { const g = window.__game, r = g.cameraRig; for (let i = 0; i < 30 * 40; i++) { if (!r.engaged && r.mode === 'chase') return true; g.step(1 / 30); g.input.endFrame(); } return false; })) fail('camera did not leave the combat view');
 for (const m of ['broadside', 'tactical', 'chase']) {
   await tap('KeyC');
   const mode = await page.evaluate(() => window.__game.cameraRig.mode);
@@ -194,7 +195,8 @@ if (!grounded.skipped) {
 
 console.log('--- 8. ship-ship separation');
 const sep = await page.evaluate(() => {
-  const g = window.__game, p = g.player, n = g.ships.find(s => s !== p);
+  const g = window.__game, p = g.player;
+  const n = g.ships.find(s => s !== p) || g.combat.spawnAI({ type: 'brig', faction: 'dutch', role: 'merchant', x: 3040, z: 3000, heading: 0, name: 'Tegenpartij' });   // the ships sent away above may have left the sea
   p.position.set(3000, 0, 3000); p.heading = Math.PI / 2; p.speed = 8;
   n.position.set(3040, 0, 3000); n.heading = -Math.PI / 2; n.speed = 6; n.desiredHeading = -Math.PI / 2;
   let minD = 1e9;
