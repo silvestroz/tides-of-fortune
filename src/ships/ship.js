@@ -44,6 +44,7 @@ export function getPace(game) { const p = +game?.settings?.pace; return p > 0 ? 
 // Arcade handling: faster acceleration, sail handling and turning than the 'realistic' base values.
 const ACCEL_K = 0.3, SAIL_K = 3, YAW_K = 0.5;
 const MAX_SUBSTEP = 1 / 30;
+const OWN_MODEL_M = 1500;   // metres from the camera under which a ship built without her file asks for it: farther, nobody sees the difference
 const SHOAL_DMG = 1.2;      // hull hp/s (× √mass × draft/3) while a deep hull drags on a submerged shoal
 const TURN_SCALE = 0.72 * 2.0; // ×1.3 so handling keeps up with the gameplay pace     // spec.turn is peak rad/s; real helm authority is a bit lower for weight // physics substep (time compression feeds dt up to 0.2 s)
 // Bow slam (cosmetic): the bow going under a crest faster than the hull can rise. Tuned with tools/measure-slam.mjs
@@ -434,7 +435,7 @@ export class Ship {
   }
 
   _applyTransform(dt, t) {
-    if (this.model.outdated && this.game.mode === 'sail') this._takeOwnModel();
+    if (this.model.standIn && this.game.mode === 'sail' && (this.isPlayer || this.position.distanceToSquared(this.game.camera.position) < OWN_MODEL_M ** 2) && this.model.outdated) this._takeOwnModel();
     const m = this.model.group;
     m.position.copy(this.position);
     m.rotation.set(this.pitch, -this.heading, this.roll, 'YXZ');
@@ -447,7 +448,8 @@ export class Ship {
 
   dispose() { this.game.scene.remove(this.model.group); this.model.dispose(); }
 
-  // a ship wanted at once is built here while the file of her own model comes (shipModel.js): she takes it when it is there
+  // a ship wanted at once without the file of her own model is built from the old plans (shipModel.js): she asks for it
+  // when she comes near, and takes it when it is there
   _takeOwnModel() {
     const old = this.model, m = this.model = buildShipModel(this.type, { faction: this.faction, name: this.name, seed: this.seed, sailSetting: this.sailEff });
     m.setWear(old.wear); m.setPaint(old.paint);

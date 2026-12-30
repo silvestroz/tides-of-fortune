@@ -36,7 +36,7 @@ await page.evaluate(async () => {
   let seed = 20261230; Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   T.guns = id => T.data.SHIP_TYPES[id].guns / 2;
   T.keep = new Set();                                    // the ships of the test: whatever the world sends besides leaves at once
-  T.step = (n = 1) => { for (let i = 0; i < n; i++) { for (const s of [...g.ships]) if (!T.keep.has(s)) g.removeShip(s); g.step(1 / 30); } };
+  T.step = (n = 1) => { for (let i = 0; i < n; i++) { g.camera.position.set(2600, 40, 2600); for (const s of [...g.ships]) if (!T.keep.has(s)) g.removeShip(s); g.step(1 / 30); } };
   T.ship = (type, o = {}) => { const s = g.spawnShip({ type, faction: 'english', x: 2600, z: 2600, heading: 0.4, name: type, crew: 999, ...o }); T.keep.add(s); return s; };
   T.clear = () => { for (const s of [...g.ships]) g.removeShip(s); T.keep.clear(); while (c.b.n) c._killBall(0); c.q.n = 0; g.player = null; };
   T.sea = (wind, state) => { g.wind.speed = wind; g.ocean.seaState = state; };

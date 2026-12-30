@@ -510,6 +510,7 @@ function shipyard({ kit: k, port, game }) {
     model.update?.(0, 0, { sailSetting: 0, windRel: 0.6, speed: 0, damage: cur.dmg });
     layScaffold(model.length || 30, model.deckHeight);
     fit();
+    if (model.standIn) loadKitShips([type]).then(() => { if (cur.ask === ask && cur.model) S.setShip(type, { ...o, force: true }); });   // the first ship of the scene could not wait for her file
     return model;
   };
   S.shipInfo = () => ({ type: cur.type, faction: cur.faction, name: cur.name, paint: cur.model?.paint || null, damage: { hull: cur.dmg.hull, sails: cur.dmg.sails }, length: cur.model?.length || 0, look: S.look?.clone(), base: S.base?.clone() });

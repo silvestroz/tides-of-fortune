@@ -61,6 +61,7 @@ export const AMMO = {
 };
 const G = 9.8;
 const LAUNCH_H = 2.5;       // the height over the sea the elevation tables are made for (m)
+const AIM_SIDE = 0.7;       // where a gun is laid on a side, 0 at the waterline, 1 at the rail: what goes in the hull and what in the rigging
 // How a hit is felt (looks only: no damage, no balance). hitRoll: roll speed (rad/s, 40 m hull) given by one round
 // shot in the side, same order as the recoil of a gun; passR: distance (m, beyond the half length) of a near miss.
 export const IMPACT = { hitRoll: 0.008, ammo: { round: 1, chain: 0.5, grape: 0.12 }, passR: 14 };
@@ -375,8 +376,8 @@ export class CombatSystem {
       yaw = Math.max(-0.2, Math.min(0.2, Math.atan2(_r.x * dz - _r.z * dx, _r.x * dx + _r.z * dz)));
     }
     const ai = this._ammoIdx.indexOf(ammo);
-    // each gun is laid from her own height, at the middle of the side of the ship aimed at
-    const aimY = tgt?.spec ? this._sideY(tgt, 0) / 2 : 0;   // an aim proxy (a creature) has no side
+    // each gun is laid from her own height, at AIM_SIDE of the side of the ship aimed at
+    const aimY = tgt?.spec ? this._sideY(tgt, 0) * AIM_SIDE : 0;   // an aim proxy (a creature) has no side
     const stagger = 0.075 + 0.6 / ports.length;  // big ships ripple a bit faster per gun
     for (let k = 0; k < manned; k++) {
       if (this.q.n >= MAX_QUEUE) break;

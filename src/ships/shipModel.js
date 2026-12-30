@@ -57,7 +57,7 @@ import { getFlagTex, EMBLEM_INDEX } from './art/textures.js';
 import { mulberry32 } from './art/noise.js';
 import { QUALITY } from '../core/constants.js';
 import { buildDuelDressing } from './art/duelDeck.js';
-import { kitShipState, kitPartSteps, dropKitShip } from './kit/kitShip.js';
+import { kitShipState, kitShipPeek, kitPartSteps, dropKitShip } from './kit/kitShip.js';
 import { SHIP_TYPES } from '../data/shipTypes.js';
 
 export const SHIP_SPECS = {
@@ -156,10 +156,11 @@ function* kitGeoSteps(type, faction) {
   return res;
 }
 
-// `now`: whoever asks cannot wait; without her file at hand she is built here meanwhile (stopgap)
+// `now`: whoever asks cannot wait; without her file at hand she is built here meanwhile (stopgap), and her file is
+// asked for when her own model is wanted (model.outdated)
 function* typeGeoSteps(type, faction, now = false) {
   while (!now && kitShipState(type) === 'coming') yield WAITING;
-  const file = kitShipState(type);
+  const file = kitShipPeek(type);
   if (file === 'ready') return yield* kitGeoSteps(type, faction);
   const spec = SHIP_SPECS[type], d = SHIP_DESIGNS[type];
   const H = new HullShape(spec, d);
@@ -261,7 +262,7 @@ function getTypeGeo(type, faction) {
   if (!standsReady(key)) {
     // a build in hand for this ship is finished now (its skin stays with stepShipBuilds or the first model), unless it
     // waits for her file: it is left to come, for the next one
-    const waiting = kitShipState(type) === 'coming';
+    const waiting = kitShipPeek(type) === 'coming';
     if (!waiting || !_geoCache.has(key)) {
       const before = _geoCache.get(key), steps = !waiting && _jobs.get(key) || typeGeoSteps(type, faction, true);
       while (_geoCache.get(key) === before) steps.next();
@@ -525,7 +526,8 @@ export function buildShipModel(type, opts = {}) {
     inside: info.inside,
     cannonPorts, mastTops, sternLanterns, ensignAnchor, bowAnchor,
     type, faction,
-    // true once her own model can take the place of this one, built here while her file was on its way (ship.js)
+    // built here for want of her file; outdated: true once her own model can take its place (asks for it: ship.js)
+    standIn: !!T.stopgap,
     get outdated() { return !!T.stopgap && prepareShipGeometry(type, faction); },
     get lodFar() { return st.far; },
     get lod() { return st.dist ? 2 : st.far ? 1 : 0; },

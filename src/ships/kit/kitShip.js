@@ -3,6 +3,7 @@
 // things are).
 //   kitShipState(type) -> 'ready' | 'coming' | 'none'   asks for her file the first time; 'none': no such file here (the
 //                         single offline file has no data/ beside it, a failed download): shipModel.js builds her as before
+//   kitShipPeek(type) -> the same, asking for nothing
 //   loadKitShips(types) -> Promise, settled once each of them is there or known not to come (src/main.js, the first ships)
 //   kitShipsSettled(types) -> the same, and every other file on its way
 //   kitShipReady(type) -> true when nothing is to be waited for (asks for nothing)
@@ -45,6 +46,9 @@ export function kitShipState(type) {
   }
   return f.state;
 }
+
+// kitShipPeek(type) -> the same, but asks for nothing: a file nobody has asked for yet is 'coming'
+export const kitShipPeek = (type) => (!HAS_FILES || !SHIP_TYPES[type] ? 'none' : _files.get(type)?.state ?? 'coming');
 
 // kitShipReady(type) -> no waiting for this one: her file is read, or none is to come. Asks for nothing.
 export const kitShipReady = (type) => !HAS_FILES || !!_files.get(type) && _files.get(type).state !== 'coming';

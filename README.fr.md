@@ -94,10 +94,11 @@ ville hostile.
 
 - **Une seule page, rien à installer.** Le jeu entier tient dans un fichier HTML d'environ 2 Mo (700 ko
   compressé). Il tourne dans le navigateur avec WebGL 2, sans module, sans serveur et sans compte.
-- **Aucun fichier de ressources.** Navires, voiles et gréement, îles, villes, personnages, textures, shaders,
-  musique et bruitages sont tous générés par le code au chargement. Les seuls fichiers à côté du code sont les trois
-  polices, servies par le site lui-même (`public/fonts/`, incorporées au fichier unique hors ligne) : rien n'est
-  chargé chez un tiers.
+- **Tout est écrit, rien n'est acheté.** Îles, villes, textures, shaders, musique et bruitages sont générés par le code
+  au chargement. Les 27 navires et les personnages sculptés sont eux aussi modélisés par des scripts, à l'avance : leurs
+  fichiers (`public/data/`) viennent du site lui-même, chacun quand le jeu en a besoin. Avec les polices
+  (`public/fonts/`), ce sont les seuls fichiers à côté du code : rien n'est chargé chez un tiers. Le fichier unique hors
+  ligne s'en passe, avec des navires et des figures plus simples, tracés par le code.
 - **Peu de briques.** [three.js](https://threejs.org) r186 pour le rendu 3D et [Vite](https://vite.dev) 8 pour la
   construction, des modules JavaScript simples, aucun framework. Environ 150 fichiers JavaScript et 34 000 lignes
   de code.
@@ -115,8 +116,9 @@ ville hostile.
 - **Îles et villes** : relief cuit en parallèle par des Web Workers pendant le chargement, végétation instanciée,
   villes et forts procéduraux découpés en blocs de 60 m pour que seule la partie utile soit dessinée dans les
   ombres.
-- **Navires** : 27 types tirés de 6 plans de base paramétriques. Textures de bordé peintes pour chaque type, usure
-  et brûlures, version allégée de chaque coque au-delà d'environ 200 m.
+- **Navires** : 27 types, chacun modélisé par un script (formes de coque, bordé, canons, gréement, voiles, équipage au
+  travail) et exporté par `tools/export-kit-ship.py`. Repeints aux couleurs de leur nation ou aux vôtres, usure et
+  brûlures, deux versions allégées de chaque coque pour le lointain, et une mer qui reste hors du navire.
 - **Personnages** : figures procédurales articulées pour les duels, la foule et les figurants des ports, visages
   tirés au sort, contour à l'encre. Les portraits du port sont rendus en 3D, et les tableaux de la salle du
   gouverneur passent par un filtre de Kuwahara pour paraître peints.
