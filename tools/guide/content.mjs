@@ -25,7 +25,7 @@ import { FEED } from '../../src/data/feed.js';
 
 export const SITE = 'https://tides-of-fortune.fr';
 export const REPO = 'https://github.com/silvestroz/tides-of-fortune';
-export const UPDATED = '2026-12-28';   // date shown on the pages, sitemap.xml: change it with the texts
+export const UPDATED = '2026-12-31';   // date shown on the pages, sitemap.xml: change it with the texts
 
 const W = generateWorld(1717), n = SHIP_IDS.length, big = v => v.toLocaleString('en-GB');
 const NATION = { english: 'English', spanish: 'Spanish', french: 'French', dutch: 'Dutch', pirate: 'Pirate haven' };

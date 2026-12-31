@@ -8,7 +8,7 @@ Desktop, keyboard and mouse.
 
 **Play it:** https://tides-of-fortune.fr/ · **Guide:** https://tides-of-fortune.fr/guide/
 
-https://github.com/user-attachments/assets/08863135-3381-42e2-ba97-17952717541b
+https://github.com/user-attachments/assets/a72a23ba-24bf-4edf-8ed2-e2df433b85a2
 
 *Trailer captured in the game itself (Ultra quality), with its own procedural sound and music.*
 
@@ -41,7 +41,7 @@ turn into a free-for-all between several nations… watch out for reinforcements
 on that side is loaded. And one particularity of this game: your aim has to be judged with care, or your
 cannonballs will end up in the sea.
 
-https://github.com/user-attachments/assets/dcaa81e9-d278-4c94-aa01-b538bf6f5134
+https://github.com/user-attachments/assets/bcba0988-c2aa-4d06-babf-e9e6bf41b8ce
 
 *A run with the full interface: trimming sail, a fight with a Spanish galleon (round shot, then chain shot),
 boarding and the sword duel on deck. Key prompts are shown for a QWERTY keyboard.*

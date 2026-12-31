@@ -8,7 +8,7 @@ carrière en mer. Sur ordinateur, au clavier et à la souris. Le jeu est en angl
 
 **Jouer :** https://tides-of-fortune.fr/ · **Guide (en anglais) :** https://tides-of-fortune.fr/guide/
 
-https://github.com/user-attachments/assets/08863135-3381-42e2-ba97-17952717541b
+https://github.com/user-attachments/assets/a72a23ba-24bf-4edf-8ed2-e2df433b85a2
 
 *Bande-annonce filmée dans le jeu lui-même (qualité Ultra), avec ses propres sons et sa musique générés par le code.*
 
@@ -42,7 +42,7 @@ rejoindre, ce qui peut mener à des joutes entre plusieurs factions… attention
 fois tous les canons chargés sur le bord souhaité. Petite particularité de ce jeu, la précision des tirs doit être
 calculée avec soin pour que vos boulets ne finissent pas à l'eau.
 
-https://github.com/user-attachments/assets/dcaa81e9-d278-4c94-aa01-b538bf6f5134
+https://github.com/user-attachments/assets/bcba0988-c2aa-4d06-babf-e9e6bf41b8ce
 
 *Une partie avec l'interface complète : réglage des voiles, combat contre un galion espagnol (boulets ronds puis
 ramés), abordage et duel à l'épée sur le pont. Les touches sont affichées pour un clavier QWERTY.*
